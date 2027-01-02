@@ -115,8 +115,12 @@ function draw(model: object = {}) {
     props: {},
     node: {},
   } as unknown as ComponentProps;
-  render(<GridPanel {...props} />);
-  return { act };
+  const shown = render(<GridPanel {...props} />);
+  const again = (change: object) => {
+    Object.assign(data, change);
+    shown.rerender(<GridPanel {...props} />);
+  };
+  return { act, again };
 }
 const rows = async (count: number) => {
   await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(count));
@@ -210,7 +214,7 @@ test("a column is moved, removed and reworded by its menu", async () => {
 });
 
 test("a trial shows its files in place of the others, until it is closed or a column changes", async () => {
-  const { act } = draw();
+  const { act, again } = draw();
   await rows(4);
   answers[Try.id] = () => ({
     files: [
@@ -229,8 +233,52 @@ test("a trial shows its files in place of the others, until it is closed or a co
   expect(screen.getByText(/A trial on 1 files/).textContent).toContain("1,234");
   fireEvent.click(screen.getByRole("button", { name: "Close the Trial" }));
   await rows(4);
+  // somebody else changes the columns while a trial is shown
+  fireEvent.click(screen.getByRole("button", { name: "Try on Three Files" }));
+  await rows(2);
+  tables = { bills: { fields: FIELDS.slice(0, 2) } };
+  again({ rev: 2 });
+  await rows(4);
   fireEvent.click(screen.getByRole("button", { name: "Fill…" }));
   expect(act).toHaveBeenCalled();
+});
+
+test("a trial that ends after a column changed is not shown", async () => {
+  draw();
+  await rows(4);
+  let end: (answer: object) => void = () => {};
+  answers[Try.id] = () => new Promise((resolve) => (end = resolve));
+  fireEvent.click(screen.getByRole("button", { name: "Try on Three Files" }));
+  await menu("total", "Move Left");
+  await waitFor(() => expect(commands().at(-1)?.[0]).toBe(ChangeColumn.id));
+  end({ files: [], tokens: 1 });
+  await screen.findByRole("button", { name: "Try on Three Files" });
+  expect(screen.queryByText(/A trial on/)).toBeNull();
+});
+
+test("rows that can't be read are not asked for again and again", async () => {
+  let fails = true;
+  answers[Grid.id] = async ({ from }: { from: number }) => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    if (from && fails) throw new Error("the connection is lost");
+    return {
+      tables,
+      table: "bills",
+      files: files.slice(from, from + 2),
+      count: files.length,
+      chosen: [],
+      write,
+      unreachable: [],
+    };
+  };
+  draw();
+  expect((await screen.findByRole("alert")).textContent).toContain("the connection is lost");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(asked).toHaveLength(2);
+  fails = false;
+  fireEvent.click(screen.getByRole("button", { name: "Read the Rows Again" }));
+  await rows(4);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("who only reads gets the rows, and nothing to change", async () => {

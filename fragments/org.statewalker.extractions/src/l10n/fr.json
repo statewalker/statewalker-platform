@@ -157,5 +157,6 @@
   "suggest.none": "Il ne propose aucune autre colonne.",
   "suggest.add": "Ajouter les colonnes choisies",
   "export.csv": "Exporter ce tableau en CSV",
-  "export.excel": "Exporter en Excel"
+  "export.excel": "Exporter en Excel",
+  "grid.again": "Relire les lignes"
 }

@@ -42,6 +42,7 @@ export const LABELS = {
   "grid.none": "The definition names no file with these masks.",
   "grid.loading": "Reading the rows…",
   "grid.unreachable": "{projects} can't be read now: their files are missing here.",
+  "grid.again": "Read the Rows Again",
   "grid.old": "Changed since it was read",
   "grid.empty": "Not said",
   "grid.problem": "Not usable: {why}",

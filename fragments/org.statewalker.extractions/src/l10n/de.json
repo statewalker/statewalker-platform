@@ -157,5 +157,6 @@
   "suggest.none": "Es schlägt keine weitere Spalte vor.",
   "suggest.add": "Gewählte hinzufügen",
   "export.csv": "Diese Tabelle als CSV exportieren",
-  "export.excel": "Als Excel exportieren"
+  "export.excel": "Als Excel exportieren",
+  "grid.again": "Zeilen noch einmal lesen"
 }

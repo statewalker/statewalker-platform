@@ -87,7 +87,12 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
   const [read, setRead] = useState<Read>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  /** The rows could not be read: nothing reads them again by itself. */
+  const [broken, setBroken] = useState(false);
+  /** What was tried, and the tables it was asked of. */
   const [trial, setTrial] = useState<{ tried: Tried; of: string }>();
+  /** How often a column was changed here. */
+  const changes = useRef(0);
   const [trying, setTrying] = useState(false);
   /** The column in the form: a new one, or one there is. */
   const [form, setForm] = useState<{ field?: Field }>();
@@ -99,6 +104,7 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
     async (wanted: string, have: readonly GridFile[], least: number) => {
       const own = ++turn.current;
       setLoading(true);
+      setBroken(false);
       try {
         let files = [...have];
         for (;;) {
@@ -121,6 +127,7 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
         // the table was renamed, or is gone: the first one is shown
         if (wanted && !have.length) return void load("", [], least);
         setError((e as Error).message);
+        setBroken(true);
       }
       setLoading(false);
     },
@@ -142,17 +149,24 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
   const change = useCallback(
     async (args: { column?: string; put?: Field; at?: number }) => {
       const { cancelled } = await run(ChangeColumn, { definition: uri, table: name, ...args });
-      // what was tried was asked otherwise
-      if (!cancelled) setTrial(undefined);
+      if (cancelled) return;
+      // what was tried, or is being tried, was asked otherwise
+      changes.current++;
+      setTrial(undefined);
     },
     [uri, name],
   );
+  /** The tables as they are, whoever changed them. */
+  const now = JSON.stringify(read?.tables ?? {});
   const attempt = () => {
     setTrying(true);
+    const [of, before] = [now, changes.current];
     setError("");
     run(Try, { definition: uri })
       .then(
-        (tried) => setTrial({ tried: tried as Tried, of: uri }),
+        (tried) => {
+          if (changes.current === before) setTrial({ tried: tried as Tried, of });
+        },
         (e: Error) => setError(e.message),
       )
       .finally(() => setTrying(false));
@@ -253,7 +267,7 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
   useDocument(surfaceId, { tools });
 
   const of = read?.tables[name];
-  const tried = trial?.of === uri ? trial.tried : undefined;
+  const tried = trial?.of === now ? trial.tried : undefined;
   const files = tried ? triedOf(tried, name) : (read?.files ?? []);
   const { may, attention } = model;
   const more = [model.find, model.to, model.auto, model.used].filter(Boolean);
@@ -328,6 +342,17 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
           <AlertDescription>{text}</AlertDescription>
         </Alert>
       ))}
+      {broken ? (
+        <div className="border-b px-3 py-1.5">
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => void load(table, [], Math.max(1, shown.current + 1))}
+          >
+            {say("grid.again")}
+          </Button>
+        </div>
+      ) : null}
       {read?.unreachable.length ? (
         <Alert>
           <AlertDescription>
@@ -357,7 +382,7 @@ export default function GridPanel({ client, surfaceId }: ComponentProps) {
             each={of.each !== undefined}
             label={say("grid.rows", { table: name })}
             say={say}
-            {...(tried || read.files.length >= read.count || loading
+            {...(tried || read.files.length >= read.count || loading || broken
               ? {}
               : { onEnd: () => void load(name, read.files, read.files.length + 1) })}
             onPlace={place}
