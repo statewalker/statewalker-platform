@@ -10,6 +10,7 @@ import {
 } from "../../src/shell/app-places.js";
 import {
   bringsFirst,
+  Centred,
   type OpenView,
   placeButtons,
   shownHere,
@@ -46,6 +47,32 @@ it("a place shows its own views, and what the centre holds that no place names",
   expect(shownHere(ids, client, centred)).toEqual(["preview", "chat"]);
   appPlaces.start();
   expect(shownHere(ids, client, centred)).toEqual(ids);
+});
+
+it.each([
+  ["drawn at a side", () => undefined, 1],
+  ["moved to a side by the person", () => "aside" as const, 0],
+])("a view of another place, %s, is not drawn and closed without end", (_, chosen, drawn) => {
+  const client = { model: () => ({ surface: { zone: "main" } }) } as never;
+  appPlaces.settle([{ id: "chat", by: undefined }]);
+  appPlaces.enter("build");
+  const centred = new Centred();
+  // the dock: it draws what is shown, at the side, and closes the others
+  let [here, added] = [false, 0];
+  for (let render = 0; render < 10; render++) {
+    centred.keep(["chat"]);
+    const shown = shownHere(["chat"], client, (id) =>
+      centred.of(id, here ? false : undefined, chosen),
+    ).includes("chat");
+    if (shown && !here) added++;
+    here = shown;
+  }
+  expect([here, added]).toEqual([false, drawn]);
+  // in its own place it is there; closed and opened again, nothing is known of it
+  appPlaces.enter("files");
+  expect(shownHere(["chat"], client, () => false)).toEqual(["chat"]);
+  centred.keep([]);
+  expect(centred.of("chat", undefined, () => undefined)).toBeUndefined();
 });
 
 it("the bar has a button for each view of the place, open or not, and one for its tabs", () => {
