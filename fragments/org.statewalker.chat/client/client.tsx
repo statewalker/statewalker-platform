@@ -97,6 +97,7 @@ import {
 } from "../src/api.js";
 import { splitChosen, withChosen } from "../src/chosen.js";
 import { mentionAt, type NamedFile, written } from "../src/mentions.js";
+import { noteOf } from "./note.js";
 import { Rests } from "./rests.js";
 import { Review, Reviews } from "./review.js";
 
@@ -265,7 +266,9 @@ function SaveAsNote({ text, labels }: { text: string; labels: Labels }) {
   const save = () => {
     setSaved("saving");
     setFailed("");
-    Promise.resolve(page?.run(NewNote.id, { text }))
+    const run = async (command: string, args: object) => page?.run(command, args);
+    noteOf(text, run, labels.sources ?? "Sources")
+      .then((note) => run(NewNote.id, { text: note }))
       .then(() => setSaved("saved"))
       .catch((e: unknown) => {
         setSaved(undefined);

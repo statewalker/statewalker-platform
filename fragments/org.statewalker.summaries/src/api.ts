@@ -179,7 +179,7 @@ export const ShowAbout = command("show-about", {
   description:
     "Shows a list of the folders and files of a project, each with its summary. Without an address: the projects.",
   categories: ["Files"],
-  tags: ["summaries"],
+  tags: ["summaries", "files"],
   keywords: ["summary", "summaries", "about", "overview", "contents"],
   access: "read",
   input: {

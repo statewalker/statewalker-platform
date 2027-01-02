@@ -8,7 +8,7 @@ export const TEXTS = {
   "view.stopped": "It was stopped.",
   "view.again": "Try Again",
   "view.edit": "Edit the SQL",
-  "view.unread": "The file could not be read.",
+  "view.unread": "“{file}” could not be read.",
   "view.unbuilt":
     "A script makes the data of this page, and its project “{project}” is not built yet.",
   "view.build": "Build Project",

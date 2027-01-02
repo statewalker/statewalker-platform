@@ -5,7 +5,7 @@
   "view.stopped": "L’exécution a été arrêtée.",
   "view.again": "Réessayer",
   "view.edit": "Modifier le SQL",
-  "view.unread": "Le fichier n’a pas pu être lu.",
+  "view.unread": "« {file} » n’a pas pu être lu.",
   "view.unbuilt": "Un script produit les données de cette page, et son projet « {project} » n'est pas encore construit.",
   "view.build": "Construire le projet",
   "view.nodatabase": "La base de données à côté de cette page est illisible : {reason}",

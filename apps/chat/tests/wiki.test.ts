@@ -69,7 +69,7 @@ test("a search indexes the wiki first: sections of its Markdown and text files, 
     path: "setup.md",
     section: "vector-index",
     title: "Vector index",
-    cite: "[[/setup.md#vector-index]]",
+    cite: "[Vector index](resource://notes/guide/setup.md#vector-index)",
     startLine: 4,
   });
   expect(results[0].snippet).toContain("persists embeddings");

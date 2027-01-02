@@ -134,7 +134,7 @@ export const commands = () => [
         throw e;
       }
     },
-    { menu: { menu: "view", icon: "align-left" } },
+    { menu: { menu: "view", icon: "scroll-text" } },
   ),
 
   command(

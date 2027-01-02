@@ -3,6 +3,7 @@
 // stands at its place now, or back to where they were before; never to nothing, where the next Tab
 // begins at the top of the page (statewalker-platform#1161).
 
+import { isEditor } from "@statewalker/system.workbench/api";
 import { focusIn } from "./panes.js";
 
 const TABBED = [
@@ -92,11 +93,18 @@ export function keepKeys(): () => void {
     if (!byKeys || !last || !lost()) return;
     // moved in its list, as what is done is: it lost them on the way
     if (takes(last.element)) return last.element.focus({ preventScroll: true });
+    const front = [...document.querySelectorAll<HTMLElement>(`.dv-active-group ${PANEL}`)].find(
+      visible,
+    )?.dataset.panelId;
+    // a file closed: the one that comes to the front has them, wherever it was opened from; any
+    // other view (the help, asked for while writing) gives them back
+    const closed =
+      !last.panel?.isConnected && isEditor(last.panel?.getAttribute("data-panel") ?? "");
+    if (closed && front) return focusIn(document.body, front);
     const to = heir(last, places.slice(0, -1));
     if (to) return to.focus({ preventScroll: true });
-    // a tab closed, and what came to the front never had them
-    const front = document.querySelector<HTMLElement>(`.dv-active-group ${PANEL}`);
-    if (front?.dataset.panelId) focusIn(document.body, front.dataset.panelId);
+    // what came to the front never had them
+    if (front) focusIn(document.body, front);
   };
   const watcher = new MutationObserver((changes) => {
     const last = places.at(-1);

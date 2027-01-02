@@ -8,6 +8,8 @@
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import type { SectionPlace } from "@statewalker/system.files/api";
 
+export { nearest } from "./nearest.js";
+
 export const ID = "org.statewalker.search";
 const { command, key } = declare(ID);
 

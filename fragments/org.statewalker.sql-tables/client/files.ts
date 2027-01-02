@@ -84,7 +84,7 @@ export class OpenFiles {
             refused === undefined &&
             stat &&
             (stat.bytes ?? this.#bytes.get(keys[i] as string) ?? (await readSource(source)));
-          if (!bytes && !tables && sources.length === 1) throw new EngineProblem("unread", "");
+          if (!bytes && !tables && sources.length === 1) throw new EngineProblem("unread", uri);
           return {
             id: uri,
             name,

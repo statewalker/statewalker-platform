@@ -77,6 +77,19 @@ test("a view that closes gives them back to where they were", async () => {
   await has("o");
 });
 
+test("a file that closes gives them to the one that comes to the front, not to the files' list", async () => {
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<div class="dv-active-group"><div data-panel="editor:b" data-panel-id="b"><textarea id="b2"></textarea></div></div>`,
+  );
+  at("o").focus(); // the list it was opened from
+  at("b2").focus();
+  press();
+  const group = document.querySelector(".dv-active-group") as HTMLElement;
+  group.innerHTML = `<div data-panel="editor:a" data-panel-id="a-tab"><textarea id="a2"></textarea></div>`;
+  await has("a2");
+});
+
 test("whoever took them, or works with the mouse, is left alone", async () => {
   at("a1").focus();
   press();

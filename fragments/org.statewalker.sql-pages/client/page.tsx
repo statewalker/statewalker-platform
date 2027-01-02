@@ -78,6 +78,7 @@ export default function SqlPage(props: ComponentProps) {
     running.current = true;
     setBusy("running");
     setFailed("");
+    setUnbuilt(false);
     try {
       const shown = await runPage(at.text, {
         say: sayRef.current,
@@ -119,7 +120,7 @@ export default function SqlPage(props: ComponentProps) {
       if (wrong) throw new Error(wrong);
       const bytes = await readFile(uri).catch(() => undefined);
       if (!live()) return;
-      if (!bytes) throw new EngineProblem("unread", "");
+      if (!bytes) throw new EngineProblem("unread", uri);
       const text = new TextDecoder().decode(bytes);
       const opened = await files.read(JSON.parse(wanted) as Source[], {
         tries,
@@ -266,6 +267,16 @@ export default function SqlPage(props: ComponentProps) {
   );
 }
 
+/** The name of the file at an address. */
+function fileOf(uri: string): string {
+  const name = uri.slice(uri.lastIndexOf("/") + 1);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
 /** Why the page is not shown, in the member's words where they are ours. */
 function why(e: Error, say: Say, project = ""): string {
   if (!(e instanceof EngineProblem)) return e.message;
@@ -277,7 +288,7 @@ function why(e: Error, say: Say, project = ""): string {
     case "not-built":
       return say("view.unbuilt", { project: project.slice(project.lastIndexOf("/") + 1) });
     case "unread":
-      return say("view.unread");
+      return say("view.unread", { file: fileOf(e.message) });
     case "stopped":
       return say("view.stopped");
     case "memory": // the files themselves

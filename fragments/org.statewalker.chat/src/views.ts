@@ -419,6 +419,7 @@ export const views = () => [
         remove: await ctx.t("session.remove", "Remove"),
         note: await ctx.t("session.note", "Save as note"),
         noted: await ctx.t("session.noted", "Saved as a note"),
+        sources: await ctx.t("session.sources", "Sources"),
         documents: await ctx.t("session.documents", "Documents this chat rests on"),
         allDocuments: await ctx.t("session.allDocuments", "All documents"),
         leftOut: await ctx.t("session.leftOut", "left out: {count}"),

@@ -76,7 +76,7 @@ export async function openAbout(ctx: Ctx, user: string, uri?: string): Promise<s
 export const aboutType = viewType({
   type: ABOUT_TYPE,
   title: "What the Files Are About",
-  icon: "align-left",
+  icon: "scroll-text",
   data: [
     ...["uri", "limit", "name", "summary", "note", "up", "more", "entries"],
     "labels",
