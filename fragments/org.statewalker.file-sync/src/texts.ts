@@ -30,7 +30,7 @@ export const TEXTS: Record<string, string> = {
   "leave.message":
     "The files stay here, and are no longer synchronized. To join again takes its link.",
   "ask.project": "Type the folder to share.",
-  "ask.peer": "Type the id of the other device: its File sync view shows it.",
+  "ask.peer": "Type the id of the other device: its view Sync with Another Server shows it.",
   "ask.link": "Paste the link you were given. It starts with httpeers://",
   "ask.folder": "Type the folder to put the files in.",
   synced: "In sync.",

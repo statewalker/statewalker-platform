@@ -895,7 +895,11 @@ function useAppPlaces(
               id,
               label: inLocale(title, locale) ?? id,
               icon,
-              detail: id === shown ? `${t("perspectives.shown", "shown now")} · ${names}` : names,
+              detail: [
+                ...(id === shown ? [t("perspectives.shown", "shown now")] : []),
+                ...(appPlaces.isShared(id) ? [t("perspectives.shared", "shared")] : []),
+                names,
+              ].join(" · "),
               choose: () => choose(id),
             };
           }),
@@ -2538,8 +2542,14 @@ function usePageItems(): Record<string, Placed[]> {
           {
             label: t("layout.reset", "Reset Layout"),
             icon: "rotate-ccw",
-            group: "appearance",
-            order: 20,
+            // beside what changes the places, where there are some
+            ...(appPlaces.current()
+              ? { group: PERSPECTIVE_GROUP, order: 105 }
+              : { group: "appearance", order: 20 }),
+            words: t(
+              "layout.reset.words",
+              "put back, perspective, places, views, arrange, default, restore",
+            ).split(/,\s*/),
             onSelect: () => resetLayout.run(),
           },
         ]),

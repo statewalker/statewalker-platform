@@ -471,7 +471,7 @@
   "ShowSync": {
     "kind": "command",
     "id": "org.statewalker.file-sync/show",
-    "title": "File sync",
+    "title": "Sync with Another Server",
     "categories": ["Sharing"],
     "tags": ["sync", "sharing"],
     "access": "read",

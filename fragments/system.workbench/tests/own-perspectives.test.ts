@@ -9,6 +9,7 @@ import { declare, s } from "@statewalker/core.sdk/schema";
 import l10n from "@statewalker/system.l10n";
 import { expect, test } from "vitest";
 import {
+  ChoosePerspective,
   DeletePerspective,
   dialogsView,
   ListPerspectives,
@@ -156,13 +157,35 @@ test("one saved is its maker's until they share it, and opens views only", async
   await app.runAs("carol", SavePerspective, { title: "Hers", places, shared: true });
   expect(bob.mine()).toHaveLength(1);
 
+  // the sharing ends after a question, and is brought back; who works in it is told why it goes
+  await app.runAs("carol", ChoosePerspective, { perspective: id });
+  const said = (one: typeof bob) =>
+    one.model().notifications.map((n: { message: string }) => n.message);
+  const offered = async (one: typeof bob, after: string) => {
+    const its = () =>
+      one.model().notifications.find((n: { message: string }) => n.message.includes(after));
+    await one.tab.until(() => !!its());
+    return its().actions;
+  };
+  await bob.tab.until(() => said(bob).some((text: string) => text.includes("is shared")));
+  const stopping = app.runAs("bob", SharePerspective, { perspective: id, shared: false });
+  await bob.tab.until(() => !!bob.model().dialog);
+  expect(carol.mine().some((one) => one.id === id)).toBe(true);
+  await bob.tab.act(dialogsView("bob"), "answer", { id: bob.model().dialog.id, choice: "yes" });
+  await stopping;
+  await carol.tab.until(() =>
+    said(carol).some((text: string) => text.startsWith("bob no longer shares the perspective")),
+  );
+  const [again] = await offered(bob, "is yours alone again");
+  await app.runAs("bob", { id: again.command } as never, again.args);
+  await carol.tab.until(() => carol.mine().some((one) => one.id === id && one.shared));
+
   // deleted, and brought back as it was
   const deleting = app.runAs("bob", DeletePerspective, { perspective: id });
   await bob.tab.until(() => !!bob.model().dialog);
   await bob.tab.act(dialogsView("bob"), "answer", { id: bob.model().dialog.id, choice: "yes" });
   await deleting;
-  await bob.tab.until(() => bob.mine().length === 0 && bob.model().notifications.length);
-  const [undo] = bob.model().notifications[0].actions;
+  const [undo] = await offered(bob, "Deleted the perspective");
   await app.runAs("bob", { id: undo.command } as never, undo.args);
   await carol.tab.until(() => carol.mine().some((one) => one.id === id && one.shared));
   // the owner takes back what was shared; its maker keeps it
@@ -258,7 +281,7 @@ test("what reaches other people's pages is checked, and nobody fills the store",
   const args = { perspective: id, title: "Desk", places: [{ title: "New", views: [at("git")] }] };
   const saving = app.runAs("bob", Propose, { args });
   await bob.tab.until(() => !!bob.model().dialog);
-  await app.runAs("bob", SharePerspective, { perspective: id, shared: false });
+  await app.runAs("bob", SharePerspective, { perspective: id, shared: false, confirm: false });
   await bob.tab.act(dialogsView("bob"), "answer", { id: bob.model().dialog.id, choice: "save" });
   await saving;
   await bob.tab.until(() => bob.mine()[0]?.places.length === 1);
