@@ -11,6 +11,7 @@
 // keeper says so. Everybody else was brought in by somebody, so they are.
 
 import type { Kv } from "@statewalker/core.sdk";
+import { KEY_PREFIX } from "@statewalker/core.sdk/access";
 import { newName } from "./visitor-names.js";
 
 /** The name of the profile object that holds the list: no person's, which have no colon. */
@@ -161,9 +162,13 @@ export class People {
     return name;
   }
 
-  /** Whether code of `name`'s own runs on the host. */
-  trusts(name: string): boolean {
-    return !this.#person(name)?.visitor;
+  /** Whether code of `who`'s own runs on the host: a name, or the key of a person as the access
+   * lists hold it (`key:…`). */
+  trusts(who: string): boolean {
+    const name = who.startsWith(KEY_PREFIX)
+      ? this.kv.get<string>(`people/visitor/${who.slice(KEY_PREFIX.length)}`)
+      : who;
+    return name === undefined || !this.#person(name)?.visitor;
   }
 
   /** Whether `name` keeps the host now. */

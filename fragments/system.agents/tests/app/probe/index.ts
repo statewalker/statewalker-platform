@@ -2,6 +2,7 @@
 // exposed to agents at each access level, a run hook, an agent plugin and a view's context. What it
 // saw is kept in the runtime and read through `ProbeLog` (not exposed to agents).
 import { command, commandToken, defineFragment, provide } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { s } from "@statewalker/core.sdk/schema";
 import { AgentContext, AgentPlugin, AgentRunHooks } from "@statewalker/fragment.assistant/api";
 export const PROBE = "org.example.probe";
@@ -10,7 +11,7 @@ export const CONTEXT = "PROBE-CONTEXT of the chat";
 
 const OBJECT = { type: "object" as const, properties: {}, additionalProperties: false };
 
-/** Who runs it: the member, as their agent. A read. */
+/** Who runs it: the member, as their agent, by its name alone. A read. */
 export const Whoami = commandToken(`${PROBE}/whoami`, {
   title: "Whoami",
   access: "read",
@@ -79,7 +80,7 @@ export default defineFragment({
   contributes: [
     command(Whoami, async (scope) => {
       const { user, agent } = scope.runtime.principal({ caller: scope.caller });
-      return { user, ...(agent ? { agent } : {}) };
+      return { user, ...(agent ? { agent: agentOf(agent).name } : {}) };
     }),
     command(Charge, async () => ({ charges: ++seen.charges })),
     command(Wipe, async () => {
