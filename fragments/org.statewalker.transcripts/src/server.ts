@@ -202,7 +202,9 @@ async function hearPart(
         sql("DELETE FROM phrase WHERE key = ? AND start >= ?", key, head.start);
         for (const { start, end, text } of phrases)
           sql("INSERT INTO phrase VALUES (?, ?, ?, ?)", key, start, end, text);
-        const share = head.seconds ? head.end / head.seconds : head.next.at / lent.size;
+        // one that was cut out of a longer one begins late
+        const heardOf = head.end - (head.next.first ?? 0);
+        const share = head.seconds ? heardOf / head.seconds : head.next.at / lent.size;
         sql(
           `UPDATE sound SET heard = ?, seconds = ?, share = ?, place = ?, language = ?
               WHERE key = ?`,
@@ -214,7 +216,7 @@ async function hearPart(
           key,
         );
         whole = Date.now() < until && !(behind && personWaits());
-        if (head.end < limits.seconds) return whole;
+        if (heardOf < limits.seconds) return whole;
         over("too-long");
         whole = false;
         return false;

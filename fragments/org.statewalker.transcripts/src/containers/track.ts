@@ -45,6 +45,8 @@ export const SIZES: Record<Sample, number> = {
 export interface Cursor {
   at: number;
   time: number;
+  /** When the recording begins, where that is not 0. */
+  first?: number;
 }
 export interface Packet {
   /** Reading can start again here; several packets may share one, and the first of them counts. */

@@ -453,6 +453,7 @@ const Phrase = memo(function Phrase({ i, start, text, now, stop, onPlay, onFocus
         onFocus={() => onFocus(i)}
       >
         <span
+          data-aside
           className={`w-12 shrink-0 text-end text-xs tabular-nums ${now ? "font-semibold" : "text-muted-foreground"}`}
         >
           {clock(start)}

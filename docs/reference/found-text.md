@@ -25,7 +25,7 @@ An editor or a viewer gets the place as before, from `context.places((place) => 
 
 | Export | For |
 | --- | --- |
-| `FoundMarks` | A text drawn as elements: `show(found, within)` marks it with the browser's own highlights (`::highlight`), again when it is drawn anew, and brings the match in sight. The elements stay as they are. |
+| `FoundMarks` | A text drawn as elements: `show(found, within)` marks it with the browser's own highlights (`::highlight`), again when it is drawn anew, and brings the match in sight. The elements stay as they are. What is beside the text, such as the time of a phrase, has the attribute `data-aside` and is not read. |
 | `foundIn`, `nearestFound` | The matches in a text, and which one the reader meant. |
 | `foundInParts` | The same, in paragraphs or cells. |
 | `untilMovedOn` | Hears that the reader moved on. |

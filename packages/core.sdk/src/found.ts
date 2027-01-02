@@ -168,7 +168,8 @@ const apart = (element: Element) =>
   element.tagName === "BR" ||
   BLOCK.test(element.ownerDocument.defaultView?.getComputedStyle(element).display ?? "");
 
-/** The text drawn in `within`, its blocks on lines of their own, and the range of a match in it. */
+/** The text drawn in `within`, its blocks on lines of their own, and the range of a match in it. What
+ * has the attribute `data-aside` is none of the document's text (the time beside a phrase). */
 function drawnText(root: HTMLElement, within: Range | undefined) {
   const pieces: { node: Text; at: number }[] = [];
   let text = "";
@@ -188,7 +189,7 @@ function drawnText(root: HTMLElement, within: Range | undefined) {
     if (within && !within.intersectsNode(node)) continue;
     const { data } = node as Text;
     let block = node.parentElement;
-    if (!data || !block || block.closest("script, style, [hidden]")) continue;
+    if (!data || !block || block.closest("script, style, [hidden], [data-aside]")) continue;
     while (block && block !== root) {
       let is = blocks.get(block);
       if (is === undefined) {

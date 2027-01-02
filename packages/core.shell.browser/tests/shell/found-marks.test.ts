@@ -46,6 +46,15 @@ it("marks the matches of a section, words cut by elements too, and no element ch
   expect([...marked(), ...nearest()]).toEqual([]);
 });
 
+it("leaves out what is beside the text", async () => {
+  const root = drawn("<p><span data-aside>0:16</span><span>at 16</span></p>");
+  const made = new FoundMarks(root);
+  made.show({ pattern: "16" });
+  await vi.waitFor(() => expect(nearest()).toEqual(["16"]));
+  expect(marked()).toEqual([]);
+  made.clear();
+});
+
 it("does not read across blocks, and follows a text drawn anew", async () => {
   const root = drawn("<p>la</p><p>mp</p>");
   const made = new FoundMarks(root);
