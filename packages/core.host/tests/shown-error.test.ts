@@ -16,7 +16,7 @@ test("an error shown to who administers the runtime keeps no path, credential or
   const started = performance.now();
   shown("a.".repeat(100_000));
   expect(performance.now() - started).toBeLessThan(100);
-  expect(shown("bad token: abcdef123456")).toBe("bad token: …");
+  expect(shown(`bad token: ${"ab1".repeat(4)}`)).toBe("bad token: …");
   expect(shown(`key ${"a1".repeat(20)} refused`)).not.toContain("a1a1");
   expect(shown("in C:\\Users\\bob\\x.txt")).toBe("in …/x.txt");
   expect(shown("first\n    at secret (file.js)")).toBe("first");
