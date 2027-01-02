@@ -37,6 +37,8 @@ interface Line {
   ended?: boolean;
 }
 
+/** How many marks' beginnings and ends are read, for each piece of text there may be. */
+const MARKS = 4;
 /** The mark of text that was recognized in a picture and laid over it (org.statewalker.pdf-tools,
  * src/layer.ts). */
 const RECOGNIZED = "Recognized";
@@ -237,6 +239,7 @@ export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPag
     if (numPages > limits.pages) throw new Refused("too-large");
     const pages: PdfParagraph[][] = [];
     let items = 0;
+    let marked = 0;
     let size = 0;
     let paragraphs = 0;
     /** The pieces of text of a page. */
@@ -255,14 +258,15 @@ export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPag
             return pieces;
           }
           for (const item of value.items) {
-            if (++items > limits.items) throw new Refused("too-large");
             if (!("str" in item)) {
+              // a tagged PDF has two for each piece, or some more: they are no text of it
+              if (++marked > MARKS * limits.items) throw new Refused("too-large");
               if (item.type === "endMarkedContent") marks.pop();
               else marks.push((item as { tag?: string }).tag);
               continue;
             }
             size += item.str.length;
-            if (size > MAX_TEXT) throw new Refused("too-large");
+            if (++items > limits.items || size > MAX_TEXT) throw new Refused("too-large");
             pieces.push(item as Piece);
             if (marks.includes(RECOGNIZED)) recognized.push(item as Piece);
           }

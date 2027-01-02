@@ -184,6 +184,15 @@ test("recognized lines of about one height are one text, a much higher one is a 
   expect(await read(drawn)).toContain("# the lamp had been");
 });
 
+test("the marks of a tagged page are not counted as its text, and have an end too", async () => {
+  const marked = (text: string, times: number) =>
+    `${"/Span BMC ".repeat(times)}BT /F 10 Tf 50 700 Td (${text}) Tj ET${" EMC".repeat(times)}`;
+  const read = (times: number) =>
+    pagesOf(inMemory(pdfOf([marked("Tagged", times)])), { ...LIMITS, items: 2 });
+  expect((await read(2)).pages[0]?.map(({ text }) => text)).toEqual(["Tagged"]);
+  await expect(read(5)).rejects.toMatchObject({ reason: "too-large" });
+});
+
 test("what is written in the fields of a form is read, after the field's name", async () => {
   const document = await PDFDocument.create();
   const page = document.addPage([300, 400]);
