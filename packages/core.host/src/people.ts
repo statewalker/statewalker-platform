@@ -192,13 +192,18 @@ export class People {
     return true;
   }
 
-  /** Takes the key `person` in as a visitor: the name it has from now on. */
-  enter(person: string, now = Date.now()): string {
+  /** Whether nobody has `name`, nor is invited to it. */
+  #isFree(name: string, now: number): boolean {
+    return !this.#person(name) && !this.#invites(now).some((i) => i.name === name);
+  }
+
+  /** Takes the key `person` in as a visitor: the name it has from now on, `own` (visitor-names.ts
+   * `ownNameOf`) unless it is somebody's. */
+  enter(person: string, own: string, now = Date.now()): string {
     const kept = this.kv.get<string>(`people/visitor/${person}`);
     if (kept) return kept;
-    const invited = new Set(this.#invites(now).map((i) => i.name));
-    let name = newName();
-    while (this.#person(name) || invited.has(name)) name = newName();
+    let name = own;
+    while (!this.#isFree(name, now)) name = newName();
     this.kv.put(`people/visitor/${person}`, name);
     this.#keep({ name, visitor: true, added: now });
     return name;
@@ -244,6 +249,17 @@ export class People {
     if (this.#all().some((p) => p.joined === visitor.name)) return undefined;
     this.#keep({ ...visitor, joined: into });
     return visitor.name;
+  }
+
+  /** `own`, the name of a key that signs in as `into`, is `into`'s too: what the browser made under it
+   * before it came here. False when it is somebody else's. */
+  addOwn(own: string, into: string, now = Date.now()): boolean {
+    const its = this.#person(own);
+    if (its) return its.joined === into;
+    const to = this.#person(into);
+    if (!to || to.joined || !this.#isFree(own, now)) return false;
+    this.#keep({ name: own, visitor: true, added: now, joined: into });
+    return true;
   }
 
   /** Whether `name` keeps the host now. Not the name of a visitor who is a keeper now: what they

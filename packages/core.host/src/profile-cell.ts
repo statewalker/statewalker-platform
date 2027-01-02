@@ -149,10 +149,15 @@ export class ProfileCell {
   /** Lists runtime `id`, which is not made yet, unless `most` are there, those on loan too: false
    * then. */
   reserveRuntime(id: string, most: number): boolean {
-    const all = new Set([...this.runtimes(), ...this.kv.list("lent/").map(([k]) => k.slice(5))]);
-    if (!all.has(id) && all.size >= most) return false;
+    if (!this.mayHave(id, most)) return false;
     this.listRuntime(id);
     return true;
+  }
+
+  /** Whether `id` is one of this person's, or one more would be no more than `most`. */
+  mayHave(id: string, most: number): boolean {
+    const all = new Set([...this.runtimes(), ...this.kv.list("lent/").map(([k]) => k.slice(5))]);
+    return all.has(id) || all.size < most;
   }
 
   unlistRuntime(id: string) {
@@ -169,6 +174,14 @@ export class ProfileCell {
   lendRuntime(id: string) {
     this.unlistRuntime(id);
     this.kv.put(`lent/${id}`, true);
+  }
+
+  /** App runtime `id` is on its way here, one of `most` that the person may have: false when it is one
+   * too many. Like one on loan, it may come until it is here, or `returnRuntime` gives it up. */
+  expectRuntime(id: string, most?: number): boolean {
+    if (most !== undefined && !this.mayHave(id, most)) return false;
+    this.kv.put(`lent/${id}`, true);
+    return true;
   }
 
   /** It is here again. */
@@ -444,7 +457,7 @@ export class ProfileCell {
   hostMayClaim = (name: string, person: string) => this.#host.mayClaim(name, person);
   hostClaim = (name: string, person: string) => this.#host.claim(name, person);
   hostMayEnter = (person: string, network: string) => this.#host.mayEnter(person, network);
-  hostEnter = (person: string) => this.#host.enter(person);
+  hostEnter = (person: string, own: string) => this.#host.enter(person, own);
   /** With code of their own; with `folders`, with the folders of the host's machine. */
   hostTrusts = (name: string, folders?: boolean) =>
     folders ? this.#host.keeps(name) : this.#host.trusts(name);
@@ -452,6 +465,7 @@ export class ProfileCell {
   hostJoin = (person: string, into: string) => this.#host.join(person, into);
   hostSeen = (name: string) => this.#host.seen(name);
   hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);
+  hostAddOwn = (own: string, into: string) => this.#host.addOwn(own, into);
   hostJoined = (name: string, invite: Joining) => this.#host.joined(name, invite);
   // and its applications (applications.ts)
   hostApplication = (runtime: string, facts: ApplicationFacts) => ({
@@ -475,6 +489,13 @@ export class ProfileCell {
     return storage === undefined
       ? undefined
       : storage - this.#applications.held(this.#host.namesOf(owner));
+  };
+  /** The bytes that `owner` may still bring; undefined without a limit. */
+  hostRoom = (owner: string, open: boolean): number | undefined => {
+    const { storage } = this.#host.limits(owner, open);
+    return storage === undefined
+      ? undefined
+      : Math.max(0, storage - this.#applications.held(this.#host.namesOf(owner)));
   };
   hostUsed = (month: string, owners: string[], name: string, open: boolean): MonthOfUse => {
     const { storage: limit } = this.#host.limits(name, open);

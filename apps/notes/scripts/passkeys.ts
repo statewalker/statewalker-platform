@@ -176,7 +176,7 @@ export async function passkeyCheck(browser: Browser) {
     await first.page.getByText("came without an invite").waitFor();
     await first.page.getByRole("button", { name: /^Trust / }).click();
     await shot(first.page, "trust");
-    await first.page.getByRole("button", { name: /^Trust [a-z]+-[a-z]+-\d{4}$/ }).click();
+    await first.page.getByRole("button", { name: /^Trust [a-z]+-[a-z]+-[a-z0-9]{6}$/ }).click();
     await first.page.getByText("came without an invite").waitFor({ state: "detached" });
     console.log("   somebody without an invite starts there, and its keeper trusts them");
   } finally {

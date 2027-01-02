@@ -4,6 +4,7 @@ export * from "./env.js";
 
 import "./files-backends.js";
 
+export { isApplicationId } from "./application-id.js";
 export * from "./applications.js";
 export * from "./fragment-cell.js";
 export * from "./host-keys.js";
@@ -24,4 +25,5 @@ export * from "./tables.js";
 export * from "./trust.js";
 export { type Counted, type Counts, FULL, type Room } from "./use.js";
 export { networkOf, peerOf, tellVisitor } from "./visitor-address.js";
+export { ownNameOf } from "./visitor-names.js";
 export * from "./workflows.js";

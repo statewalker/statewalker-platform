@@ -265,7 +265,7 @@ import {
   type ToolReply,
 } from "./tool-input.js";
 import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE } from "./trust.js";
-import { Meter, metered, type Room, weigh } from "./use.js";
+import { FULL, Meter, metered, type Room, weigh } from "./use.js";
 import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -859,6 +859,8 @@ const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
  * report (use.ts). */
 const SIZES = "use/size/";
 const ROOM = "use/room";
+const tooMany = (most: number) =>
+  `You can have at most ${most} applications here: delete one for good, or ask a keeper of this server for more`;
 
 export class RuntimeCell {
   kv: Kv;
@@ -3158,7 +3160,9 @@ export class RuntimeCell {
   /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
    * archives are in use here. Repeated, it does the same again. Answers its owner. */
   async arrived(): Promise<string> {
-    for (const flag of ["indexed", "addressed", ROOM]) this.kv.delete(flag);
+    // what it says of its own size is another host's word, or anybody's
+    const sizes = this.kv.list(SIZES).map(([k]) => k);
+    for (const flag of ["indexed", "addressed", ROOM, ...sizes]) this.kv.delete(flag);
     this.#room = undefined;
     this.#indexChecked = false;
     await this.#strangersEdit();
@@ -3171,13 +3175,13 @@ export class RuntimeCell {
         await this.#store()
           ?.call("use", [owner, id, fragment, archive])
           .catch(() => {}); // an earlier version, which only a downgrade needs
+    await this.reportUse().catch((e) => console.warn("The host was not told what was used", e));
     return owner;
   }
 
   /** Who asks for a step of the move of runtime `name` of `owner`, by their token (moving.ts): an
    * owner of its address, never an agent. Asked of `arrivalsOf` the address, as the application may
-   * be closed or not here; `revoked`: what it had revoked. Nor a visitor whom no keeper trusts:
-   * what left could not come back, since this host takes nothing from them. */
+   * be closed or not here; `revoked`: what it had revoked. */
   async mover(
     token: string,
     name: string,
@@ -3191,7 +3195,6 @@ export class RuntimeCell {
       )
         throw new AuthError(401, "The token was revoked");
       const { user } = this.#mover(token, name, "move", owner);
-      if (!(await this.#trusts(user))) throw new AuthError(403, UNTRUSTED, user);
       return { user };
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
@@ -3227,7 +3230,22 @@ export class RuntimeCell {
       backends: new Set(filesBackends()),
       room: await hostRoom(),
     });
-    return { ok: !reasons.length, reasons };
+    const open = this.#env.AUTH_OPEN === "1";
+    const { applications: most } = await this.#host().call("hostLimits", [parts.owner, open]);
+    if (most !== undefined && !(await profile.call("mayHave", [parts.id, most])))
+      reasons.push({ kind: "permission", message: tooMany(most) });
+    const left = await this.#host().call("hostRoom", [parts.owner, open]);
+    const limited = left !== undefined && left !== null;
+    if (limited && parts.bytes > left) reasons.push({ kind: "room", message: FULL });
+    return { ok: !reasons.length, reasons, ...(limited ? { left } : {}) };
+  }
+
+  /** The app runtime `id` of `owner` comes here (moving.ts): it counts among those they may have from
+   * now on, whether its move ends or not. False when it is one too many. Asked of `arrivalsOf` it. */
+  async expects(id: string, owner: string): Promise<boolean> {
+    const open = this.#env.AUTH_OPEN === "1";
+    const { applications: most } = await this.#host().call("hostLimits", [owner, open]);
+    return this.#env.PROFILE.getByName(owner).call("expectRuntime", [id, most]);
   }
 
   /** The runtime's fragments whose instance answers `method`. */
@@ -3480,11 +3498,7 @@ export class RuntimeCell {
     const { applications: most } = await this.#host().call("hostLimits", [owner, open]);
     if (most === undefined) return;
     if (!(await this.#env.PROFILE.getByName(owner).call("reserveRuntime", [name, most])))
-      throw new AuthError(
-        403,
-        `You can have at most ${most} applications here: delete one for good, or ask a keeper of this server for more`,
-        user,
-      );
+      throw new AuthError(403, tooMany(most), user);
   }
 
   /** The same, of one who moves an application: an agent administers none. */
@@ -3517,7 +3531,6 @@ export class RuntimeCell {
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
           who = this.#mover(token, name, method, parts.owner, peer);
-          if (!(await this.#trusts(who.user))) throw new AuthError(403, UNTRUSTED, who.user);
           const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
           if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
             throw new AuthError(403, "This host takes no applications from you", who.user);

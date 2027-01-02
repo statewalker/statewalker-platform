@@ -129,7 +129,7 @@ it("gives a visitor's key a name of its own, the same when asked again", async (
   const mine = await key();
   const first = await enter(mine);
   expect(first).toMatchObject({ status: 200, body: { visitor: true } });
-  expect(first.body.name).toMatch(/^[a-z]+-[a-z]+-\d{4}$/);
+  expect(first.body.name).toMatch(/^[a-z]+-[a-z]+-[a-z0-9]{6}$/);
   expect((await enter(mine)).body.name).toBe(first.body.name);
   expect((await enter(await key())).body.name).not.toBe(first.body.name);
   expect((await signIn(first.body.name, mine)).body).toMatchObject({ visitor: true });
@@ -241,13 +241,9 @@ it("makes a visitor no owner of somebody else's application, by name or by key",
   expect((await share(name, "owner")).status).toBe(200);
 });
 
-it("keeps applications on loan in a visitor's count, and lends none", async () => {
+it("keeps applications on loan in a visitor's count", async () => {
   const { name, token } = (await enter(await key())).body;
   await create(token, `${name}/a`);
-  const asked = [token, `${name}/a`, name];
-  expect(await host.api("runtime", `${name}/~arrivals`, "mover", ...asked)).toMatchObject({
-    status: 403,
-  });
   await host.api("profile", name, "lendRuntime", `${name}/a`);
   await create(token, `${name}/b`);
   await create(token, `${name}/c`);

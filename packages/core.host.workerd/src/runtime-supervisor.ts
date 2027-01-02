@@ -265,7 +265,7 @@ function checkScope(
           (name === owner && !isEdgeOnly("profile", method)) ||
           method === "principal" || // a public key, for whoever the runtime is shared with
           (name === PEOPLE && method === "hostTrusts") || // whether who asks may run code here
-          (name === PEOPLE && method === "hostLimits" && args[0] === owner) ||
+          (name === PEOPLE && ["hostLimits", "hostRoom"].includes(method) && args[0] === owner) ||
           // what it is in the host's list of applications, and what it used
           (name === PEOPLE &&
             [

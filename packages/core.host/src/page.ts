@@ -24,6 +24,7 @@ export {
   type Kind,
   runtimePrefix,
 } from "./rpc.js";
+export { ownNameOf } from "./visitor-names.js";
 export type { FramePort };
 
 /** What answers the runtime's vault requests (core.shell.browser's vaultAgent). */

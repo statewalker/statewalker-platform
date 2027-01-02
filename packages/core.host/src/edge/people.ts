@@ -9,7 +9,6 @@
 
 import { isUserName, KEEPER_ASKS, type KeeperAsk } from "@statewalker/core.sdk/access/sign-in";
 import { issueInvite, readInvite } from "@statewalker/core.sdk/access/tokens";
-import { isApplicationId } from "../application-id.js";
 import {
   checkedLimits,
   cleanUp,
@@ -17,6 +16,7 @@ import {
   deletePerson,
   type Env,
   idleSince,
+  isApplicationId,
   type KeeperAct,
   PEOPLE,
 } from "../index.js";
