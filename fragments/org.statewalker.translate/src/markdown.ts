@@ -82,8 +82,9 @@ function solvedAt(text: string, at: number): number {
   }
   return -1;
 }
-/** Whether it has signs of a formula, or no words. */
-const isFormula = (its: string) => /^\s|[=^{}]|\\[a-z]{2}/i.test(its) || !/\p{L}{2}/u.test(its);
+/** Whether it has signs of a formula, and no link, or no words. */
+const isFormula = (its: string) =>
+  (/^\s|[=^{}]|\\[a-z]{2}/i.test(its) && !/\]\([^()\s]*[/#.]/.test(its)) || !/\p{L}{2}/u.test(its);
 
 const ALONE = [
   // formulas
@@ -318,9 +319,10 @@ function tailOf(heading: string): string {
     its = withoutTail(its.slice(0, signs));
   return heading.slice(its.length);
 }
-/** A line of which only the signs of a quote are none of its text. */
-function quoted(line: string): { head: string; rest: string } {
-  const rest = line.replace(/^[\s>]+/, "");
+/** A line in a quote so deep: no more signs of one than these are none of its text. */
+function quoted(line: string, deep: number): { head: string; rest: string } {
+  let rest = line.trimStart();
+  for (let n = 0; n < deep && rest.startsWith(">"); n++) rest = rest.slice(1).trimStart();
   return { head: line.slice(0, line.length - rest.length), rest };
 }
 /** How a line breaks that does not go on into the next. */
@@ -564,7 +566,7 @@ export function markdownPieces(source: string): TakenText {
     while (i < lines.length - 1) {
       const line = lines[i + 1] as string;
       if (solution && i < solution.last) {
-        join(quoted(line));
+        join(quoted(line, head.split(">").length - 1));
         continue;
       }
       const its = headOf(line);

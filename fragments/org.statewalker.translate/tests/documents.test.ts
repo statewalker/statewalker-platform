@@ -249,6 +249,8 @@ test("Markdown: words round a formula are translated, and the formula stays", ()
       "\\[ \\begin{aligned}\na &= b \\\\\n+ c &= d\n\\end{aligned} \\] where b\n- one\n",
       "\\[ \\begin{aligned} a &= b \\\\\n+ c &= d \\end{aligned} \\] WHERE B\n- ONE\n",
     ],
+    ["\\[ x\n>= 3 \\] where\n", "\\[ x >= 3 \\] WHERE\n"],
+    ["So \\[see [it](https://a.example/?b=3)\\].\n", "SO \\[SEE [IT](https://a.example/?b=3)].\n"],
     ["> \\[\n> a \\\\\n> b\n> \\] and\n", "> \\[ a \\\\\n> b \\] AND\n"],
   ] as const) {
     expect(takenApart("a.md", source).write([])).toBe(source);
