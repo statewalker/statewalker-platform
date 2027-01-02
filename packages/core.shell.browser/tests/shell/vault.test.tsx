@@ -50,6 +50,9 @@ it("gives the password, and asks to remember it with a passkey when ticked", asy
   fireEvent.change(await screen.findByLabelText("Vault password"), { target: { value: "pw" } });
   const create = () => screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
   const again = screen.getByLabelText("The same password again");
+  // Enter in a field presses the form's own button: in a form of two fields it does nothing else
+  expect(create().type).toBe("submit");
+  expect(create().form?.contains(again)).toBe(true);
   expect(create().disabled).toBe(true);
   fireEvent.change(again, { target: { value: "pq" } });
   expect(screen.getByRole("alert").textContent).toMatch(/not the same/);

@@ -45,7 +45,7 @@ export function VaultDialog() {
       description={
         current.create
           ? t(
-              "page.vault.createMessage",
+              "vault.createMessage",
               "Your keys and passwords for other services are kept sealed in your profile. Choose the password that opens them. It stays in this browser, and nobody can give it back to you: keep it safe.",
             )
           : by
@@ -60,7 +60,8 @@ export function VaultDialog() {
               {t("vault.usePasskey", "Use Passkey")}
             </Button>
           ) : null}
-          <Button data-first onClick={give} disabled={!ready}>
+          {/* the form's own button: without one, Enter in a form of two fields does nothing */}
+          <Button data-first type="submit" form="vault-form" disabled={!ready}>
             {current.create ? t("vault.create", "Create") : t("vault.unlock", "Unlock")}
           </Button>
           <Button variant="outline" onClick={() => done(undefined)}>
@@ -70,6 +71,7 @@ export function VaultDialog() {
       }
     >
       <form
+        id="vault-form"
         className="grid gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();

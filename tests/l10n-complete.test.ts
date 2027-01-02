@@ -103,7 +103,8 @@ test("every text with a key that the page draws is translated", () => {
     }
   };
   for (const id of ids) if (!ENGLISH_ONLY.has(id)) look(id, join(FRAGMENTS, id, "client"));
-  look("system.workbench", SHELL);
+  // the page's own texts have no fragment: their keys are looked up as `page.<key>` only
+  look("the page", SHELL);
   expect(missing).toEqual([]);
 });
 
