@@ -30,7 +30,17 @@ import {
   waitingOf,
 } from "./api.js";
 import { AGAIN_NOW, CHANGED_NOW, chosenEntries, draftWrites } from "./drafts.js";
-import { allow, beforeRun, changesOf, decide, overOf, previewOf, toolsOf } from "./session.js";
+import { restrictions } from "./restricted.js";
+import {
+  allow,
+  beforeRun,
+  changesOf,
+  decide,
+  isOutside,
+  overOf,
+  previewOf,
+  toolsOf,
+} from "./session.js";
 
 /** The longest answer kept, for the agent to be told. */
 const MAX_SAID = 2000;
@@ -85,10 +95,15 @@ async function perform(ctx: Ctx, call: KeptCall): Promise<Became> {
         };
     }
     allow(scope, c.id, args);
-    const result = await scope.runtime.run(
+    // as in the turn: what is selected, and who marked what, may have changed since
+    const restricted = restrictions(scope, whose(ctx), call.thread);
+    await restricted.call(c, args);
+    const as = isOutside(c) ? scope : await restricted.hold(c, scope);
+    const result = await as.runtime.run(
       commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
       args,
     );
+    await restricted.call(c, args, { from: undefined, result });
     return { state: "done", said: JSON.stringify(result ?? null).slice(0, MAX_SAID) };
   } catch (e) {
     return failed(String((e as Error)?.message ?? e));

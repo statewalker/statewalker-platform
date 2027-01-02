@@ -1,11 +1,21 @@
 // Restricted data (statewalker/statewalker-root#1355): a connection or a folder that its owner marked.
 // Once an agent has read from one, each call of that conversation that may send something out of the
 // application waits for its person, whatever the policy says. What comes from a file is known by the
-// file's address: in a call's arguments, in its answer, or as the agent's own tools open it. Data
-// taken from there before, into another file or an index that names no file, is not.
+// file's address: in a call's arguments, in its answer, or as the agent's own tools open it. A command
+// that reads such a folder without saying so finds nothing there: until the folder is known to be
+// read, the command's token reaches all but it (`hold`), as the access checks of every file, project
+// and job see to. Data taken from there before, into another file or an index that names no file, is not.
 
-import { type Command, type CommandScope, Settings, sendsOut } from "@statewalker/core.sdk";
+import {
+  type Command,
+  type CommandScope,
+  Projects,
+  Settings,
+  sendsOut,
+  withCaller,
+} from "@statewalker/core.sdk";
 import { pathOf, resourceOf, urisIn } from "@statewalker/core.sdk/access";
+import { withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { FileSelection } from "@statewalker/system.files/api";
 import { ID, type OutsideConnection, Restricted, type RestrictedSource } from "./api.js";
 
@@ -35,7 +45,9 @@ const leavesOut = ({ input }: Pick<Command, "input">, args: unknown, names: read
   const its = names.filter((name) => name in takes);
   const isGiven = (name: string) => {
     const value = (args as Record<string, unknown> | undefined)?.[name];
-    return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== "";
+    return Array.isArray(value)
+      ? value.length > 0
+      : value !== undefined && !/^\/*$/.test(String(value));
   };
   return its.length > 0 && !its.some(isGiven);
 };
@@ -54,10 +66,10 @@ export function folderOf(
   command: Pick<Command, "tags" | "access">,
   args: Record<string, unknown>,
   result?: unknown,
-  selected: readonly string[] = [],
+  implied: readonly string[] = [],
 ): string | undefined {
   if (!folders.length) return undefined;
-  const given = [...urisIn(args), ...selected].map((uri) =>
+  const given = [...urisIn(args), ...implied].map((uri) =>
     pathOf(resourceOf(uri)).replace(/\/$/, ""),
   );
   const names = ["project", "projects", "folder", "path"]
@@ -116,7 +128,31 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
     leavesOut(c, args, SOURCES)
       ? ((await scope.workspace.getFor(FileSelection, scope.caller)?.selection()) ?? [])
       : [];
+  /** The folders of the projects that a call names by the names they say they have. */
+  const projectsNamed = async (args: Record<string, unknown>) => {
+    const names = [args.project, args.projects]
+      .flat()
+      .filter((v): v is string => typeof v === "string")
+      .map((name) => name.replace(/\/+$/, ""));
+    const { workspace } = scope;
+    if (!names.length || !workspace.registry.has(Projects.id)) return [];
+    // the runtime's own list: whether the caller sees the project is the command's to say
+    const all = await workspace.require(Projects).list();
+    return all.filter(({ name }) => names.includes(name)).map(({ uri }) => uri);
+  };
   return {
+    /** The scope `as` for a run of `c`, which reaches no restricted folder that the conversation is
+     * not marked for. A command that names the files it tells of may find some there: its answer
+     * says so, and is given once the mark is kept. */
+    async hold(c: Command, as: CommandScope): Promise<CommandScope> {
+      const all = await folders();
+      const named = tellsOfFiles(c) || c.tags?.some((tag) => tag.startsWith("projects.read"));
+      if (!all.length || named || !as.caller) return as;
+      const read = new Set((await sources()).map(({ id }) => id));
+      const others = all.filter((path) => !read.has(path));
+      if (!others.length) return as;
+      return withCaller(as, withinFiles(as.caller, ["**", ...others.map((path) => `!${path}`)]));
+    },
     /** Why a call does not run as it is: it leaves out the project, and each command finds one in its
      * own way, so nobody knows whether it holds a restricted folder. */
     async unnamed(c: Command, args: unknown) {
@@ -137,8 +173,10 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
       const all = await folders();
       if (!all.length) return;
       // before it runs alone: a command may move what is selected
-      const chosen = answered ? [] : await selected(c, args);
-      await folder(folderOf(all, c, args, answered?.result, chosen));
+      const implied = answered
+        ? []
+        : [...(await selected(c, args)), ...(await projectsNamed(args))];
+      await folder(folderOf(all, c, args, answered?.result, implied));
     },
     /** A file that the agent opens with its own tools. */
     async file(uri: string) {

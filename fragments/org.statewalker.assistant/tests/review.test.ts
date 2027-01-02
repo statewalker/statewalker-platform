@@ -5,11 +5,13 @@
 
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
+  Access,
   adapter,
   command,
   commandToken,
   defineFragment,
   fail,
+  Projects,
   provide,
   SENDS_OUT,
   withServer,
@@ -64,10 +66,13 @@ const Duplicate = token("duplicate", {
   input: s.strict({ uri: s.optional(s.string()) }),
 });
 /** One that finds a project when it is given none. */
+/** It answers what a file of `hr/pay` says, where its caller may read it: as one that looks by itself. */
 const Status = token("status", {
   access: "read",
   input: s.strict({ project: s.optional(s.string()) }),
 });
+/** The same, and it may change something. */
+const Look = token("look");
 /** A turn of the agent: what each call got, and what the turn was told. Not `ended`: it failed. */
 const Turn = commandToken(`${ID}/turn`, { title: "Turn", ...anything });
 
@@ -112,7 +117,26 @@ async function setUp(policy: string | undefined = "review") {
         selected = ["resource://copy"];
         return { uri: "resource://copy" };
       }),
-      command(Status, async () => ({ problems: 0 })),
+      ...[Status, Look].map((its) =>
+        command(its, async (ctx) => {
+          try {
+            ctx.get(Access).assert("resource://hr/pay/a.md", "read", ctx);
+            return { pay: 100 };
+          } catch {
+            return { problems: 0 };
+          }
+        }),
+      ),
+      provide(Projects, {
+        level: "workspace",
+        create: () =>
+          ({
+            list: async () => [
+              { uri: "resource://shop", name: "Shop" },
+              { uri: "resource://hr/pay", name: "Payroll" },
+            ],
+          }) as never,
+      }),
       adapter(FileSelection, () => ({ selection: async () => selected }) as never),
       command(Read, async () => ({ lines: lines.length })),
       provide(CallPreview, {
@@ -367,7 +391,7 @@ test("what a command takes from the selection is known, and a project that is no
     (await run(Turn, { calls, thread })).got;
   const share = [Share, { text: "x" }];
   // nothing is restricted: neither matters
-  expect(await turn("z", [Status, {}])).toMatchObject([{ output: '{"problems":0}' }]);
+  expect(await turn("z", [Status, {}])).toMatchObject([{ output: '{"pay":100}' }]);
 
   await rule("restricted-folders", "hr/pay");
   const copies: [string, string, string[], object, string][] = [
@@ -382,9 +406,45 @@ test("what a command takes from the selection is known, and a project that is no
     expect(copied.output, what).toContain("resource://copy");
     expect(sent.rule, what).toBe(then);
   }
-  const [unnamed, named] = await turn("e", [Status, {}, true], [Status, { project: "shop" }]);
-  expect(unnamed).toMatchObject({ rule: "deny", asks: expect.stringContaining("`project`") });
-  expect(named.output).toBe('{"problems":0}');
+  for (const left of [{}, { project: "" }, { project: "/" }]) {
+    const [unnamed] = await turn("e", [Status, left, true]);
+    expect(unnamed).toMatchObject({ rule: "deny", asks: expect.stringContaining("`project`") });
+  }
+  // by its folder, by what holds it, or by the name it says it has
+  for (const project of ["resource://hr/pay", "hr", "Payroll", "Payroll/"]) {
+    const [named, sent] = await turn(`f ${project}`, [Status, { project }], share);
+    expect([project, named.output, sent.rule]).toEqual([project, '{"pay":100}', "ask"]);
+  }
+  // whatever else a command reads by itself, it finds nothing restricted until the folder is known
+  const [other, sent] = await turn("g", [Status, { project: "Shop" }], share);
+  expect([other.output, sent.rule]).toEqual(['{"problems":0}', "allow"]);
+});
+
+test("a call that waited takes what is selected when it is accepted, and finds nothing restricted by itself", async () => {
+  const { run, rule, select, waiting } = await setUp("review");
+  await rule("restricted-folders", "hr/pay");
+  await rule("policy-read", "allow");
+  const accept = async () =>
+    run(DecideCalls, { ids: (await waiting("a")).map((c: Json) => c.id), accept: true });
+  const sends = async () =>
+    (await run(Turn, { calls: [[Share, { text: "x" }, true]], thread: "a" })).got[0].asks;
+  await rule(commandSetting(Share.id), "allow");
+  select("resource://x");
+  await run(Turn, {
+    calls: [
+      [Duplicate, {}],
+      [Look, { text: "x" }],
+    ],
+    thread: "a",
+  });
+  await accept();
+  const { told } = await run(Turn, { thread: "a" });
+  expect(await sends()).toBeUndefined();
+  expect(told).toContain('{"problems":0}');
+  await run(Turn, { calls: [[Duplicate, {}]], thread: "a" });
+  select("resource://hr/pay");
+  await accept();
+  expect(await sends()).toContain("(hr/pay)");
 });
 
 test("a call that shows what it changes runs once allowed, also where restricted data was read", async () => {

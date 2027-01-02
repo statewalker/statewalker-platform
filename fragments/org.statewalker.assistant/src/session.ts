@@ -92,7 +92,7 @@ const DEFAULTS: Settings = {
 /** A workspace, and whose turn it is when it is a member's. */
 type Turn = Pick<CommandScope, "workspace"> & Partial<Pick<CommandScope, "runtime" | "caller">>;
 
-const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSIDE, tag));
+export const isOutside = ({ tags }: Command) => !!tags?.some((tag) => isUnderTag(OUTSIDE, tag));
 
 /** The commands exposed to agents: the session's tools. Those of the member's own (`Command.only`)
  * are in their turns alone. An agent held to chosen files (`RunTurn`'s `within`) gets none that
@@ -762,7 +762,9 @@ export function turnHost(
         if (turn.user === now.user && (its === null || turn.thread === its))
           return { output: `${c.id} was not run: the person stopped this turn.`, isError: true };
       calls.add(now);
-      const result = await (await acting()).runtime
+      const as = await acting();
+      // what is outside reaches no files, and an agent held to files has nothing outside
+      const result = await (isOutside(c) ? as : await restricted.hold(c, as)).runtime
         .run(
           commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
           args,
