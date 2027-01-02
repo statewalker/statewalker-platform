@@ -46,7 +46,7 @@ export const PACKAGE_TYPES = "package-types";
 /** The questions answered at once with the types there are; the others wait a while for those of
  * the packages a file imports. */
 const AT_ONCE = new Set<keyof Answers>(["symbols", "completions", "format", "signatures"]);
-const WAIT = 6000;
+export const waiting = { ms: 6000 };
 
 const kept = new WeakMap<Workspace, Map<string, Promise<Snapshot>>>();
 
@@ -245,7 +245,7 @@ export async function fileFor(
     read: (p) => visible.get(p),
     forget: () => void kept.get(workspace)?.delete(root),
     ask: async (name, offset) => {
-      const until = Date.now() + WAIT;
+      const until = Date.now() + waiting.ms;
       const asked = new Set<string>();
       for (;;) {
         const { answer, missing, given } = await ask(workspace, key, await withPackages(), {

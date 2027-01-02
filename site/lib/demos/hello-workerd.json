@@ -166,6 +166,31 @@
               "title": "Choose a Perspective"
             },
             {
+              "id": "system.workbench/place-views",
+              "source": "system.workbench",
+              "title": "Place Views"
+            },
+            {
+              "id": "system.workbench/save-perspective",
+              "source": "system.workbench",
+              "title": "Save Perspective"
+            },
+            {
+              "id": "system.workbench/share-perspective",
+              "source": "system.workbench",
+              "title": "Share Perspective"
+            },
+            {
+              "id": "system.workbench/delete-perspective",
+              "source": "system.workbench",
+              "title": "Delete Perspective"
+            },
+            {
+              "id": "system.workbench/list-perspectives",
+              "source": "system.workbench",
+              "title": "List Perspectives"
+            },
+            {
               "id": "system.workbench/set-language",
               "source": "system.workbench",
               "title": "Display Language…"
