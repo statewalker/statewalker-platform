@@ -30,7 +30,7 @@ import { newVectorAccess, setVectorConfig, type VectorBlock } from "@statewalker
 import type { Hit, IndexKind, IndexStatus } from "./api.js";
 import { at, extensionOf, type IndexedBlock, type IndexedSection, SUMMARY } from "./blocks.js";
 import type { CommandQuery, CommandText, FoundBy, FoundCommand } from "./commands-index.js";
-import { embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
+import { closestIn, embedQuery, embedText, MIN_SIMILARITY, modelOf, rankScore } from "./meaning.js";
 import { addressOf } from "./names.js";
 import { partsOf, patternOf } from "./parts.js";
 
@@ -998,6 +998,15 @@ export const server = defineServer(
       let left = Math.min(limit, BESIDE);
       return hits.filter((h) => !h.summary || (!files.has(h.uri) && left-- > 0));
     },
+    /** The model of search by meaning; null when the application ships none. */
+    meaningModel: async (ctx: Ctx): Promise<string | null> =>
+      (await modelOf(ctx.shipped))?.id ?? null,
+    closest: async (ctx: Ctx, phrases: string[], text: string): Promise<number[]> => {
+      const model = await modelOf(ctx.shipped);
+      if (!model) throw new Error("This application has no model of meaning");
+      return closestIn(model, phrases, text);
+    },
+
     /** The documents nearest in meaning to `text`, each by its nearest section, only those the
      * caller may read and not `except`; undefined where there is no search by meaning. */
     similar: async (

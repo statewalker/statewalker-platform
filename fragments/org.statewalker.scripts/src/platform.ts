@@ -14,12 +14,14 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { mayConnect } from "@statewalker/core.sdk/access";
+import { connectionOf } from "@statewalker/fragment.assistant/api";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
 import { isGrantable, mayWrite, namesOf, type ScriptGrant } from "./grant.js";
 import type { ActAsk, Answered } from "./harness.js";
 import { Building } from "./scripts.js";
-import { askSource, notOf, type SourceAsk } from "./sources.js";
+import { askSource, notConnected, notOf, type SourceAsk } from "./sources.js";
 
 /** The commands that scripts may be granted here. */
 export function offeredCommands({ registry }: Workspace): OfferedCommand[] {
@@ -105,13 +107,11 @@ async function perform(
   grant: ScriptGrant,
   ask: ActAsk,
   { to, key }: Asked = {},
+  agent?: string,
 ) {
   if (ask[0] === "source") {
     const [, name, its] = ask;
-    if (!to)
-      throw new Error(
-        `The source "${name}" is not connected: an administrator connects it, in the view of the variables and the grant`,
-      );
+    if (!to) throw notConnected(name);
     return to.kind === "folder" ? inFolder(ctx, name, to, its) : askSource(name, to, key, its);
   }
   const [what, target] = ask;
@@ -123,6 +123,11 @@ async function perform(
       );
     if (!command || !isGrantable(command))
       throw new Error(`The command "${target}" is not offered to scripts here`);
+    const outside = connectionOf(command);
+    if (agent && outside !== undefined && !mayConnect(agent, outside))
+      throw new Error(
+        `The conversation of the agent that runs this was not given the connection ${outside}`,
+      );
     const answer = await ctx.runtime.run(
       { id: target } as CommandToken<unknown, unknown>,
       ask[2] ?? {},
@@ -163,19 +168,21 @@ async function onFile(
   return content.bytes();
 }
 
-/** Does what a run of a script of the project at `uri` asks, under `grant`. */
+/** Does what a run of a script of the project at `uri` asks, under `grant`. `agent`: who started it,
+ * when an agent did: it reaches no outside service through a script that its conversation has not. */
 export async function act(
   ctx: Ctx,
   uri: string,
   grant: ScriptGrant,
   ask: ActAsk,
   source?: Asked,
+  agent?: string,
 ): Promise<Answered> {
   const named = ask[0] === "run" ? namedBy(ctx, uri, ask[1], ask[2]) : [];
   const before = await versionsOf(ctx, uri, named);
   let answer: Answered;
   try {
-    answer = { value: await perform(ctx, uri, grant, ask, source) };
+    answer = { value: await perform(ctx, uri, grant, ask, source, agent) };
   } catch (e) {
     answer = { refused: String((e as Error)?.message ?? e) };
   }
@@ -225,7 +232,7 @@ const PATIENCE = 5000;
 /** The secrets of the project's variables `names`, or why the vault gives none. With `quick` it does
  * not wait for a person; should they unlock the vault later, the runs that wait go on. */
 export async function secretsOf(
-  ctx: Ctx,
+  ctx: Pick<Ctx, "workspace">,
   uri: string,
   names: string[],
   quick: boolean,

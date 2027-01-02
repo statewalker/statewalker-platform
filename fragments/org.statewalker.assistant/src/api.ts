@@ -399,6 +399,13 @@ export const RunTurn = command("turn", {
 });
 
 const unknownRun = s.object({}, { description: "What that turn changed is not known any more" });
+const nothingToUndo = s.object(
+  {},
+  {
+    description:
+      "Nothing was put back: these files are as they were before, or something else stands in their place",
+  },
+);
 /** Puts back the files a turn changed (`changes` of its last event), and no others. A file changed
  * since is not touched before the person says so: with one in neither `over` nor `leave` nothing is
  * done, and `since` names them. `undone` undoes the undo. Not exposed: no agent undoes. */
@@ -424,13 +431,23 @@ export const UndoRun = command("undo-run", {
   }),
   errors: {
     "unknown-run": unknownRun,
-    "nothing-to-undo": s.object(
-      {},
-      {
-        description:
-          "Nothing was put back: these files are as they were before, or something else stands in their place",
-      },
-    ),
+    "nothing-to-undo": nothingToUndo,
+  },
+});
+/** The same for what an outside agent changed in a series of its calls (src/series.ts), from the
+ * notice that tells of it: a file that is not as the agent left it, or that its person may have
+ * changed too, is asked about. The notice after it undoes the undo. Not exposed: no agent undoes. */
+export const UndoSeries = command("undo-series", {
+  title: "Undo What an Agent Changed",
+  categories: ["Assistant"],
+  tags: ["assistant.write"],
+  input: { by: By, mark: Mark },
+  output: s.object({
+    count: s.integer({ minimum: 0, description: "How many files were put back" }),
+  }),
+  errors: {
+    "unknown-run": unknownRun,
+    "nothing-to-undo": nothingToUndo,
   },
 });
 /** Opens what a turn changed in one of its files: before it and after it, side by side. */
@@ -980,7 +997,8 @@ export interface AgentPluginApi {
 }
 export const AgentPlugin = adapter<AgentPluginApi>("plugin");
 
-/** An agent's run (statewalker/statewalker-root#858): a turn that calls tools. Every hook provided
+/** An agent's run (statewalker/statewalker-root#858): a turn that calls tools, or a series of calls of
+ * an outside agent (`outside`: statewalker-platform#909). Every hook provided
  * on the workspace (its provider's `create` gets the workspace) runs once, in order, before the
  * turn's first tool call, with the turn's text and user (none for the runtime's own turn): the git
  * fragment takes a checkpoint there. A hook that throws stops the turn's calls; the turn says
@@ -995,6 +1013,9 @@ export interface AgentRunHook {
     text: string;
     user?: string;
     caller?: string;
+    /** An outside agent's: what it is called, and the name its token was narrowed to (`asAgent`), none
+     * when it holds the person's own. Its writes are known by that name alone. */
+    outside?: { title: string; agent?: string };
   }): Promise<undefined | (() => Promise<Omit<RunChanges, "by"> | undefined>)>;
   /** Puts back the files of `mark` as `caller`. A file changed since is only named (`since`,
    * and nothing is done), unless it is among `over` (put back all the same) or `leave`. Answers what
@@ -1060,6 +1081,10 @@ export const Connections = adapter<ConnectionsApi>("connections-of");
 /** The tag group of commands that answer with text from outside the application (`outside.<server>`).
  * The agent calls them as tools only: in the shell a pipe would drop the mark that says so. */
 export const OUTSIDE = "outside";
+
+/** The connection a command belongs to; undefined for one that reaches no outside service. */
+export const connectionOf = ({ tags }: { tags?: readonly string[] }): string | undefined =>
+  tags?.find((tag) => tag.startsWith(`${OUTSIDE}.`))?.slice(OUTSIDE.length + 1);
 
 /** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */

@@ -84,12 +84,13 @@ function connectionsIn(set: string): string[] {
 export const mayConnect = (agent: string, id: string): boolean =>
   (agentOf(agent).outside ?? []).every((ids) => ids.includes(id));
 
-/** Whether two names are of one agent held to the same files: the connections it has change as its
- * conversation goes on, and it is the same agent. */
-export const sameAgent = (a: string | undefined, b: string | undefined): boolean => {
-  const own = (agent: string) => heldAgent({ ...agentOf(agent), outside: [] });
-  return a === b || (a !== undefined && b !== undefined && own(a) === own(b));
-};
+/** The agent's name without its connections, which change as its conversation goes on while it is
+ * the same agent: to keep something under it. */
+export const sameAgentAs = (agent: string): string => heldAgent({ ...agentOf(agent), outside: [] });
+
+/** Whether two names are of one agent held to the same files (`sameAgentAs`). */
+export const sameAgent = (a: string | undefined, b: string | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && sameAgentAs(a) === sameAgentAs(b));
 
 /** A resource as the masks name it: `<project>/<path>`. */
 export function pathOf(resource: string): string {

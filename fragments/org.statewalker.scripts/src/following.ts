@@ -115,12 +115,19 @@ export async function answerAsked(op: string, args: unknown[]): Promise<unknown>
   const ctx = ASKED.includes(op) ? asked.get(runtime) : undefined;
   if (!ctx) throw new Error(`Nothing answers "${op}" here`);
   if (op === ACTING) {
-    const [, , grant, ask, source] = args as [string, string, ScriptGrant, ActAsk, Asked?];
-    return act(ctx, uri, grant, ask, source);
+    const [, , grant, ask, source, agent] = args as [
+      string,
+      string,
+      ScriptGrant,
+      ActAsk,
+      Asked?,
+      string?,
+    ];
+    return act(ctx, uri, grant, ask, source, agent);
   }
   if (op === THINKING) {
-    const [, , ask, folders] = args as [string, string, AiAsk, Folders];
-    return think(ctx, uri, ask, folders);
+    const [, , ask, folders, left] = args as [string, string, AiAsk, Folders, number];
+    return think(ctx, uri, ask, folders, left);
   }
   if (op === SECRETS) {
     const [, , names, quick] = args as [string, string, string[], boolean];

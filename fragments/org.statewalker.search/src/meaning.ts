@@ -82,6 +82,31 @@ export async function embedText(
 export const embedQuery = (model: EmbeddingModel, query: string) =>
   model.embed(query.slice(0, pieceEnd(query, 0)));
 
+/** The letters of a part that is compared with a phrase: a few sentences. In a longer one, what is said
+ * once is lost among the rest (measured on the contracts of CUAD). */
+const PART = 400;
+
+/** How close the closest part of `text` is to each of `phrases`; 0 where the model knows no word. */
+export async function closestIn(
+  model: Pick<EmbeddingModel, "embed">,
+  phrases: readonly string[],
+  text: string,
+): Promise<number[]> {
+  const wanted = await Promise.all(phrases.map((phrase) => embedText(model, phrase)));
+  const best = phrases.map(() => 0);
+  // each part begins within the one before: a sentence that is cut is whole in one of them
+  for (let from = 0; from < text.length; from += PART * 0.75) {
+    const vector = await model.embed(text.slice(from, from + PART));
+    if (vector)
+      for (const [i, one] of wanted.entries()) {
+        const near = one?.reduce((sum, v, k) => sum + v * (vector[k] as number), 0) ?? 0;
+        if (near > (best[i] as number)) best[i] = near;
+      }
+    if (from + PART >= text.length) break;
+  }
+  return best;
+}
+
 /** What each ranked list adds to a block's score at its rank (reciprocal rank fusion): two lists
  * whose scores can't be compared, words' BM25 and meaning's similarity, make one order. */
 export const rankScore = (rank: number): number => 1 / (60 + rank);

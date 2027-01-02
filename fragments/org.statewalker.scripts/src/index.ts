@@ -28,6 +28,7 @@ import {
   ID,
   type Limits,
   MadeData,
+  ProjectDatabases,
   Releases,
   SCRIPTS_PANEL,
   Scripts,
@@ -36,6 +37,7 @@ import {
 import { commands } from "./commands.js";
 import { followCommits } from "./commits.js";
 import { dataViews } from "./data-view.js";
+import { projectDatabases } from "./databases.js";
 import { ASKED, answerAsked, following } from "./following.js";
 import { SKILL } from "./guide.js";
 import { scriptsHelp } from "./help.js";
@@ -197,6 +199,7 @@ export default defineFragment({
       provide(ProjectTemplate, { level: "workspace", create: () => template }),
     ),
     provide(MadeData, { level: "workspace", create: madeData }),
+    provide(ProjectDatabases, { level: "workspace", create: projectDatabases }),
     provide(Releases, { level: "workspace", create: releases }),
     provide(ProblemSource, {
       level: "workspace",

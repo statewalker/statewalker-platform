@@ -41,6 +41,10 @@ export const model = {
   refused: "",
   dumb: "",
   broken: "",
+  /** The definitions it proposes, in turn. */
+  proposes: [] as object[],
+  /** Whether a first page is of the kind that is asked for. */
+  kinds: (_page: string) => true as boolean,
   gate: Promise.resolve(),
 };
 export const reset = () =>
@@ -50,12 +54,16 @@ export const reset = () =>
     refused: "",
     dumb: "",
     broken: "",
+    proposes: [],
+    kinds: () => true,
     gate: Promise.resolve(),
   });
 
 /** A line "<name>: <value>" of a document answers the field of that name; "- <item> <amount>" is a
  * row of lines. */
 function answer({ user, schema, name }: Request): unknown {
+  if (name === "definition") return model.proposes.shift() ?? {};
+  if (name === "kind") return { is: model.kinds(user) };
   if (name !== "tables") return {};
   const one = (field: string) => {
     const [line, value] = new RegExp(`^${field}: (.*)$`, "m").exec(user) ?? [];

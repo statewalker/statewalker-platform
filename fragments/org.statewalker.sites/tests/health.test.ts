@@ -2,6 +2,7 @@
 // whom, and a check of its health whose proposals wait for a person, or their agent.
 
 import { Subscriber } from "@statewalker/core.host/testing";
+import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
 import { FileActionsFor } from "@statewalker/system.files/api";
 import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { beforeEach, expect, test } from "vitest";
@@ -57,8 +58,19 @@ test("a new file that fits no topic proposes one; accepted, its page is written;
   await a.site();
   expect(model.asked.filter((t) => t === "place")).toHaveLength(1);
 
-  const { job } = await a.run(DecideProposals, { uri: SITE, accept: [topic.id] });
-  await a.ended(job);
+  // by an agent, whose name in the log says nothing of its conversation's connections
+  const token = asAgent((await a.app.host.login("alice")) as string, "assistant");
+  const decided = await a.app.host.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${withConnections(token, ["shop"])}` },
+      body: JSON.stringify({
+        name: a.app.runtime,
+        args: [DecideProposals.id, { uri: SITE, accept: [topic.id] }],
+      }),
+    }),
+  );
+  await a.ended(((await decided.json()) as { value: { job: string } }).value.job);
   expect(await a.read("about/contents.md")).toBe(
     `${contents}- [Garden](garden.md): What is planted\n`,
   );
@@ -67,8 +79,8 @@ test("a new file that fits no topic proposes one; accepted, its page is written;
   expect(await log(a)).toEqual([
     "alice: Files read for the first time (3): [src/contract.md](../src/contract.md), [src/notes/bank.txt](../src/notes/bank.txt), [src/plan.md](../src/plan.md). Pages written (2): [Budget](budget.md), [Planning](planning.md).",
     "alice: Files read for the first time (1): [src/garden.md](../src/garden.md).",
-    "alice: Topics added: [Garden](garden.md).",
-    "alice: Pages written (1): [Garden](garden.md).",
+    "assistant for alice: Topics added: [Garden](garden.md).",
+    "assistant for alice: Pages written (1): [Garden](garden.md).",
   ]);
 }, 60_000);
 
