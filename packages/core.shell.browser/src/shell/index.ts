@@ -29,6 +29,7 @@ export {
   askOn,
   DRAG_TYPE,
   dragProps,
+  keysFollow,
   type MenuItem,
   menuEntries,
   PAGE,

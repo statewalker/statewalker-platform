@@ -170,6 +170,7 @@ import {
   setFrame,
   useOpen,
 } from "./frame.js";
+import { keepKeys } from "./keys-kept.js";
 import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { useLeaving } from "./leaving.js";
@@ -601,12 +602,12 @@ function useFocus(
   show: (id: string, keys: boolean) => void,
   onFile: (tab: string, keys: boolean) => void,
 ) {
-  const latest = useRef<(asked: string, model: unknown) => void>(() => {});
-  latest.current = (asked, model) => {
+  const latest = useRef<(asked: string, model: unknown, own: boolean) => void>(() => {});
+  latest.current = (asked, model, own) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
-    if (!isEditor(id)) return show(id, takesKeys(model));
-    onFile(pageTabs.show(id), takesKeys(model));
+    if (!isEditor(id)) return show(id, takesKeys(model, own));
+    onFile(pageTabs.show(id), takesKeys(model, own));
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -614,7 +615,7 @@ function useFocus(
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
       const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
-      if (view) latest.current(view, client.model(id));
+      if (view) latest.current(view, client.model(id), own);
     });
   }, [client]);
 }
@@ -981,6 +982,7 @@ function Dock({
   });
   useReveal(bring);
   useEffect(followWriting, []);
+  useEffect(keepKeys, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);

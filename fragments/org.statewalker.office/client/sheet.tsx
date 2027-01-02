@@ -8,7 +8,7 @@ import {
   XlsxViewerProvider,
 } from "@extend-ai/react-xlsx";
 import type { DocumentPlace } from "@statewalker/core.sdk/client";
-import { useDocument, useViewState } from "@statewalker/core.shell.browser";
+import { keysFollow, useDocument, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -170,9 +170,10 @@ function ReadOnlyNote({ t, uri, close }: { t: Translate; uri?: string; close(): 
           <Button
             variant="outline"
             size="sm"
-            onClick={() =>
-              void currentPage()?.run(OpenWith.id, { uri, editor: TEXT_EDITOR }).catch(notify)
-            }
+            onClick={() => {
+              keysFollow();
+              void currentPage()?.run(OpenWith.id, { uri, editor: TEXT_EDITOR }).catch(notify);
+            }}
           >
             {t("sheet.asText")}
           </Button>

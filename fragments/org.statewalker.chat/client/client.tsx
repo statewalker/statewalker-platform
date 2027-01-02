@@ -8,6 +8,7 @@ import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client
 import {
   DRAG_TYPE,
   Embed,
+  keysFollow,
   type Missing,
   MissingNote,
   openFile,
@@ -1413,7 +1414,14 @@ export function ChatSessions({ client, surfaceId }: ComponentProps) {
   return (
     <div className="flex flex-col gap-2">
       {inColumn ? null : (
-        <Button size="sm" variant="outline" onClick={() => run("new")}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            keysFollow();
+            run("new");
+          }}
+        >
           <Icon name="messages-square" plain />
           {labels.new}
         </Button>

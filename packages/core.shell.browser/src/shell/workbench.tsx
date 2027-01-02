@@ -167,13 +167,19 @@ function follows(answer: boolean) {
     for (const type of ["keydown", "pointerdown"]) addEventListener(type, stays, true);
   });
 }
+/** The view that the call made right after this brings to the front takes the keys: for a button of a
+ * view or a client half whose command shows where the person goes on (New Chat, Edit as Text). A menu's
+ * commands do so by themselves (`runOn` "run"). */
+export const keysFollow = (): void => follows(true);
 /** Whether the view that comes to the front now, as `model` asks, takes the keys: a command run here
  * asked for it, once (`ran`), or this page's own call did (`own`), which goes on with the answer just
- * given here. One that comes from elsewhere meanwhile (a file clicked just before the command) does
+ * given here or with what was pressed (`keysFollow`). One that comes from elsewhere meanwhile (a file clicked just before the command) does
  * not. Never on a touch screen, where a field that takes them opens the keyboard. */
-export function takesKeys(model: unknown): boolean {
+export function takesKeys(model: unknown, member = false): boolean {
   const focus = (model as Json)?.focus;
-  if (!focus?.ran && !(focus?.own && answered)) return false;
+  // a client half's call names no page: what it shows its member is in their own view (`member`)
+  const own = focus?.own || (member && focus?.page === undefined);
+  if (!focus?.ran && !(own && answered)) return false;
   const takes = Date.now() < followsUntil && !matchMedia("(pointer: coarse)").matches;
   stays();
   return takes;
