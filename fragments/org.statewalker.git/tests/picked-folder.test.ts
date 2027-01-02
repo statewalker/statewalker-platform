@@ -234,6 +234,17 @@ test("a repository made on the computer is read there, and a write in it says wh
   const reply = await run(alice, Commit, { ...there, message: "second" });
   expect(reply).toMatchObject({ status: 422, code: "storage-refused" });
   expect(reply.error).toContain("does not let a page write in a .git folder");
+  // a folder that the browser can't move with its .git stays, and the answer says why
+  folder.move = async () => {
+    throw new StorageError("protected", "Not in a .git folder");
+  };
+  for (const [command, args] of [
+    [Rename, { uri: there.project, name: "other" }],
+    [Delete, { uri: there.project, confirm: false }],
+  ] as const)
+    expect(await run(alice, command, args)).toMatchObject({ status: 422, code: "storage-refused" });
+  expect(await subjects(there.project)).toEqual(["made outside"]);
+  expect(await value(alice, ListTrash, {})).toMatchObject({ entries: [] });
 }, 60_000);
 
 test("git init that the host's file system refuses keeps the host's paths to itself", async () => {
