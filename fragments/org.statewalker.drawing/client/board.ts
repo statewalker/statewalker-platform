@@ -3,6 +3,7 @@
 // here knows of a pointer or of what is selected.
 
 import { FRAGMENT, fragmentAddresses } from "@statewalker/core.shell.browser";
+import { SIDE, ZOOM } from "@statewalker/geo.shape-tiles";
 import {
   addProtocol,
   type GeoJSONSource,
@@ -14,7 +15,6 @@ import {
 } from "maplibre-gl";
 import { PASSES, type Part, partsOf } from "../src/model/parts.js";
 import type { Scene } from "../src/model/scene.js";
-import { SIDE, ZOOM } from "../src/model/tiles.js";
 import type { Camera, EditorModel } from "../src/views.js";
 import { addFonts } from "./font.js";
 import { pageOf } from "./page.js";

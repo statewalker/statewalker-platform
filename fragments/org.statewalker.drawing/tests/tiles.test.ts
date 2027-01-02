@@ -2,9 +2,9 @@
 // and how long a large drawing takes.
 
 import { testHost } from "@statewalker/core.host.node/testing";
+import { boxOfTile, type Tile, tilesOver, ZOOM } from "@statewalker/geo.shape-tiles";
 import { expect, test } from "vitest";
 import type { Step } from "../src/api.js";
-import { boxOfTile, type Tile, tilesOver, ZOOM } from "../src/model/tiles.js";
 import { application, PLAN } from "./application.js";
 
 const LONG = 60_000;

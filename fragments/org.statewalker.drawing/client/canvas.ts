@@ -3,6 +3,7 @@
 // for an answer while the hand moves. A path and a text are made here alone, and told when they are
 // done.
 
+import { dotAt } from "@statewalker/geo.shape-tiles";
 import type { Keys } from "../src/model/gestures.js";
 import type { Touch } from "../src/model/ink.js";
 import {
@@ -18,7 +19,6 @@ import {
 import type { Piece } from "../src/model/outline.js";
 import { gripMoved, pointed, rounded, type Spot, without } from "../src/model/points.js";
 import { type Node, Scene, type Style } from "../src/model/scene.js";
-import { dotAt } from "../src/shapes/dot.js";
 import type { Camera, EditorModel, HandModel } from "../src/views.js";
 import type { Board } from "./board.js";
 import { Inks } from "./ink.js";

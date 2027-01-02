@@ -1,17 +1,14 @@
 // Affine transforms, in double precision: x' = a·x + c·y + e, y' = b·x + d·y + f.
 
+import { type Box, joined } from "@statewalker/geo.shape-tiles";
+
+export { type Box, joined };
+
 export type Matrix = readonly [number, number, number, number, number, number];
 export interface Point {
   x: number;
   y: number;
 }
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 export const SAME: Matrix = [1, 0, 0, 1, 0, 0];
 
 /** First `n`, then `m`. */
@@ -67,15 +64,6 @@ export function boxOf(points: readonly Point[]): Box {
   }
   return { x, y, w: right - x, h: bottom - y };
 }
-
-/** The box around `boxes`, one at least. */
-export const joined = (boxes: readonly Box[]): Box =>
-  boxOf(
-    boxes.flatMap((b) => [
-      { x: b.x, y: b.y },
-      { x: b.x + b.w, y: b.y + b.h },
-    ]),
-  );
 
 /** Whether both share a place; those that only touch do. */
 export const meet = (a: Box, b: Box): boolean =>

@@ -1,8 +1,8 @@
-// GeoJSON: a file read piece by piece, each of its features as a shape on the drawing's square, and a
+// GeoJSON: a file read piece by piece, each of its features as a shape on the square, and a
 // changed shape as the feature it came from.
 
-import { SIDE } from "../model/tiles.js";
-import { FINE, type Form, type Ring, type Shape } from "./rings.js";
+import { FINE, type Form, type Ring, type Shape, WIDE } from "./rings.js";
+import { SIDE } from "./square.js";
 
 /** What a shape looks like, as far as the file says it (simplestyle): widths are in pixels. */
 export interface Looks {
@@ -134,6 +134,8 @@ export interface Projection {
   /** Units in the width of the world, or in one of the file's numbers. */
   k: number;
   step: number;
+  /** All the world is on the square, and what is beyond its edge on that edge. */
+  world?: true;
 }
 /** Some place is too far from the first one for units of this size. */
 export class TooFar extends Error {}
@@ -150,21 +152,32 @@ export function projectionAt([x = 0, y = 0]: readonly number[], step: number): P
   const k = (EARTH * Math.cos((Math.min(80, Math.abs(y)) * Math.PI) / 180)) / step;
   return { flat: false, x: x / 360, y: down(y), k, step };
 }
-function there(
+/** As the maps of the web are laid: a tile of the square is the one they have there. */
+export const WORLD: Projection = { flat: false, x: 0, y: 0.5, k: SIDE, step: 1, world: true };
+
+/** Where a place is on the square, in parts. */
+export function there(
   p: Projection,
   [x = Number.NaN, y = Number.NaN]: readonly number[],
 ): [number, number] {
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("a place is two numbers");
+  if (p.world && (Math.abs(x) > 360 || Math.abs(y) > 90))
+    throw new Error("its places are no longitudes and latitudes (WGS 84)");
   const [u, v] = p.flat ? [x - p.x, p.y - y] : [x / 360 - p.x, down(y) - p.y];
   const at: [number, number] = [
     Math.round((u * p.k + SIDE / 2) * FINE),
     Math.round((v * p.k + SIDE / 2) * FINE),
   ];
+  if (p.world) {
+    const on = (n: number) => Math.max(0, Math.min(WIDE - 1, n));
+    return [on(at[0]), on(at[1])];
+  }
   // a shape can be moved to the edge still
   if (!at.every((n) => n >= 0 && n < SIDE * FINE)) throw new TooFar();
   return at;
 }
-function back(p: Projection, x: number, y: number): [number, number] {
+/** And back. */
+export function back(p: Projection, x: number, y: number): [number, number] {
   const [u, v] = [(x / FINE - SIDE / 2) / p.k, (y / FINE - SIDE / 2) / p.k];
   if (p.flat) {
     const digits = Math.max(0, Math.ceil(Math.log10(FINE * p.k)));

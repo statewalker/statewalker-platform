@@ -15,6 +15,7 @@ import {
   type ServerOf,
 } from "@statewalker/core.sdk";
 import { sameAgentAs } from "@statewalker/core.sdk/access";
+import { isTile, Unread as NoGeoJson, type Tile } from "@statewalker/geo.shape-tiles";
 import type { FileMove } from "@statewalker/system.files/api";
 import {
   type Completed,
@@ -31,8 +32,6 @@ import type { Drop, Lifted, Made, Press, Taken } from "./hand.js";
 import { read, Unread } from "./model/file.js";
 import type { Grab, Keys } from "./model/gestures.js";
 import type { Box, Point } from "./model/matrix.js";
-import { isTile, type Tile } from "./model/tiles.js";
-import { Unread as NoGeoJson } from "./shapes/geojson.js";
 import { Shapes } from "./shapes/store.js";
 import { type Answer, type Ctx, Store, state, type Touched, WrongStep } from "./store.js";
 
@@ -86,7 +85,7 @@ function byAddress(ctx: Ctx, nodes: unknown): { address: string } | undefined {
 const whoOf = ({ envelope: { principal = "", agent } }: Ctx) =>
   agent === undefined ? principal : `${principal}|${sameAgentAs(agent)}`;
 
-const tell = (ctx: Ctx, file: string, { rev, slots, tiles }: Answer) =>
+const tell = (ctx: Ctx, file: string, { rev, slots = 1, tiles }: Answer) =>
   ctx.emit(changed(DrawingChanged, { file, rev, slots, tiles }));
 /** The tiles of a change that is told of once other fragments said what became of their objects. */
 const untold = new WeakMap<object, string[]>();

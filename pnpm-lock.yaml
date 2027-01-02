@@ -3777,6 +3777,9 @@ importers:
       '@statewalker/core.shell.browser':
         specifier: workspace:^
         version: link:../../packages/core.shell.browser
+      '@statewalker/geo.shape-tiles':
+        specifier: workspace:^
+        version: link:../../packages/geo.shape-tiles
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -3798,9 +3801,6 @@ importers:
       fractional-indexing:
         specifier: 'catalog:'
         version: 4.0.0
-      lineclip:
-        specifier: 'catalog:'
-        version: 2.0.0
       maplibre-gl:
         specifier: 'catalog:'
         version: 6.23.1(@types/react@19.3.0)(immer@11.2.16)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
@@ -8566,6 +8566,40 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+
+  packages/geo.shape-tiles:
+    dependencies:
+      '@mapbox/vector-tile':
+        specifier: 'catalog:'
+        version: 3.0.0
+      '@maplibre/vt-pbf':
+        specifier: 'catalog:'
+        version: 4.3.5
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      lineclip:
+        specifier: 'catalog:'
+        version: 2.0.0
+      pbf:
+        specifier: 'catalog:'
+        version: 5.2.1
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
 packages:
 
