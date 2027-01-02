@@ -1157,6 +1157,12 @@ export function ChatSession(view: ComponentProps) {
       )}
       {starts ? null : rests}
       {starts ? null : connections}
+      {model.restricted ? (
+        <p className="flex items-baseline gap-2 px-1 text-sm text-muted-foreground">
+          <Icon name="lock" plain />
+          {labels.restricted?.replace("{by}", String(model.restricted))}
+        </p>
+      ) : null}
       {pointed.length > 0 && (
         <Chosen elements={pointed} labels={labels} letGo={(element) => letGo([element])} />
       )}

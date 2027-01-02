@@ -18,6 +18,7 @@ import {
   Send,
 } from "@statewalker/fragment.assistant/api";
 import { AddServer, RemoveServer, SaveConnection } from "@statewalker/fragment.mcp-servers/api";
+import { WriteFile } from "@statewalker/system.files/api";
 import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { outsideApp } from "./app/application.ts";
@@ -252,6 +253,81 @@ test.each(HOSTS)(
       expect(await said(alice, call(own, { page: "Hers" }))).toContain("PAGE Hers");
       expect(await said(bob, call(own, { page: "Bobs" }))).not.toContain("PAGE Bobs");
       expect(calls).toHaveLength(3);
+    });
+  },
+  300_000,
+);
+
+test.each(HOSTS)(
+  "%s: a conversation that read restricted data asks before anything goes outside",
+  async (host) => {
+    calls = [];
+    await runOnHost(app, host, async (h) => {
+      await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: outsideApp.id });
+      const alice = as(h, RT, "alice");
+      await ownerModel(h, RT, endpoint.base);
+      const address = `${wiki.base}/mcp`;
+      const { server } = await run(alice, AddServer, { name: "Wiki", address, key: WIKI_KEY });
+      // two connections of one service, one of them restricted
+      const part = { server: server.id, tools: ["read_page"] };
+      const connect = async (more: object) =>
+        (await run(alice, SaveConnection, { ...part, ...more })).server.connections.at(-1).tools[0]
+          .command;
+      const command = await connect({ name: "Pages" });
+      const payroll = await connect({ name: "Payroll", restricted: true });
+      const ids = (await run(alice, ListConnections)).connections.map((c: Json) => c.id);
+      const note = (path: string, text: string) =>
+        run(alice, WriteFile, { uri: `resource://notes/${path}`, text });
+      await note("plan.md", "PLAN\n");
+      await note("salaries/2026.md", "SALARY-77\n");
+      const key = `${ASSISTANT}/restricted-folders`;
+      await run(alice, SetSetting, { key, value: "notes/salaries", scope: "user" });
+      const say = async (thread: string, text: string) => {
+        await run(alice, GiveConnections, { thread, ids, give: true });
+        return texts((await run(alice, RunTurn, { text, thread })).events).join("\n");
+      };
+      const file = (path: string) => `CALL read ${JSON.stringify({ path: `/notes/${path}` })}`;
+      const wikiPage = (page: string) => call(command, { page });
+
+      // a file beside the folder changes nothing; one of it does, for that conversation alone
+      expect(await say("files", file("plan.md"))).toContain("PLAN");
+      expect(await say("files", wikiPage("Before"))).toContain("PAGE Before");
+      expect(await say("files", file("salaries/2026.md"))).toContain("SALARY-77");
+      const sent = model.requests.length;
+      expect(await say("files", wikiPage("SALARY-77"))).not.toContain("PAGE SALARY-77");
+      expect(JSON.stringify(model.requests.slice(sent))).toContain("has read restricted data");
+      expect(await say("other", wikiPage("Other"))).toContain("PAGE Other");
+      // the shell reads files as well
+      const cat = `CALL bash ${JSON.stringify({ command: "cat /notes/salaries/2026.md" })}`;
+      await say("shell", cat);
+      expect(await say("shell", wikiPage("Shell"))).not.toContain("PAGE Shell");
+
+      // what a restricted connection answers: reading on there asks nobody, elsewhere it does
+      expect(await say("pay", call(payroll, { page: "One" }))).toContain("PAGE One");
+      expect(await say("pay", call(payroll, { page: "Two" }))).toContain("PAGE Two");
+      expect(await say("pay", wikiPage("Three"))).not.toContain("PAGE Three");
+      // and where the other data came from elsewhere, it asks there too
+      expect(await say("files", call(payroll, { page: "Four" }))).not.toContain("PAGE Four");
+
+      // kept over a restart; the person is told why, and is asked each time
+      await h.restart();
+      await aliceVault(h, RT);
+      const tab = new Subscriber("alice", await h.connect(RT));
+      const bench = dialogsView("alice");
+      await run(alice, ShowWorkbench);
+      for (const choice of ["allow", "deny"]) {
+        const asking = say("files", wikiPage(choice));
+        await tab.until(() => tab.model(bench)?.dialog, 30_000);
+        const { id, message, actions = [] } = tab.model(bench).dialog;
+        expect(message).toContain("has read restricted data (notes/salaries)");
+        expect(JSON.stringify(actions)).not.toMatch(/in this conversation/i);
+        await tab.act(bench, "answer", { id, choice });
+        const said = await asking;
+        if (choice === "allow") expect(said).toContain("PAGE allow");
+        else expect(said).not.toContain("PAGE deny");
+        await tab.until(() => !tab.model(bench)?.dialog, 30_000);
+      }
+      expect(calls.map((c) => c.split(" ")[1])).toEqual(["Before", "Other", "One", "Two", "allow"]);
     });
   },
   300_000,

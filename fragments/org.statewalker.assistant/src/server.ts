@@ -26,6 +26,8 @@ import {
   MAX_READS_TOLD,
   MAX_WAITING,
   type ReadsApi,
+  type RestrictedApi,
+  type RestrictedSource,
   type SessionEvent,
   TranscriptChanged,
   type TranscriptsApi,
@@ -62,6 +64,8 @@ const state = {
   next: s.integer({ default: 0 }),
   // the connections each conversation was given (`grants/<user>/<thread>`)
   grants: s.map(s.array(s.string(), { default: [] })),
+  // the restricted sources each conversation read from (`restricted/<user>/<thread>`)
+  restricted: s.map(s.array(s.object({ id: s.string(), title: s.string() }), { default: [] })),
 };
 type Ctx = ServerContext<typeof state>;
 
@@ -389,12 +393,23 @@ const methods = {
       .reverse(),
   dropReads: (ctx, user: string, thread: string, forGood: boolean): void => {
     const sql = readsIn(ctx);
-    if (forGood) sql("DELETE FROM kept_read WHERE user = ? AND thread = ?", user, thread);
-    else
+    if (forGood) {
+      sql("DELETE FROM kept_read WHERE user = ? AND thread = ?", user, thread);
+      ctx.state.map("restricted").delete(grantsOf(user, thread));
+    } else
       sql("UPDATE kept_read SET gone = ? WHERE user = ? AND thread = ?", Date.now(), user, thread);
   },
   keepReads: (ctx, user: string, thread: string): void => {
     readsIn(ctx)("UPDATE kept_read SET gone = NULL WHERE user = ? AND thread = ?", user, thread);
+  },
+  restrictedBy: ({ state }, user: string, thread: string): RestrictedSource[] =>
+    state.map("restricted").get(grantsOf(user, thread)),
+  restrict: (ctx, user: string, thread: string, by: RestrictedSource): void => {
+    const marks = ctx.state.map("restricted");
+    const known = marks.get(grantsOf(user, thread));
+    if (known.some(({ id }) => id === by.id)) return;
+    marks.put(grantsOf(user, thread), [...known, { id: by.id, title: by.title }]);
+    ctx.emit(changed(GrantsChanged, { user }));
   },
   given: ({ state }, user: string, thread: string): string[] =>
     state.map("grants").get(grantsOf(user, thread)),
@@ -412,7 +427,7 @@ const methods = {
     if (forget(ctx, user, (c) => c.thread === thread)) ctx.emit(changed(WaitingChanged, { user }));
   },
 } satisfies ServerOf<
-  TranscriptsApi & WaitingCallsApi & DraftsApi & GrantsApi & ReadsApi,
+  TranscriptsApi & WaitingCallsApi & DraftsApi & GrantsApi & ReadsApi & RestrictedApi,
   typeof state
 >; // the gateway's methods, each with its context
 

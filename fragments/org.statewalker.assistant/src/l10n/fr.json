@@ -50,5 +50,8 @@
   "connection.what": "Il peut l’utiliser jusqu’à ce que vous la repreniez, au-dessus du champ de message. Les autres conversations ne l’ont pas.",
   "connection.give": "Donner",
   "connection.no": "Ne pas donner",
-  "error.no-conversation": "Aucune conversation à qui la donner"
+  "error.no-conversation": "Aucune conversation à qui la donner",
+  "restricted.asks": "Cette conversation a lu des données restreintes ({by}), et cet appel peut envoyer quelque chose à l’extérieur.",
+  "settings.restricted-folders.title": "Dossiers restreints",
+  "settings.restricted-folders.description": "Dossiers dont les fichiers ne doivent pas sortir, séparés par des virgules : notes/salaries, notes/contracts. Dès que l’assistant a lu dans l’un d’eux, tout ce qu’il enverrait à l’extérieur dans cette conversation vous demande d’abord, quels que soient les choix faits ici."
 }

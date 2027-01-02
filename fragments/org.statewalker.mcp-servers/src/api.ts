@@ -31,6 +31,11 @@ const Writes = s.enum(CHOICES, {
   description: "What its changes do; as the policy says of writes when absent",
 });
 
+const IsRestricted = s.boolean({
+  description:
+    "What it answers must not get out: an agent's conversation that read it asks before each call that sends something outside",
+});
+
 const ToolSchema = s.object({
   command: s.optional(
     s.string({ description: "The command that calls it; none when agents don't have it" }),
@@ -56,6 +61,7 @@ const ConnectionSchema = s.object({
   hidden: Hidden,
   reads: s.optional(Reads),
   writes: s.optional(Writes),
+  restricted: s.optional(IsRestricted),
 });
 /** What agents are given of a server: one resource, the tools allowed on it, the fields left out. */
 export type ConnectionInfo = Infer<typeof ConnectionSchema>;
@@ -211,6 +217,7 @@ export const SaveConnection = command("save-connection", {
     hidden: s.optional(Hidden),
     reads: s.optional(Reads),
     writes: s.optional(Writes),
+    restricted: s.optional(IsRestricted),
   },
   output: s.object({ server: s.optional(ServerSchema), cancelled: s.optional(s.boolean()) }),
   errors: {

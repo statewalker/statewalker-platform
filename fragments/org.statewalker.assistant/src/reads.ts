@@ -6,17 +6,17 @@ import { childUri, type Workspace } from "@statewalker/core.sdk";
 import type { FilesApi, ReadOptions } from "@statewalker/webrun-files";
 import { fewOf } from "./api.js";
 
-/** `files`, telling `read` the path of each file whose content was given, and of what was copied. */
-export function watched(files: FilesApi, read: (path: string) => void): FilesApi {
+/** `files`, telling `read` the path of each file whose content is given, before it is, and of what was
+ * copied. */
+export function watched(files: FilesApi, read: (path: string) => Promise<void>): FilesApi {
   const transfer = (how: "copy" | "move") => async (from: string, to: string) => {
     const taken: string[] = [];
     if ((await files.stats(from))?.kind === "directory") {
       for await (const { kind, path } of files.list(from, { recursive: true }))
         if (kind === "file") taken.push(path);
     } else taken.push(from);
-    const done = await files[how](from, to);
-    if (done) taken.forEach(read);
-    return done;
+    for (const path of taken) await read(path);
+    return files[how](from, to);
   };
   return new Proxy(files, {
     get(target, key) {
@@ -24,7 +24,7 @@ export function watched(files: FilesApi, read: (path: string) => void): FilesApi
         return async function* (path: string, options?: ReadOptions) {
           let told = false;
           for await (const block of target.read(path, options)) {
-            if (!told) read(path);
+            if (!told) await read(path);
             told = true;
             yield block;
           }

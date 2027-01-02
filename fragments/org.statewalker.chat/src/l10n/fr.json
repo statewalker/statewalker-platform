@@ -127,5 +127,6 @@
   "session.used": "Ce qu’il a lu : {count}",
   "session.usedAll": "Montrer ce qu’il a lu dans tout le chat",
   "session.usedHere": "Montrer ce qu’il a lu pour cette réponse",
-  "session.usedMore": "Seuls les plus récents sont montrés."
+  "session.usedMore": "Seuls les plus récents sont montrés.",
+  "session.restricted": "Ce chat a lu des données restreintes ({by}). Ce qu’il enverrait à l’extérieur vous demande d’abord."
 }

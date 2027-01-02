@@ -38,6 +38,7 @@ export async function askedConnection(
     reads: from.reads ?? "",
     writes: from.writes ?? "",
   };
+  let restricted = from.restricted ?? false;
   let tools = known?.tools;
   const ask = ctx.get(Workbench).ask;
   const names: Record<Choice, string> = {
@@ -86,6 +87,16 @@ export async function askedConnection(
           "Left out of every answer. An answer that is plain text, not data, is then not shown at all.",
         ),
       },
+      {
+        name: "restricted",
+        label: await ctx.t("connect.restricted", "Restricted"),
+        type: "checkbox",
+        value: restricted,
+        help: await ctx.t(
+          "connect.restricted.help",
+          "Once the assistant has read from it, everything it would send outside in that conversation asks you first.",
+        ),
+      },
       // what the policy is, the owner says
       ...(level === "admin"
         ? ([
@@ -123,6 +134,7 @@ export async function askedConnection(
     if (answer.choice !== "ok") return { cancelled: true };
     for (const name of ["name", "fixed", "hidden", "reads", "writes"] as const)
       if (answer.values[name] !== undefined) values[name] = String(answer.values[name]).trim();
+    if (answer.values.restricted !== undefined) restricted = answer.values.restricted === true;
     const read = pairsOf(values.fixed);
     if ("wrong" in read) {
       problem = await ctx.t("connect.wrong", "Write it as name: value. This is not: {line}", {
@@ -185,6 +197,7 @@ export async function askedConnection(
         .filter((h) => h),
       ...(reads ? { reads } : {}),
       ...(writes ? { writes } : {}),
+      restricted,
     });
     if ("value" in done) return done.value;
     problem = done.error.message;

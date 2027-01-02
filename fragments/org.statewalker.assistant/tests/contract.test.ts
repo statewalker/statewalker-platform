@@ -97,6 +97,8 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "reads",
     "dropReads",
     "keepReads",
+    "restrictedBy",
+    "restrict",
     "given",
     "give",
     "dropCalls",

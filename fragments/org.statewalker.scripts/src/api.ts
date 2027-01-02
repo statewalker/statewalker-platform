@@ -5,6 +5,7 @@
 // the source.
 
 import type { Failed, VisitAnswer, VisitRequest } from "@statewalker/core.sdk";
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import { AGENT_ASKED } from "@statewalker/system.workbench/api";
@@ -380,7 +381,7 @@ export const RunScript = command("run", {
   description:
     "Runs a script of a project with the input given, built first when its files changed, and answers its result, its log and its error.",
   categories: ["Development"],
-  tags: ["scripts.run"],
+  tags: ["scripts.run", SENDS_OUT],
   access: "write",
   ...tools,
   input: {
@@ -557,7 +558,7 @@ export const SetSchedule = command("set-schedule", {
   description:
     'Runs a script by itself every so often ("15 minutes") or by a cron expression in a time zone, or pauses its schedule.',
   categories: ["Development"],
-  tags: ["scripts.manage.schedules", ASK_FIRST],
+  tags: ["scripts.manage.schedules", ASK_FIRST, SENDS_OUT],
   access: "write",
   ...tools,
   input: {

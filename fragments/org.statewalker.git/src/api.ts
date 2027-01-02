@@ -7,6 +7,7 @@
 // from `declare(ID)`, each command's title, input, output and errors in core.sdk's schema
 // builders, plain JSON Schema as they are.
 
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 import { AGENT_ASKED } from "@statewalker/system.workbench/api";
@@ -542,7 +543,7 @@ export const AddRemote = command("remote-add", {
   title: "Git: Add Remote",
   description: "Adds a remote repository to a project.",
   categories: ["Development"],
-  tags: ["git.write.remotes"],
+  tags: ["git.write.remotes", SENDS_OUT],
   keywords: ["github", "server", "origin"],
   ...tools,
   input: {
@@ -595,7 +596,7 @@ export const Fetch = command("fetch", {
   title: "Git: Fetch",
   description: "Learns which commits the remote repository has, without merging them.",
   categories: ["Development"],
-  tags: ["git.write.remotes"],
+  tags: ["git.write.remotes", SENDS_OUT],
   keywords: ["update", "download", "github"],
   ...tools,
   input: { project, remote: s.optional(remote), token },
@@ -631,7 +632,7 @@ export const Clone = command("clone", {
   title: "Git: Clone Repository",
   description: "Copies a remote repository, its files and its history, into an empty project.",
   categories: ["Development"],
-  tags: ["git.write.remotes"],
+  tags: ["git.write.remotes", SENDS_OUT],
   keywords: ["download", "checkout", "github"],
   ...tools,
   input: {
@@ -655,7 +656,7 @@ export const Pull = command("pull", {
   title: "Git: Pull",
   description: "Gets the commits of the remote repository and merges them.",
   categories: ["Development"],
-  tags: ["git.write.remotes"],
+  tags: ["git.write.remotes", SENDS_OUT],
   keywords: ["fetch", "update", "download", "github"],
   ...tools,
   input: { project, remote: s.optional(remote), branch: s.optional(branch), token },

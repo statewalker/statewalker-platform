@@ -2,6 +2,7 @@
 // files are kept the same, both ways. A pair is synchronized when a file of either folder changes,
 // and looked at whole from time to time, for what changed outside the application.
 
+import { SENDS_OUT } from "@statewalker/core.sdk";
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { ASK_FIRST } from "@statewalker/fragment.assistant/api";
 
@@ -76,7 +77,7 @@ export const PairFolders = command("pair", {
   description:
     "Pairs two folders, on any storages, and keeps their files the same from then on, both ways. Files with the same path and different contents are left as they are, to be chosen from.",
   categories: ["Sharing"],
-  tags: ["sync.manage"],
+  tags: ["sync.manage", SENDS_OUT],
   keywords: ["mirror", "backup", "copy", "replicate", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -155,7 +156,7 @@ export const SyncNow = command("sync", {
   description:
     "Looks at every file of synchronized folders now, and copies what differs. The rest is done in the background: `list` tells where it stands.",
   categories: ["Sharing"],
-  tags: ["sync.write"],
+  tags: ["sync.write", SENDS_OUT],
   keywords: ["check", "verify", "refresh", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],
@@ -176,7 +177,7 @@ export const ResolveConflict = command("resolve", {
     "Settles a file changed in both synchronized folders: the version to keep replaces the other. Read both first, and tell the person how they differ. The copy is made in the background: `list` tells when nothing waits.",
   categories: ["Sharing"],
   // the other version is lost: an agent's call asks its person, even where writes are allowed
-  tags: ["sync.write", ASK_FIRST],
+  tags: ["sync.write", ASK_FIRST, SENDS_OUT],
   keywords: ["conflict", "both changed", "keep", "synchronise"],
   access: "write",
   expose: ["agent", "mcp"],

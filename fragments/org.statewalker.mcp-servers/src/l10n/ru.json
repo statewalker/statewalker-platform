@@ -78,5 +78,8 @@
   "view.remove": "Удалить",
   "view.tools": "Инструменты: {tools}",
   "view.writes": "Запись: {tools}",
-  "views.servers": "MCP-серверы"
+  "views.servers": "MCP-серверы",
+  "connect.restricted": "Закрытое",
+  "connect.restricted.help": "Как только ассистент прочитал из него, всё, что он отправил бы наружу в этой беседе, сначала спросит вас.",
+  "view.restricted": "Закрытое"
 }

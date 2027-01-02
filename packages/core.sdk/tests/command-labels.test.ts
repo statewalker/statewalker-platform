@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { command, contribute, defineFragment } from "../src/index.js";
 import { Registry } from "../src/registry.js";
 import { declare } from "../src/schema.js";
-import { isCapability, isTag, isUnderTag } from "../src/tokens.js";
+import { isCapability, isTag, isUnderTag, SENDS_OUT, sendsOut } from "../src/tokens.js";
 
 const ID = "org.example.garage";
 const { command: declared } = declare(ID);
@@ -117,4 +117,11 @@ test("a capability is a subject with one of five actions, and no other tag is on
     "",
   ])
     expect(isCapability(tag), tag).toBe(false);
+});
+
+test("what may send something out: a share, a tool of an outside server, or the mark", () => {
+  for (const tags of [["git.write", "git.share"], ["outside.github"], ["web.read", SENDS_OUT]])
+    expect(sendsOut(tags), tags.join()).toBe(true);
+  for (const tags of [undefined, [], ["git.read", "files.write"], ["share"], ["agents.ask-first"]])
+    expect(sendsOut(tags), String(tags)).toBe(false);
 });

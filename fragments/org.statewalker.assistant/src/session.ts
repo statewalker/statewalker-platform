@@ -58,6 +58,7 @@ import { ledger } from "./ledger.js";
 import { type Outcomes, outcomes } from "./outcomes.js";
 import { connections } from "./outside.js";
 import { readsOf, watched } from "./reads.js";
+import { RESTRICTED, restrictions } from "./restricted.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { pluginsOf, skillsInstructions } from "./skills.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
@@ -74,6 +75,8 @@ export function use<T>(scope: CommandScope, token: AdapterToken<T>): T {
 export type Settings = Record<`policy-${"read" | "write" | "admin"}`, Decision> & {
   /** Which tools a turn starts with (tools.ts). */
   [TOOLS]: ToolsChoice;
+  /** The folders whose files must not get out (restricted.ts). */
+  [RESTRICTED]: string;
 };
 
 /** The settings' defaults, as the fragment declares them (`settings` in src/index.ts). */
@@ -82,6 +85,7 @@ const DEFAULTS: Settings = {
   "policy-write": "ask",
   "policy-admin": "block",
   [TOOLS]: "find",
+  [RESTRICTED]: "",
 };
 
 /** A workspace, and whose turn it is when it is a member's. */
@@ -156,7 +160,7 @@ export async function decide(scope: CommandScope, level: string, id?: string): P
 /** The same, whether the turn plans or not. */
 async function chosenPolicy(scope: CommandScope, level: string, id?: string): Promise<Decision> {
   const settings = use(scope, SettingsApi);
-  const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS>;
+  const key = `policy-${level}` as Exclude<keyof Settings, typeof TOOLS | typeof RESTRICTED>;
   const byLevel = await settings.inspect(`${ID}/${key}`);
   const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
   const chosen = asDecision(byCommand?.user);
@@ -226,6 +230,16 @@ const MOST_WAITING = 1000;
 function waitingOf({ workspace }: CommandScope): Map<string, string> {
   const known = waiting.get(workspace) ?? new Map<string, string>();
   waiting.set(workspace, known);
+  return known;
+}
+
+/** The calls that go outside after a restricted read, and whose person is asked: what they allow may
+ * run. In memory alone, so that it is asked again once the runtime slept. */
+const askedOut = new WeakMap<object, Set<string>>();
+function outAsked({ workspace }: CommandScope): Set<string> {
+  const known = askedOut.get(workspace) ?? new Set<string>();
+  askedOut.set(workspace, known);
+  if (known.size > MOST_WAITING) known.clear();
   return known;
 }
 
@@ -643,6 +657,19 @@ export function turnHost(
   const outside = connections(scope, answering ? undefined : (thread ?? ""));
   const { acting } = outside;
   const kept = ledger(scope, turnsUser(scope) ?? "", answering ? undefined : (thread ?? ""));
+  const restricted = restrictions(
+    scope,
+    turnsUser(scope) ?? "",
+    answering ? undefined : (thread ?? ""),
+  );
+  const stops = async (c: Command) => restricted.stops(c, await outside.of(c));
+  /** The policy for a call here: one that sends something out asks once restricted data was read. */
+  const decides = async (c: Command): Promise<Decision> => {
+    const decision = await policy(c.access ?? "write", c.id);
+    return decision === "allow" && (await stops(c)) ? "ask" : decision;
+  };
+  const outKey = (c: Command, args: unknown) =>
+    JSON.stringify([turnsUser(scope), thread, callKey(c.id, args)]);
   /** Keeps a call for the member's review: nothing runs, and the agent goes on. */
   const review = async (c: Command, args: Record<string, unknown>) => {
     const refused = (output: string) => ({ output, isError: true });
@@ -676,9 +703,19 @@ export function turnHost(
       if (c.id === AskConnection.id) return await outside.ask(args);
       const closed = await outside.closed(c);
       if (closed) return { output: closed, isError: true };
-      if ((await policy(c.access ?? "write", c.id)) === "review") return await review(c, args);
+      const from = await outside.of(c);
+      await restricted.call(c, args);
+      if ((await decides(c)) === "review") return await review(c, args);
+      // the mark may have come after the call was let through: only one that was asked about runs
+      const wasAsked = outAsked(scope).delete(outKey(c, args));
+      const mark = wasAsked ? undefined : await restricted.stops(c, from);
+      if (mark)
+        return {
+          output: `${c.id} was not run: this conversation has read restricted data (${mark}), and what goes outside asks the person first. Call it again, and they are asked.`,
+          isError: true,
+        };
       // a call that waited on the user runs only as it was shown
-      if (previewOf(scope, c.id) && (await policy(c.access ?? "write", c.id)) === "ask") {
+      if (previewOf(scope, c.id) && (await decides(c)) === "ask") {
         const asked = waitingOf(scope);
         const shown = asked.get(callKey(c.id, args));
         asked.delete(callKey(c.id, args));
@@ -700,7 +737,8 @@ export function turnHost(
           args,
         )
         .finally(() => calls.delete(now));
-      kept.call(c, args, result, await outside.of(c));
+      await restricted.call(c, args, { from, result });
+      kept.call(c, args, result, from);
       return { output: JSON.stringify(result ?? null) };
     } catch (e) {
       return { output: String((e as Error).message ?? e), isError: true };
@@ -725,8 +763,9 @@ export function turnHost(
       await commandsReady(scope);
       return shellCommands({
         commands: scripted(),
-        async refused({ id, access }) {
-          const decision = await policy(access ?? "write", id);
+        async refused(command) {
+          const { id } = command;
+          const decision = await decides(command);
           if (decision === "block") return `${id} is blocked by your policy.`;
           if (decision === "review")
             return `${id} waits for the user's review before it runs, and a line of the shell cannot go on without it: call it as a tool.`;
@@ -770,7 +809,8 @@ export function turnHost(
         const args = inner ? inner.args : call.args;
         const invalid = inner && wrong(c, args);
         if (invalid) return { decision: "deny", reason: invalid };
-        const decision = await policy(c.access ?? "write", c.id);
+        const decision = await decides(c);
+        outAsked(scope).delete(outKey(c, args));
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
         // nobody is asked to allow one that would not run
@@ -779,7 +819,21 @@ export function turnHost(
         // `run` keeps it for review
         if (decision === "ask")
           try {
-            const reason = await question(await acting(), c.id, args);
+            const mark = await stops(c);
+            const t = await textsOf(scope);
+            const reason = [
+              ...(mark
+                ? [
+                    t(
+                      "restricted.asks",
+                      "This conversation has read restricted data ({by}), and this call may send something outside.",
+                      { by: mark },
+                    ),
+                  ]
+                : []),
+              await question(await acting(), c.id, args),
+            ].join("\n\n");
+            if (mark) outAsked(scope).add(outKey(c, args));
             if (previewOf(scope, c.id)) {
               const asked = waitingOf(scope);
               asked.delete(callKey(c.id, args));
@@ -829,9 +883,11 @@ export function turnHost(
       const files = (await isDrafting())
         ? await draftFiles(await acting(), turnsUser(scope) ?? "", thread ?? "", base)
         : base;
-      return watched(files, (path) => {
+      return watched(files, async (path) => {
         const uri = reads.add(path);
-        if (uri) kept.file(uri);
+        if (!uri) return;
+        await restricted.file(uri);
+        kept.file(uri);
       });
     },
     async beforeTools() {
@@ -878,6 +934,9 @@ export function turnHost(
         shell,
         await skills(),
         isHeld(scope) ? undefined : await outside.told(),
+        (await restricted.by())
+          ? "This conversation has read restricted data. What may send something outside (a web page, a push, an outside service) asks the person first, each time: make such a call only when the request needs it."
+          : undefined,
         ...(await plugins()),
         (await decided)?.text,
         (await isDrafting()) ? (isPlanning(scope) ? DRAFT_READ : DRAFTED) : "",
@@ -897,7 +956,12 @@ export function turnHost(
       // member); for one line of the shell, not for all that the shell can do; nor for a command that always
       // asks first
       const lasting =
-        thread !== undefined && what && what !== SHELL && !c?.tags?.includes(ASK_FIRST)
+        thread !== undefined &&
+        what &&
+        what !== SHELL &&
+        !c?.tags?.includes(ASK_FIRST) &&
+        // nor for what goes outside, once restricted data was read
+        !(c && (await stops(c)))
           ? JSON.stringify([turnsUser(scope), thread, what])
           : undefined;
       if (lasting && allowedOf(scope).has(lasting)) return true;

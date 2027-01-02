@@ -215,6 +215,22 @@ test("a removed connection gives nothing else back, and comes back by Undo", asy
   });
 }, 60_000);
 
+test("a restricted connection says so, until its owner says otherwise", async () => {
+  const { app, m, id } = await tracker();
+  const part = { server: id, tools: ["list_issues"] };
+  const made = (await m.saveConnection({ ...part, restricted: true })).server?.connections?.[0];
+  expect(made).toMatchObject({ restricted: true });
+  // a change that does not speak of it keeps it, and a sleep
+  const again = { ...part, id: made?.id, name: "Shop" };
+  expect((await m.saveConnection(again)).server?.connections).toMatchObject([
+    { name: "Shop", restricted: true },
+  ]);
+  app.sleep();
+  expect((await m.listServers({})).servers[0]?.connections).toMatchObject([{ restricted: true }]);
+  const off = (await m.saveConnection({ ...again, restricted: false })).server?.connections?.[0];
+  expect(off).not.toHaveProperty("restricted");
+}, 60_000);
+
 test("a member's own: no say on the policy, which is the owner's", async () => {
   const { server, app } = await tracker();
   const own = await app.runAs("bob", api.AddServer, { name: "Mine", address: server.address });

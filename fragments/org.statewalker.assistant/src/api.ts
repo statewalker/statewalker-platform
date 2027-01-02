@@ -827,6 +827,19 @@ export interface ReadsApi {
   keepReads(user: string, thread: string): Promise<void>;
 }
 export const Reads = adapter<ReadsApi>("kept-reads");
+/** A restricted source a conversation read from: a connection by its id, or a folder by its path. */
+export interface RestrictedSource {
+  id: string;
+  title: string;
+}
+/** Which conversations have read restricted data. Nothing takes the mark off one: it goes with the
+ * conversation (`ReadsApi.dropReads`). */
+export interface RestrictedApi {
+  /** The restricted sources it read from. */
+  restrictedBy(user: string, thread: string): Promise<RestrictedSource[]>;
+  restrict(user: string, thread: string, by: RestrictedSource): Promise<void>;
+}
+export const Restricted = adapter<RestrictedApi>("restricted");
 /** An agent's question for a connection it was not given. Answered in its turn, which knows its
  * conversation (src/outside.ts): an outside client's agent has none. */
 export const AskConnection = command("ask-connection", {
@@ -1099,6 +1112,8 @@ export interface OutsideConnection {
   title: string;
   /** What it reaches, in a line. */
   about: string;
+  /** What it answers is restricted: a conversation that read it asks before it sends anything out. */
+  restricted?: boolean;
 }
 /** The connections each of a member's conversations was given (`thread`, "": their own session). Only
  * a person gives one: by a command of theirs, or by their answer to the agent that asks. */
@@ -1108,7 +1123,7 @@ export interface GrantsApi {
   give(user: string, thread: string, ids: string[], on: boolean): Promise<string[]>;
 }
 export const Grants = adapter<GrantsApi>("grants");
-/** A member's conversation was given a connection, or lost one. */
+/** A member's conversation was given a connection, or lost one; or it read restricted data. */
 export const GrantsChanged = change<{ user: string }>("grants-changed");
 
 /** The connections there are for a member, each with whether their conversation `thread` has it: for

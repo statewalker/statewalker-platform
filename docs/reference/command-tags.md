@@ -33,6 +33,7 @@ These tags tell the code something. They are not capabilities:
 | Mark | What it does |
 | --- | --- |
 | `agents.ask-first` | an agent's call asks its person first, though writing is allowed |
+| `agents.sends-out` | what the command is given, or what it starts, may leave the application: once its agent's conversation read restricted data, a call asks its person first. A `*.share` and a tool of an outside server count without it (`sendsOut` of `@statewalker/core.sdk`) |
 | `outside.<server>` | the command is a tool of an outside server, which named it |
 | `code.fix` | the Problems view offers the command beside a build with errors |
 | `code.problems` | the Problems view asks the command about each file open in an editor |

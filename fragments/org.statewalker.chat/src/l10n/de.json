@@ -127,5 +127,6 @@
   "session.used": "Was er gelesen hat: {count}",
   "session.usedAll": "Zeigen, was er im ganzen Chat gelesen hat",
   "session.usedHere": "Zeigen, was er für diese Antwort gelesen hat",
-  "session.usedMore": "Nur das Neueste wird gezeigt."
+  "session.usedMore": "Nur das Neueste wird gezeigt.",
+  "session.restricted": "Dieser Chat hat eingeschränkte Daten gelesen ({by}). Was er nach außen senden würde, fragt zuerst Sie."
 }

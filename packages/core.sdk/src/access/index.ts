@@ -13,6 +13,7 @@ export {
   MAX_WITHIN,
   MAX_WITHIN_LETTERS,
   mayConnect,
+  pathOf,
   sameAgent,
   WITHOUT_COLLECTIONS,
 } from "./scope.js";

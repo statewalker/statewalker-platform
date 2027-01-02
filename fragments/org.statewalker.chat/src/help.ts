@@ -17,6 +17,7 @@ export const chatHelp: HelpContribution = {
 - A right click on a file offers **Ask About This File**.
 - Over the field where you type, choose the documents the chat rests on: all of them, or those of a collection.
 - Where the application has outside services, a chat begins with none. The line over the field shows which it may use, and you check them there; or the assistant asks you for one and says why.
+- Some data must not get out: mark the connection as restricted, or name the folder in **Settings**, **Restricted folders**. Once a chat has read from there, it asks you before it sends anything outside, and a line over the field says so.
 - What it looked up or ran stands in the answer as one line. Click the line to see the result.
 - **What it read**, under an answer, lists the files and what outside services answered, also weeks later.
 - When an answer changed files, the line under it says how many. Click it to see which, or **Undo** to put them back. A file that someone changed since stays as it is until you agree.
