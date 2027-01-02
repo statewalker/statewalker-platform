@@ -47,8 +47,18 @@ export let BASE = new URL(".", location.href);
  * the address names them, the runtime and the application. Called before anything is sent. */
 export function configurePage(defaults: { base: URL; runtime: string; application: string }) {
   BASE = defaults.base;
+  home = defaults.runtime.split("/")[0] ?? "";
   RUNTIME ||= defaults.runtime;
   APPLICATION ||= defaults.application;
+}
+
+let home = "";
+/** Who owns the application that the page opens by default, where nobody signs in. */
+export const homeOwner = (): string => home;
+
+/** The page opens `runtime` (applications.ts). Called before anything is asked of one. */
+export function openOn(runtime: string): void {
+  RUNTIME = runtime;
 }
 
 /** In a tab, an application this browser has none of yet starts under the name its person has on
@@ -396,7 +406,7 @@ const auth = async (name: string) => bearer(await tokenFor(name));
 
 /** A request about runtime `name` under this page's session, sent again under another one when the
  * server refuses the token: it expired (the computer slept), or the server has new keys. */
-async function sendSigned(
+export async function sendSigned(
   name: string,
   path: string,
   init: Parameters<Send>[1],

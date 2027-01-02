@@ -170,6 +170,7 @@ A fragment's `fetch` never receives the caller's token or cookies, and cannot se
 | Its life | `create`, `removeRuntime`, `restoreRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
 | Before a move to another host | `parts`, `canTake` ([what they answer](core.host.md#moving-to-another-host)) |
 | Its fragments | `install`, `remove`, `upgradeFragment`, `consent`, `archives`, `uploadArchive`, `removeArchive` |
+| Its name | `rename` (`[name]`, its owner only), and `listed` in what `describe` answers: `{ id, name }` |
 | Who has access | `share`, `revoke`, `setRules` |
 
 ```sh
@@ -183,6 +184,8 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | Request | Does |
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
+| `GET /applications` | The [applications](#a-persons-applications) the token's person may open: `{ applications }`, the last used first |
+| `GET /applications/<id>` | The one with this ID; 404 when they may not open it, or there is none |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
 | `POST /auth/setup`, `/auth/people` | The first visitor of a new host, and what its keepers ask |
@@ -193,6 +196,21 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | `POST /auth/invite`, `/auth/invited`, `/auth/decline` | Invites a person to a runtime. Making an invite needs `AUTH_INVITES` |
 | `POST /auth/dev-login` | Signs in by name. Only with `AUTH_DEV`, in a development build |
 | `POST /debug/<kind>/<method>` | Inspects a cell. Only with `DEBUG_API`; it checks no token, so never turn it on in public |
+
+## A person's applications
+
+Every app runtime of a host is in the host's list of applications, with an ID that never changes (12 letters and digits) and a name that its owner can change. The list is an index: each runtime still decides who may do what in it.
+
+```json
+{
+  "id": "k3v9x0q2mz7a", "name": "Quiet Harbour",
+  "runtime": "ann/notes", "kind": "org.statewalker.app.notes",
+  "owner": "ann", "role": "owner", "others": 2,
+  "created": 1798870000000, "used": 1798880000000
+}
+```
+
+`role` is what the person who asks is in it: `owner`, `editor` or `viewer`. `others` counts the other people who may open it. A page names the application it shows by this ID, `#app=k3v9x0q2mz7a`, so that its address stays the same whoever owns it.
 
 ## Public addresses
 

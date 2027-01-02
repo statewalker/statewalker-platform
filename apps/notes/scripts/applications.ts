@@ -1,0 +1,97 @@
+// A person's applications in a real browser (statewalker/statewalker-root#1360): the address gets
+// the ID of the one that opens, a new one is made and named, the menu switches between them, and
+// the address opens it again, here and nowhere for somebody it is not shared with.
+
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { localHost } from "@statewalker/core.host.node";
+import { servePage } from "@statewalker/devkit.app.node/hosts";
+import { catalog } from "../catalog.ts";
+import { app } from "./build.ts";
+
+type Browser = Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>;
+type Page = Awaited<ReturnType<Browser["newPage"]>>;
+
+const ID = /#app=([a-z0-9]{12})$/;
+const ready = async (page: Page) => {
+  await page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+  return ID.exec(page.url())?.[1];
+};
+const menu = (page: Page) => page.getByRole("button", { name: /^Application / });
+
+export async function applicationsCheck(browser: Browser) {
+  console.log("\nA person's applications, by their ID in the address (statewalker-root#1360)");
+  const h = localHost(catalog, {
+    data: mkdtempSync(`${tmpdir()}/notes-applications-`),
+    env: { AUTH_DEV: "0", AUTH_SETUP: "1", AUTH_OPEN: "1" },
+  });
+  const server = await servePage(app, 0, h.fetch, async (name, kind, token) => {
+    const port = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port, close: () => port.close() };
+  });
+  const origin = `http://localhost:${(server.address() as AddressInfo).port}/`;
+  const ann = await browser.newContext({ deviceScaleFactor: 2 });
+  const bob = await browser.newContext();
+  const shot = async (page: Page, name: string) => {
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  };
+  try {
+    const page = await ann.newPage();
+    await page.goto(origin);
+    await page.getByLabel("Your name").fill("ann");
+    await page
+      .getByRole("button", { name: /^Continue without|^Start/ })
+      .first()
+      .click();
+    const first = await ready(page);
+    assert.ok(first, `the address has the application's ID: ${page.url()}`);
+
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: /Open here/ }).waitFor();
+    await shot(page, "applications");
+    await page.getByRole("menuitem", { name: "New Application" }).click();
+    await page.waitForURL((url) => !!ID.exec(url.hash) && !url.hash.endsWith(first));
+    await page.waitForLoadState();
+    const second = await ready(page);
+    assert.notEqual(second, first);
+
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Thesis");
+    await shot(page, "rename");
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await page.getByRole("button", { name: /^Application Thesis/ }).waitFor();
+    console.log("   the address names it; a second one was made, and named");
+
+    await menu(page).click();
+    await page.locator(`[data-application="${first}"]`).click();
+    await page.waitForURL((url) => url.hash === `#app=${first}`);
+    await page.getByRole("button", { name: /^Application Thesis/ }).waitFor({ state: "detached" });
+    assert.equal(await ready(page), first);
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: /^Thesis/ }).waitFor();
+    await shot(page, "two-applications");
+    // what opened last opens again, without an ID too
+    const later = await ann.newPage();
+    await later.goto(origin);
+    assert.equal(await ready(later), first);
+    await later.goto(`${origin}#app=${second}`);
+    await later.getByRole("button", { name: /^Application Thesis/ }).waitFor();
+    console.log("   the menu and the address switch between them");
+
+    const other = await bob.newPage();
+    await other.goto(`${origin}#app=${second}`);
+    await other.getByRole("button", { name: "Start", exact: true }).click();
+    await other.getByText("You don't have access to this workspace").waitFor();
+    await other.getByRole("button", { name: "Open My Own Workspace" }).click();
+    assert.ok(![first, second].includes(await ready(other)));
+    console.log("   somebody else's ID opens nothing of theirs");
+  } finally {
+    await ann.close();
+    await bob.close();
+    server.close();
+    await h.close();
+  }
+}
