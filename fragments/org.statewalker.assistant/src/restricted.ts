@@ -6,6 +6,7 @@
 
 import { type Command, type CommandScope, Settings, sendsOut } from "@statewalker/core.sdk";
 import { pathOf, resourceOf, urisIn } from "@statewalker/core.sdk/access";
+import { FileSelection } from "@statewalker/system.files/api";
 import { ID, type OutsideConnection, Restricted, type RestrictedSource } from "./api.js";
 
 /** The setting that names the folders. */
@@ -28,17 +29,37 @@ export const foldersIn = (text: unknown): string[] =>
 const under = (folder: string, path: string) => path === folder || path.startsWith(`${folder}/`);
 const addressOf = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 
+/** What a command takes of its input's properties `names` and a call leaves out. */
+const leavesOut = ({ input }: Pick<Command, "input">, args: unknown, names: readonly string[]) => {
+  const takes = (input as { properties?: object } | undefined)?.properties ?? {};
+  const its = names.filter((name) => name in takes);
+  const isGiven = (name: string) => {
+    const value = (args as Record<string, unknown> | undefined)?.[name];
+    return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== "";
+  };
+  return its.length > 0 && !its.some(isGiven);
+};
+/** What a command acts on; left out, it is what the person selected. */
+const SOURCES = ["uri", "uris", "file", "files"] as const;
+
+/** Whether a command names each file that its answer tells of. */
+const tellsOfFiles = ({ tags = [], access }: Pick<Command, "tags" | "access">) =>
+  access === "read" && tags.some((tag) => /^(files|search|indexes)\./.test(tag));
+
 /** The restricted folder a call reads from, by what it is given and by what it answered. A command
  * that reads files or searches names each file that it tells of; for another, what holds the folder
  * is enough: one that moves or copies it takes the folder's files along and names none. */
 export function folderOf(
   folders: readonly string[],
-  { tags = [], access }: Pick<Command, "tags" | "access">,
+  command: Pick<Command, "tags" | "access">,
   args: Record<string, unknown>,
   result?: unknown,
+  selected: readonly string[] = [],
 ): string | undefined {
   if (!folders.length) return undefined;
-  const given = urisIn(args).map((uri) => pathOf(resourceOf(uri)).replace(/\/$/, ""));
+  const given = [...urisIn(args), ...selected].map((uri) =>
+    pathOf(resourceOf(uri)).replace(/\/$/, ""),
+  );
   const names = ["project", "projects", "folder", "path"]
     .flatMap((key) => args[key])
     .filter((v): v is string => typeof v === "string" && !v.includes(":"))
@@ -48,7 +69,7 @@ export function folderOf(
         .filter((part) => part)
         .join("/"),
     );
-  const tellsFiles = access === "read" && tags.some((tag) => /^(files|search|indexes)\./.test(tag));
+  const tellsFiles = tellsOfFiles(command);
   const said = result === undefined ? "" : JSON.stringify(result);
   return folders.find(
     (folder) =>
@@ -90,7 +111,19 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
   const folder = async (path: string | undefined) => {
     if (path) await mark({ id: path, title: path });
   };
+  /** What the person selected, for a call that leaves out what it acts on. */
+  const selected = async (c: Command, args: unknown) =>
+    leavesOut(c, args, SOURCES)
+      ? ((await scope.workspace.getFor(FileSelection, scope.caller)?.selection()) ?? [])
+      : [];
   return {
+    /** Why a call does not run as it is: it leaves out the project, and each command finds one in its
+     * own way, so nobody knows whether it holds a restricted folder. */
+    async unnamed(c: Command, args: unknown) {
+      if (tellsOfFiles(c) || !leavesOut(c, args, ["project"])) return undefined;
+      if (!(await folders()).length) return undefined;
+      return `${c.id} was not run: some folders here are restricted, so a call has to name its project. Call it again with \`project\`.`;
+    },
     /** What restricted data the conversation has read; undefined: none. */
     by: async () => titles(await sources()),
     /** Before a call runs, by what it is given; and when it answered, before its agent has the
@@ -101,7 +134,11 @@ export function restrictions(scope: CommandScope, user: string, thread: string |
       answered?: { from: OutsideConnection | undefined; result: unknown },
     ) {
       if (answered?.from?.restricted) await mark(answered.from);
-      await folder(folderOf(await folders(), c, args, answered?.result));
+      const all = await folders();
+      if (!all.length) return;
+      // before it runs alone: a command may move what is selected
+      const chosen = answered ? [] : await selected(c, args);
+      await folder(folderOf(all, c, args, answered?.result, chosen));
     },
     /** A file that the agent opens with its own tools. */
     async file(uri: string) {
