@@ -17,7 +17,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 | `sync` | File sync: Sync | write |  | `not-synced`, `pull-failed`, `push-refused` |
 | `serve-read` | File sync: Serve a pull | read |  |  |
 | `serve-write` | File sync: Serve a push | write |  |  |
-| `show` | File sync | read |  |  |
+| `show` | Sync with Another Server | read |  |  |
 
 **View types**
 
@@ -25,7 +25,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 
 **Menu items and keys**
 
-- View: File sync (`show`)
+- View: Sync with Another Server (`show`)
 
 **Adapters and resource views**
 
