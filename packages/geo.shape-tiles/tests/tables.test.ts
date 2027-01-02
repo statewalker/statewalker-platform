@@ -123,12 +123,38 @@ test("of two that write a file at once one is told that it is not its own any mo
   expect(await read(content.files, content.path)).toBe("first, long");
 });
 
-test("what was not written is, before its instance goes, unless another file is there", async () => {
+test("what two fragments did not write yet is all in the file before their instances go", async () => {
   const content = { files: new MemFilesApi(), path: "/a.json" };
-  await content.files.write(content.path, [encoded("old")]);
-  const { instance } = holding("new");
-  await writeLast(instance, "5-99", content, () => {}, "f");
-  expect(await read(content.files, content.path)).toBe("old");
-  await writeLast(instance, "5-3", content, () => {}, "f");
-  expect(await read(content.files, content.path)).toBe("new");
+  const text = collection(point(1, 2, { a: 0 }), point(3, 4, { b: 0 }));
+  await content.files.write(content.path, [encoded(text)]);
+  // the same length as before, or another
+  for (const now of [1, 1000]) {
+    const both = [1, 2].map((id) => {
+      const { shapes, give } = tables();
+      give(encoded(text));
+      const before = shapes.text(id) as string;
+      shapes.whole(() =>
+        shapes.change("me", [{ id, before, after: before.replace(":0}", `:${now}}`) }]),
+      );
+      return {
+        begin: async () => shapes.begin(),
+        more: async (_: string, bytes: Uint8Array, at: number) => shapes.more(bytes, at),
+        end: async (stamp: string) => shapes.end(stamp),
+        wrong: async () => {},
+        page: async (from?: number) => shapes.page(from),
+        filed: async (edits: number, stamp: string) => shapes.filed(edits, stamp),
+        toWrite: async () => shapes.toWrite,
+      };
+    });
+    await content.files.write(content.path, [encoded(text)]);
+    for (const [i, instance] of both.entries()) {
+      await writeLast(instance, content, () => {}, `f${i}`);
+      expect(await instance.toWrite()).toBe(0);
+    }
+    const { features } = JSON.parse(await read(content.files, content.path));
+    expect(features.map((its: { properties: object }) => its.properties)).toEqual([
+      { a: now },
+      { b: now },
+    ]);
+  }
 });

@@ -148,8 +148,7 @@ function opening(f: AdapterLink<typeof server>) {
       await turns.take(file, async () => {
         const its = workspace.resource(file);
         const layer = f.instance(key).server;
-        const known = await layer.stamp();
-        await writeLast(layer, known, its.require(FileContent), () => its.changed(), ID);
+        await writeLast(layer, its.require(FileContent), () => its.changed(), ID);
         await f.server.dropped(key);
       });
   };

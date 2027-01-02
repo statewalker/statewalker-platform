@@ -144,20 +144,22 @@ export async function writeFrom(
 }
 
 /** Before an instance goes, as its file was given a name of another kind: what the file doesn't have
- * yet is written there. `known`: how the file was when it was read or written last. What somebody
- * else made of it since stays. */
+ * yet is written there. The file is read again first, as another fragment may have done the same with
+ * it just now: what was changed here is put into what it says. */
 export async function writeLast(
   instance: Instance & { toWrite(): Promise<number> },
-  known: string | null,
   content: Stored,
   changed: () => void,
   who: string,
 ): Promise<void> {
-  if (!(await instance.toWrite())) return;
-  const now = await stampOf(content);
-  // a storage may count a moved file as written anew
-  if (now && known?.endsWith(`-${now.size}`))
-    await writeFrom(instance, content, now.stamp, changed, who);
+  while (await instance.toWrite()) {
+    const now = await stampOf(content);
+    if (!now) return;
+    await readInto(instance, content, content.path, now);
+    // it can't be read any more, or has all of it
+    if (!(await instance.toWrite())) return;
+    if (await writeFrom(instance, content, now.stamp, changed, who)) return;
+  }
 }
 
 /** Files that are given to their instances now, by the instances' keys. */

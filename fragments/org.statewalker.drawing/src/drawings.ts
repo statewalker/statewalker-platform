@@ -355,8 +355,7 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
           const drawing = f.instance(key).server;
           const changed = () => its.changed();
           // any other kind is written before a change of it is answered
-          if (hasShapes(from))
-            await writeLast(drawing, await drawing.stamp(), its.require(FileContent), changed, ID);
+          if (hasShapes(from)) await writeLast(drawing, its.require(FileContent), changed, ID);
           await f.server.dropped(key);
         });
     },

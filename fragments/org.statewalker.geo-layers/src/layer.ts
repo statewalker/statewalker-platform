@@ -59,7 +59,6 @@ export function geoBox({ x, y, r, b }: Edges): GeoBox {
   const [e, s] = back(WORLD, r, b);
   return [w, s, e, n];
 }
-/** A text as LIKE looks for it, whatever it holds. */
 const path = (property: string) => {
   // no name of a property can hold it in an address of SQLite's
   if (property.includes('"')) return '$.properties.""';

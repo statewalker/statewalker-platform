@@ -160,8 +160,6 @@ const methods = {
   page: (ctx, from?: number) => layerOf(ctx).page(from),
   /** What was changed until the change that `page` told of is in the file. */
   filed: (ctx, edits: number, stamp: string): void => layerOf(ctx).filed(edits, stamp),
-  /** How the file was when it was read or written last. */
-  stamp: ({ state }): string | null => state.get("stamp"),
   toWrite: (ctx): number => layerOf(ctx).toWrite,
   async alarm(ctx): Promise<void> {
     if (ctx.key === undefined) return;

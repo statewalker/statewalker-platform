@@ -247,6 +247,18 @@ describe("a file of shapes", () => {
     expect((await its.ask("vera", `${at}/0/0/0`)).status).toBe(404);
   });
 
+  it("writes what a large file doesn't have yet before it gets another kind of name", async () => {
+    const { run, ...its } = await application();
+    const many = Array.from({ length: 300 }, (_, i) =>
+      square(2 + i * 0.001, 48, 0.0008, { note: "n".repeat(9000) }),
+    );
+    await its.write(file(...many), MAP);
+    await run.editDrawing({ file: MAP, steps: [{ do: "remove", ids: ["5"] }] });
+    const other = "resource://notes/map.json";
+    await its.move(MAP, other);
+    expect(JSON.parse(await its.read(other)).features).toHaveLength(299);
+  });
+
   it("reads a large file while nobody waits, and writes it a while after a change", async () => {
     const { run, ...its } = await application();
     const many = Array.from({ length: 36_000 }, (_, i) =>

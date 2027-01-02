@@ -170,8 +170,6 @@ const methods = {
     return left;
   },
   dropped: (ctx, key: string): Promise<void> => ctx.instances.delete(key),
-  /** How the file was when it was read or written last. */
-  stamp: ({ state }): string | null => state.get("stamp"),
   fileOf: ({ state }, key: string): string | undefined => state.map("files").get(key),
   /** Nothing is known of the file any more: another is made in its place. */
   async forget(ctx, file: string): Promise<void> {
