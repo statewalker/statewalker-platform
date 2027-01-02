@@ -51,6 +51,7 @@ import { pageSelections } from "./selections.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces, pageThumbnails } from "./surfaces.js";
 import { pageTools } from "./tools.js";
+import { UseSettings } from "./use-settings.js";
 import { ClosedView, Embed, Slot } from "./view-slot.js";
 import { instanceState } from "./view-states.js";
 import { Toolbar, useModel, Workbench, WorkbenchDialog } from "./workbench.js";
@@ -345,6 +346,7 @@ export function pageRegistry(
     Place: { render: () => <PlaceSettings />, schema: schema("Place", {}) },
     People: { render: () => <PeopleSettings />, schema: schema("People", {}) },
     You: { render: () => <YouSettings />, schema: schema("You", {}) },
+    Use: { render: () => <UseSettings />, schema: schema("Use", {}) },
     Appearance: { render: AppearanceSettings, schema: schema("Appearance", {}) },
   });
   type Render = (p: ComponentProps) => ReactNode;

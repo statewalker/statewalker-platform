@@ -98,42 +98,58 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   APPLICATION,
+  type ApplicationName,
   activateInstalled,
+  addedVisitor,
   addStyles,
   BASE,
   BOOT,
   type ClientHalfSource,
   call,
+  chooseApplication,
   configurePage,
   connect,
   content,
+  currentApplication,
+  deleteApplication,
+  deleteForGood,
   entryOf,
   HOST,
   type Invitation,
   isNewHost,
+  isOpenHost,
   type LoadedHalf,
+  leaveApplication,
   loadClientHalf,
   moving,
+  myApplications,
   NoAccess,
   nameOwnRuntime,
   narrow,
   needsNoLogin,
+  newApplication,
   offline,
   onSignedOut,
+  openAnother,
+  openApplication,
   openRuntime,
   ownsRuntime,
   pageLink,
   pageStorages,
   person,
   RUNTIME,
+  renameApplication,
   request,
+  restoreApplication,
   rt,
   run,
   running,
   runPageItem,
   type SignedIn,
   servePageStorages,
+  showInAddress,
   signedInAs,
+  visitorAdded,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
 import {
@@ -144,6 +160,7 @@ import {
   PERSPECTIVE_GROUP,
 } from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
+import { ApplicationsMenu } from "./applications-menu.js";
 import { goToArea } from "./areas.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
@@ -1692,6 +1709,29 @@ function ColumnLists({ mirror }: { mirror: SurfaceMirror }) {
   ));
 }
 
+/** The person's applications (applications-menu.tsx), with the one the page shows. */
+function PageApplications({ className }: { className?: string }) {
+  const current = currentApplication();
+  if (!current) return null;
+  return (
+    <ApplicationsMenu
+      className={className}
+      applications={{
+        current,
+        list: myApplications,
+        open: openApplication,
+        create: newApplication,
+        rename: renameApplication,
+        remove: deleteApplication,
+        leave: leaveApplication,
+        restore: restoreApplication,
+        deleteForGood,
+        added: addedVisitor,
+      }}
+    />
+  );
+}
+
 /** The assistant's column (column.tsx) beside the dock. */
 function DockColumn({
   mirror,
@@ -1705,7 +1745,12 @@ function DockColumn({
   return (
     <NamesColumn
       label={t("views", "Views")}
-      brand={<BrandMark brand={BRAND} />}
+      brand={
+        <>
+          <BrandMark brand={BRAND} />
+          <PageApplications className="-ms-2 mt-0.5 max-w-full" />
+        </>
+      }
       tools={<ColumnTools mirror={mirror} client={client} />}
       person={usePerson(client)}
       open={useOpen(column)}
@@ -2435,6 +2480,7 @@ function Header({ children }: { children: React.ReactNode }) {
       {pageFrame() === "assistant" ? <DrawerButton /> : null}
       <SideButton side="start" className="-ms-1.5" />
       <BrandMark brand={BRAND} />
+      <PageApplications className="-ms-2" />
       {children}
       <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} link={useLink()} />
       <Bell notices={pageNotices} className="max-md:ms-auto" />
@@ -2743,9 +2789,9 @@ function Workspace({ client, registry }: AppProps) {
 }
 
 /** Waits until somebody is signed in: at once on a development host, or with this browser's key;
- * otherwise the sign-in screen is drawn until an invite is taken. */
-async function signedIn(): Promise<void> {
-  if (await needsNoLogin()) return;
+ * otherwise the sign-in screen is drawn until an invite is taken. Who it is, where people sign in. */
+async function signedIn(): Promise<SignedIn | undefined> {
+  if (await needsNoLogin()) return undefined;
   // an invite leaves the address at once: it is not kept in the history, nor copied with it
   const invited = inviteIn(location.hash);
   const opened = deviceLinkIn(location.hash);
@@ -2758,8 +2804,12 @@ async function signedIn(): Promise<void> {
     refused,
     why,
   } = await entryOf(person, invited, opened);
-  if (already) return signedInAs(already);
+  if (already) {
+    signedInAs(already);
+    return already;
+  }
   const isNew = !invited && !linking && (await isNewHost());
+  const isOpen = !linking && (await isOpenHost());
   hideOpening(true);
   const box = document.createElement("div");
   document.body.append(box);
@@ -2793,6 +2843,7 @@ async function signedIn(): Promise<void> {
             invitation={invitation}
             ended={ended ?? why}
             setUp={isNew ? (name) => person.setUp(name) : undefined}
+            start={isOpen && !current ? () => person.start() : undefined}
             current={current}
             refused={refused}
             enroll={(invite) => person.enroll(invite)}
@@ -2809,6 +2860,7 @@ async function signedIn(): Promise<void> {
   box.remove();
   hideOpening(false);
   signedInAs(signed);
+  return signed;
 }
 
 /** This page's tabs: those kept for it, their editors opened again; the first time, the files its
@@ -2880,13 +2932,18 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     frame?: Frame;
     layout?: LayoutView[];
     fragments?: string[];
+    /** What the host's list of applications calls it. */
+    listed?: ApplicationName;
   };
   // a new version of the page starts now, before there is any work
   if (await offline.renewed()) return new Promise<void>(() => {});
-  await signedIn();
+  const signed = await signedIn();
+  visitorAdded(signed?.added);
+  const gone = async () => !!(await (moving.here ? moving.state() : moving.away()));
+  const chosen = await chooseApplication(gone, !!signed?.runtime);
   if (moving.here) {
     // before its moves are asked for: they go by its name
-    await nameOwnRuntime(async () => !!(await moving.state()));
+    if (!chosen) await nameOwnRuntime(async () => !!(await moving.state()));
     // the application may have left this tab: never made anew here
     let went = await moving.state();
     const half = went?.state;
@@ -2898,16 +2955,22 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     void offline.keep();
   }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
-  const described = await openRuntime(
-    () => rt("describe") as Promise<Described>,
-    async () => {
-      const away = await moving.away();
-      if (away) throw new Taken(away); // a browser has it: never made anew here
-      const [owner] = RUNTIME.split("/");
-      await rt("create", { id: RUNTIME, owner, application: APPLICATION });
-      await onCreate?.(start());
-    },
-  );
+  const open = () =>
+    openRuntime(
+      () => rt("describe") as Promise<Described>,
+      async () => {
+        const away = await moving.away();
+        if (away) throw new Taken(away); // a browser has it: never made anew here
+        const [owner] = RUNTIME.split("/");
+        await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+        await onCreate?.(start());
+      },
+    );
+  const described = await open().catch(async (e) => {
+    if (chosen || !(await openAnother().catch(() => false))) throw e;
+    return open();
+  });
+  showInAddress(described.listed);
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
   startAppearance(described.branding ?? {}, BASE, RUNTIME);
@@ -3152,7 +3215,7 @@ function AccessEnded() {
         <AlertDescription>
           {t(
             "access.text",
-            "You left it, or an owner ended your access. To come back, ask an owner to add you again, then reload this page.",
+            "You left it, an owner ended your access, or it was deleted. To come back, ask an owner to add you again, then reload this page.",
           )}
           <span className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => location.assign(location.pathname)}>

@@ -74,3 +74,13 @@ export const peerOf = (request: Request): string | undefined => {
   const { clientIp } = (request as { cf?: { clientIp?: unknown } }).cf ?? {};
   return typeof clientIp === "string" ? clientIp : undefined;
 };
+
+/** The network a request comes from, to count by: its address, or the first half of an IPv6 one,
+ * which one visitor has to themselves. Of the addresses that proxies wrote, each behind the one it
+ * saw, the last that is no proxy's: what stands before it a visitor may have made up. */
+export function networkOf(headers: Headers, proxies?: string): string {
+  const all = (headers.get("x-forwarded-for") ?? "").split(",").map(plain).filter(Boolean);
+  const address = all.findLast((a) => !isProxy(a, proxies)) ?? all.at(-1) ?? "";
+  const bits = address.includes(":") ? bitsOf(address) : undefined;
+  return bits ? BigInt(`0b${bits.slice(0, 64)}`).toString(16) : address.slice(0, 64);
+}

@@ -60,7 +60,8 @@
         const say = (text) => box.querySelector("p").replaceChildren(text);
         let words = {};
         try {
-          const runtime = new URLSearchParams(location.search).get("runtime") ?? "";
+          const named = /^#app=([\w-]+)$/.exec(location.hash)?.[1];
+          const runtime = named ?? new URLSearchParams(location.search).get("runtime") ?? "";
           const kept = JSON.parse(localStorage.getItem(`statewalker.opening:${runtime}`) ?? "{}");
           for (const name of ["page", "text", "accent"])
             if (kept[name]) box.style.setProperty(`--${name}`, kept[name]);

@@ -21,7 +21,7 @@ import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./ap
 import { isGrantable, mayWrite, namesOf, type ScriptGrant } from "./grant.js";
 import type { ActAsk, Answered } from "./harness.js";
 import { Building } from "./scripts.js";
-import { askSource, notOf, type SourceAsk } from "./sources.js";
+import { askSource, notConnected, notOf, type SourceAsk } from "./sources.js";
 
 /** The commands that scripts may be granted here. */
 export function offeredCommands({ registry }: Workspace): OfferedCommand[] {
@@ -111,10 +111,7 @@ async function perform(
 ) {
   if (ask[0] === "source") {
     const [, name, its] = ask;
-    if (!to)
-      throw new Error(
-        `The source "${name}" is not connected: an administrator connects it, in the view of the variables and the grant`,
-      );
+    if (!to) throw notConnected(name);
     return to.kind === "folder" ? inFolder(ctx, name, to, its) : askSource(name, to, key, its);
   }
   const [what, target] = ask;
@@ -235,7 +232,7 @@ const PATIENCE = 5000;
 /** The secrets of the project's variables `names`, or why the vault gives none. With `quick` it does
  * not wait for a person; should they unlock the vault later, the runs that wait go on. */
 export async function secretsOf(
-  ctx: Ctx,
+  ctx: Pick<Ctx, "workspace">,
   uri: string,
   names: string[],
   quick: boolean,

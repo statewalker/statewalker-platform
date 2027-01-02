@@ -68,7 +68,7 @@ export function deviceLinkIn(text: string): { name: string; link: string } | und
 
 /** What a keeper asks of the people of a host: to see them; to invite a new name, as a keeper or not,
  * or its person who lost their key; to end an invite (its id); to make a keeper of somebody, or no
- * more; to block somebody, or no more. */
+ * more; to block somebody, or no more; to trust a visitor, whose code then runs. */
 export const KEEPER_ASKS = [
   "people",
   "invite-person",
@@ -79,6 +79,8 @@ export const KEEPER_ASKS = [
   "unmake-keeper",
   "block",
   "unblock",
+  "trust",
+  "limits",
 ] as const;
 export type KeeperAsk = (typeof KEEPER_ASKS)[number];
 
@@ -86,9 +88,13 @@ export type KeeperAsk = (typeof KEEPER_ASKS)[number];
  * invite has a colon. */
 export const setupSubject = (name: string): string => `setup:${name}`;
 
+/** What a visitor of an open host proves their key for: to get a name, which the host makes. */
+export const ENTER = "enter:";
+
 /** What a device proves its key for: to list what opens `name`, start a link, remove a device,
  * approve the one that opened the link, or add (`passkeyName`, ./passkey) or remove a passkey; of a
- * keeper, what they ask about `device`: a name, or an invite's id. None of these has a colon. */
+ * keeper, what they ask about `device`: a name, an invite's id, or limits as JSON, which alone may have
+ * a colon. */
 export const deviceSubject = (
   ask: "list" | "link" | "remove" | "approve" | "add-passkey" | "remove-passkey" | KeeperAsk,
   name: string,

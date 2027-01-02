@@ -6,7 +6,11 @@
 const KEY = "sw-breakpoints";
 const CHANGED = "sw-breakpoints";
 
-const key = () => `${KEY}:${new URLSearchParams(location.search).get("runtime") ?? ""}`;
+/** By the runtime the address names, else by the application's ID in it (`#app=`). */
+const key = () => {
+  const runtime = new URLSearchParams(location.search).get("runtime");
+  return `${KEY}:${runtime ?? /^#app=([\w-]+)$/.exec(location.hash)?.[1] ?? ""}`;
+};
 
 /** The lines (from 1) that have one, by the file's URI. */
 export type Breakpoints = Readonly<Record<string, readonly number[]>>;

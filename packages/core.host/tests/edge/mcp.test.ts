@@ -163,7 +163,10 @@ test("tools/call: a result, structured; a failure is a tool error", async () => 
     structuredContent: { greeting: "Hello Ada" },
   });
   // a client without elicitation answers nothing in band: the runtime gets no input
-  expect(ok.calls()).toEqual([{ method: "tool", args: ["org_example__greet", { name: "Ada" }] }]);
+  // and it is told what the client calls itself
+  expect(ok.calls()).toEqual([
+    { method: "tool", args: ["org_example__greet", { name: "Ada" }, null, "conformance"] },
+  ]);
   const failed = await reply(
     await call(runtime(() => ({ status: 403, error: "Not yours" })).enter),
   );
@@ -362,6 +365,7 @@ test("tools/call: a question is an input request; the retry carries the answers 
         },
         state: "sealed",
       },
+      "conformance",
     ],
   });
   // answers that are not ElicitResults are invalid parameters
@@ -469,7 +473,9 @@ test("errors: unsupported version, missing _meta, header mismatch, unknown metho
   conforms("UnsupportedProtocolVersionError", legacyBody);
   expect(legacyBody.error.data).toEqual({ supported: [V], requested: "2025-06-18" });
   // the refused requests reached nothing: only the call whose name was encoded ran
-  expect(calls()).toEqual([{ method: "tool", args: ["org_example__greet", {}] }]);
+  expect(calls()).toEqual([
+    { method: "tool", args: ["org_example__greet", {}, null, "conformance"] },
+  ]);
 });
 
 test("the transport: POST only, a notification is accepted, a body that is not JSON is a parse error", async () => {

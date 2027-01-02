@@ -16,7 +16,7 @@ import {
 import { WriteFile } from "@statewalker/system.files/api";
 import { beforeEach, expect, test } from "vitest";
 import { addressOf } from "../src/ai-limits.js";
-import { ID, type ScriptRunDetails } from "../src/api.js";
+import { ID, RowsFromFiles, type ScriptRunDetails } from "../src/api.js";
 import { TEMPLATES } from "../src/templates.js";
 import { SITE, start, Visit } from "./app.js";
 
@@ -83,6 +83,34 @@ const wiki = defineFragment({
   ],
 });
 
+/** What gives typed rows: a document in each step, for 100 tokens; `steps` is what it was asked. */
+const rowsOf = { documents: [] as string[], steps: [] as unknown[] };
+const extracts = defineFragment({
+  id: "org.statewalker.extracts",
+  contributes: [
+    provide(RowsFromFiles, {
+      level: "workspace",
+      create: () => {
+        let read = 0;
+        return {
+          async from(asked, { taken, model, left }) {
+            rowsOf.steps.push({ ...asked, left });
+            if (!asked.going) read = 0;
+            const all = rowsOf.documents.filter(taken);
+            await model({ messages: [{ role: "user", text: "Read" }] });
+            if (++read < all.length) return { more: all.length - read };
+            return {
+              rows: all.map((uri) => ({ uri, row: { total: "1.00" } })),
+              problems: all.slice(1).map((uri) => ({ uri, field: "total", message: "Two" })),
+              leftOut: rowsOf.documents.length - all.length,
+            };
+          },
+        };
+      },
+    }),
+  ],
+});
+
 /** Asks the model what its input says, in turn; the answers, or why not. */
 const THINK = `export default async (all, { ai }) => {
   const done = [];
@@ -99,7 +127,7 @@ const ASKS = { scripts: { ai: true, triggers: [{ file: "main.ts", on: "http" }] 
 async function thinking(sources: Record<string, string> = {}, manifest: object = ASKS) {
   const its = await start(
     { "think.ts": THINK, "main.ts": PAGE, ...sources },
-    { more: [agents, collections, wiki], manifest: manifest as Record<string, unknown> },
+    { more: [agents, collections, wiki, extracts], manifest: manifest as Record<string, unknown> },
   );
   expect(await its.make()).toEqual([]);
   const run = (...all: unknown[][]): Promise<ScriptRunDetails> =>
@@ -236,6 +264,62 @@ inWorkerd("an answer from the project's documents, and from no others", async ()
   there = [];
   expect(await did(["ask", "docs", "?"])).toEqual([{ text: "", sources: [] }]);
 });
+
+inWorkerd(
+  "typed rows from documents: a few at a time, each counted, none that is hidden",
+  async () => {
+    const { app, on, did, run, write } = await thinking();
+    await on.setGrant({ ai: { tokens: 1000 } });
+    await app.run(WriteFile, { uri: "resource://w/papers/p.md", text: "# P" });
+    await write("in/private/s.md", "secret");
+    await app.call("setRules", [{ path: `${SITE}/in/private`, user: "bob", mode: "hidden" }]);
+    const fields = [{ name: "total", type: "decimal" }];
+    rowsOf.documents = [`${SITE}/in/a%20b.md`, `${SITE}/in/c.md`, `${SITE}/in/private/s.md`];
+    rowsOf.steps = [];
+    const ran = await run(["extract", ["in/**/*.md", "!in/old"], fields, { about: "Euros" }]);
+    expect(JSON.parse(ran.answer ?? "")).toEqual([
+      {
+        rows: [
+          { total: "1.00", _file: "in/a b.md" },
+          { total: "1.00", _file: "in/c.md" },
+        ],
+        problems: [{ file: "in/c.md", field: "total", message: "Two" }],
+        leftOut: 1,
+      },
+    ]);
+    const asked = {
+      project: SITE,
+      files: ["w/tools/in/**/*.md", "!w/tools/in/old"],
+      fields,
+      options: { about: "Euros" },
+    };
+    expect(rowsOf.steps).toEqual([
+      { ...asked, going: false, left: 1000 },
+      { ...asked, going: true, left: 900 },
+    ]);
+    expect(ran.log.map((l) => l.text)).toEqual(Array(2).fill("Asked the model: 100 tokens"));
+
+    // another project's files only through a folder that an administrator connected
+    rowsOf.documents = ["resource://w/papers/p.md"];
+    const papers = { source: "papers", path: "*.md" };
+    expect(await did(["extract", papers, fields], ["extract", "../papers", fields])).toEqual([
+      expect.stringMatching(/^no: .*no data source/),
+      expect.stringMatching(/^no: .*no path in the project/),
+    ]);
+    await on.setSource({ name: "papers", kind: "folder", address: "resource://w/papers" });
+    expect(await did(["extract", papers, fields])).toEqual([
+      { rows: [{ total: "1.00", _file: "p.md" }], problems: [], leftOut: 0 },
+    ]);
+    expect(await did(["extract", ["!in"], fields])).toEqual([
+      expect.stringMatching(/Name the files/),
+    ]);
+    // the limit ends it between two steps
+    rowsOf.documents = Array.from({ length: 9 }, (_, n) => n).map((n) => `${SITE}/in/${n}.md`);
+    expect(await did(["extract", "in", fields])).toEqual([
+      expect.stringMatching(/^no: .*1000 of 1000 tokens/),
+    ]);
+  },
+);
 
 inWorkerd("the limits: a month's for all, a day's for each visitor", async () => {
   const { on, did, visit } = await thinking();

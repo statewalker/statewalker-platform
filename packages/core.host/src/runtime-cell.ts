@@ -209,6 +209,11 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import { ADDRESSES_OBJECT, type AddressTarget, publicOrigin } from "./addresses.js";
 import {
+  type ApplicationFacts,
+  type ApplicationName,
+  MAX_APPLICATION_NAME,
+} from "./applications.js";
+import {
   type ArchivedClient,
   type ArchiveEntry,
   repositoryVersion,
@@ -228,6 +233,7 @@ import {
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
 import { FailedRuns } from "./failed-runs.js";
+import type { FragmentCell } from "./fragment-cell.js";
 import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
@@ -241,7 +247,9 @@ import {
   type TakeAnswer,
   takesFrom,
 } from "./parts.js";
+import { PEOPLE } from "./people.js";
 import { perspectivesOf } from "./perspectives.js";
+import type { ProfileCell } from "./profile-cell.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
@@ -256,6 +264,8 @@ import {
   type ToolInput,
   type ToolReply,
 } from "./tool-input.js";
+import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE } from "./trust.js";
+import { Meter, metered, type Room, weigh } from "./use.js";
 import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -265,6 +275,13 @@ export const FORMAT_VERSION = 2;
 
 /** How long a removed app runtime can be restored, unless the host's policy is shorter. */
 export const REMOVAL_DAYS = 30;
+/** How long a removed app runtime of this host can be restored. */
+export function removalDays({ RUNTIME_REMOVAL_DAYS }: Env): number {
+  const policy = Number(RUNTIME_REMOVAL_DAYS);
+  return RUNTIME_REMOVAL_DAYS && Number.isFinite(policy) && policy >= 0
+    ? Math.min(REMOVAL_DAYS, policy)
+    : REMOVAL_DAYS;
+}
 
 export interface RuntimeConfig {
   formatVersion: number;
@@ -608,6 +625,7 @@ const MODES = ["hidden", "read", "write"];
 const NEEDS: Record<string, Level> = {
   attach: "read",
   card: "read",
+  rename: "admin",
   openapi: "read",
   describe: "read",
   commands: "read",
@@ -626,6 +644,7 @@ const NEEDS: Record<string, Level> = {
   uploadArchive: "admin",
   removeArchive: "admin",
   removeRuntime: "admin",
+  leaveRuntime: "read",
   restoreRuntime: "admin",
   exportRuntime: "admin",
   importRuntime: "admin",
@@ -749,6 +768,16 @@ const MAX_WRITING = 1000;
 const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
 /** The methods that run a command: authorized as `run`, with the command's facts. */
 const RUNS = new Set(["run", "tool", "httpCommand"]);
+
+/** What an agent's program calls itself, as a person is shown it: one short line. */
+const clientName = (name: unknown): string | undefined => {
+  if (typeof name !== "string") return undefined;
+  const line = name
+    .slice(0, 1000)
+    .replace(/[\p{C}\p{Z}\s]+/gu, " ")
+    .trim();
+  return [...line].slice(0, 60).join("") || undefined;
+};
 const OPERATION: Record<string, string> = {
   readContent: "read-content",
   writeContent: "write-content",
@@ -836,10 +865,17 @@ const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
   !!p.files &&
   !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
+/** The size of each of its instances' databases, by name, and the room its owner had left at the last
+ * report (use.ts). */
+const SIZES = "use/size/";
+const ROOM = "use/room";
+
 export class RuntimeCell {
   kv: Kv;
   readonly wakes: number;
   #storage: DoSqlStorage;
+  #meter = new Meter();
+  #room: Room | undefined;
   /** The job index (jobs.ts), in this cell's storage. */
   #jobIndex: JobIndex | undefined;
   #alarms: AlarmPort | undefined;
@@ -921,10 +957,12 @@ export class RuntimeCell {
     alarms?: AlarmPort,
     repository?: RepositoryPort,
   ) {
-    this.#storage = storage;
+    this.#storage = metered(storage, this.#meter);
     this.#alarms = alarms;
     this.#repository = repository;
-    this.kv = sqlKv(storage.sql);
+    this.kv = sqlKv(this.#storage.sql);
+    this.#room = this.kv.get<Room>(ROOM);
+    this.#meter.hold(this.#room, () => databaseSize(this.#storage));
     this.#env = env;
     this.#catalog = catalog;
     this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
@@ -949,7 +987,140 @@ export class RuntimeCell {
     await this.#index(owner, true);
     await this.#takeAddress(true);
     this.kv.put("indexed", true);
+    await this.register();
+    // so that it is held to the room its owner has from the start
+    if (this.#env.AUTH_OPEN === "1") await this.reportUse();
     return config;
+  }
+
+  /** Tells the host's list of applications (applications.ts) what this one is now; it answers with
+   * its ID and its name, which are kept here too. A host that can't be asked now is told at the next
+   * change, or when a page opens. */
+  async register(): Promise<ApplicationName | undefined> {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config) return undefined;
+    const known = this.kv.get<ApplicationName>("listed");
+    const facts: ApplicationFacts = {
+      kind: config.application.id,
+      owner: config.owner,
+      members: config.access ?? {},
+      ...(known ? { known } : {}),
+      ...(config.people ? { names: config.people } : {}),
+      ...(config.removed ? { removed: Date.parse(config.removed.purgeAt) } : {}),
+    };
+    try {
+      const its = await this.#host().call("hostApplication", [config.id, facts]);
+      if (its.id !== known?.id || its.name !== known.name || its.owner !== known.owner)
+        this.kv.put("listed", its);
+      return its;
+    } catch (e) {
+      console.warn(`${config.id}: the host's list of applications was not told`, e);
+      return known;
+    }
+  }
+
+  #host = () => this.#env.PROFILE.getByName(PEOPLE);
+
+  // ---- what it uses (use.ts) --------------------------------------------------------------
+
+  /** The instances of fragments that did something since the last report. */
+  #busy = new Set<string>();
+  #reporting: ReturnType<typeof setTimeout> | undefined;
+  #reported: Promise<void> = Promise.resolve();
+
+  /** This runtime, and the instance `name` of a fragment of its (`<fragment>[:<key>]`), is used: told to the host in a
+   * while. With nobody connected the host may put it to sleep soon, so sooner then. */
+  #used(name?: string) {
+    this.#meter.active();
+    if (name) this.#busy.add(name);
+    if (this.#reporting !== undefined) return;
+    const soon = !this.#connections.size || (this.#room && this.#room.left <= 0);
+    this.#reporting = setTimeout(() => this.#tell(), soon ? 1_000 : 30_000);
+    // (on Node) it keeps no process alive
+    (this.#reporting as { unref?: () => void }).unref?.();
+  }
+
+  #tell() {
+    void this.reportUse().catch((e) => {
+      // it moved or was deleted meanwhile: there is nothing of it to tell
+      if (e?.name !== "ObjectClosedError") console.warn("The host was not told what was used", e);
+    });
+  }
+
+  /** Tells the host what this runtime and its fragments' instances used since the last time, and
+   * learns what room its owner has left. */
+  reportUse(): Promise<void> {
+    clearTimeout(this.#reporting);
+    this.#reporting = undefined;
+    this.#reported = this.#reported.catch(() => {}).then(() => this.#report());
+    return this.#reported;
+  }
+
+  async #report() {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config) return;
+    const { id } = config;
+    const busy = this.#busy;
+    this.#busy = new Set();
+    // by instance: `<fragment>`, and `<fragment>:<key>` of a keyed one
+    const sizes = new Map(
+      this.kv.list(SIZES).map(([k, bytes]) => [k.slice(SIZES.length), Number(bytes)]),
+    );
+    const gone = (name: string) => {
+      sizes.delete(name);
+      this.kv.delete(`${SIZES}${name}`);
+    };
+    const ask = async (fragment: string, key?: string): Promise<string[]> => {
+      const instance = this.#env.FRAGMENT.getByName(instanceName(id, fragment, key));
+      const { keys, called, bytes, counts } = await instance.call("instanceUse", []);
+      for (const k of called) busy.add(`${fragment}:${k}`);
+      const name = key === undefined ? fragment : `${fragment}:${key}`;
+      this.#meter.add(counts);
+      if (sizes.get(name) !== bytes) this.kv.put(`${SIZES}${name}`, bytes);
+      sizes.set(name, bytes);
+      return keys;
+    };
+    const fragments = this.kv.get<string[]>("instances") ?? [];
+    for (const name of [...sizes.keys()])
+      if (!fragments.includes(name.split(":", 1)[0] ?? "")) gone(name);
+    for (const fragment of fragments) {
+      const keyed = [...busy].filter((name) => name.startsWith(`${fragment}:`));
+      if (sizes.has(fragment) && !busy.has(fragment) && !keyed.length) continue;
+      const keys = new Set((await ask(fragment)).map((key) => `${fragment}:${key}`));
+      for (const name of [...sizes.keys()])
+        if (name.startsWith(`${fragment}:`) && !keys.has(name)) gone(name);
+      // (one that is asked may name others that it called, which come after it in `busy`)
+      for (const name of keys) if (!sizes.has(name)) busy.add(name);
+      for (const name of busy)
+        if (keys.has(name)) await ask(fragment, name.slice(fragment.length + 1));
+    }
+    if (!this.kv.get("listed")) await this.register();
+    const bytes = [...sizes.values()].reduce((a, b) => a + b, databaseSize(this.#storage));
+    const counts = this.#meter.take();
+    try {
+      const left = await this.#host().call("hostUse", [
+        ...[id, bytes, counts, this.#env.AUTH_OPEN === "1"],
+      ] as Parameters<ProfileCell["hostUse"]>);
+      this.#room = left === undefined || left === null ? undefined : { left, at: Date.now() };
+    } catch (e) {
+      this.#meter.add(counts); // told the next time
+      throw e;
+    }
+    if (this.#room) this.kv.put(ROOM, this.#room);
+    else if (this.kv.get(ROOM)) this.kv.delete(ROOM);
+    this.#meter.hold(this.#room, () => databaseSize(this.#storage));
+  }
+
+  /** Gives this application another name. */
+  async rename(name: unknown): Promise<ApplicationName> {
+    const given = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+    if (!given || given.length > MAX_APPLICATION_NAME)
+      throw new BadRequest(`rename: a name of 1 to ${MAX_APPLICATION_NAME} characters`);
+    await this.register();
+    const its = await this.#host().call("hostRenameApplication", [this.config.id, given]);
+    if (!its) throw new Error("The host's list of applications does not answer");
+    this.kv.put("listed", { ...this.kv.get<ApplicationName>("listed"), ...its });
+    return its;
   }
 
   /** Lists this runtime in `who`'s profile (a user or a team), or takes it off: the index
@@ -1576,13 +1747,35 @@ export class RuntimeCell {
     as?: { user: string; readOnly: boolean; token?: string },
     revoked?: () => void,
   ): () => void {
-    const stop = this.#connect(kind, port, as, revoked);
+    const stop = this.#connect(kind, this.#counted(port), as, revoked);
     if (!revoked) return stop;
     this.#connections.add(revoked);
     return () => {
       this.#connections.delete(revoked);
       stop();
+      // nobody is left: told now, for a timer that waits keeps the host from putting it to sleep
+      if (!this.#connections.size && this.#reporting !== undefined) this.#tell();
     };
+  }
+
+  /** `port` with the messages that come and go over it counted. */
+  #counted<P extends Port & FramePort>(port: P): P {
+    port.addEventListener("message", (e: { data: unknown }) => {
+      this.#meter.add({ requests: 1, received: weigh(e.data) });
+      this.#used();
+    });
+    const postMessage = (data: unknown, ...more: unknown[]) => {
+      this.#meter.add({ sent: weigh(data) });
+      (port as { postMessage(...a: unknown[]): void }).postMessage(data, ...more);
+    };
+    return new Proxy(port, {
+      get(_, key) {
+        if (key === "postMessage") return postMessage;
+        const value = Reflect.get(port, key, port);
+        return typeof value === "function" ? value.bind(port) : value;
+      },
+      set: (_, key, value) => Reflect.set(port, key, value, port),
+    });
   }
 
   /** What closes each connection served. */
@@ -1792,14 +1985,12 @@ export class RuntimeCell {
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
+      this.#used(key === undefined ? fragmentId : `${fragmentId}:${key}`);
       return this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call("invoke", [
-        runtimeId,
-        fragmentId,
-        method,
-        args,
-        envelope,
-        ...(key !== undefined ? [key] : []),
-      ] as [string, string, string, unknown[], Envelope]);
+        ...[runtimeId, fragmentId, method, args, envelope],
+        ...(key !== undefined || this.#room ? [key] : []),
+        ...(this.#room ? [this.#room] : []),
+      ] as Parameters<FragmentCell["invoke"]>);
     };
   }
 
@@ -1835,6 +2026,7 @@ export class RuntimeCell {
     const archived = store
       ? ((await store.call("latest", [owner, id])) as ArchiveEntry | undefined)
       : undefined;
+    if (archived) await this.#loadable();
     if (archived && !this.#catalog.fragments.has(id) && !this.#catalog.features.has(id)) {
       if (!this.#repository)
         throw new Error(
@@ -1858,6 +2050,13 @@ export class RuntimeCell {
     // a compiled-in fragment installed from an archive runs the archive's code from now on
     if (changed && archived) await this.#reload();
     return result;
+  }
+
+  /** Refuses code from the archive store where the host loads none, or not this owner's. Every way
+   * to run an archive asks it, those that put one in the place of a compiled-in fragment too. */
+  async #loadable() {
+    if (this.#repository?.off) throw new Error(INSTALLS_OFF);
+    if (!(await this.trusts())) throw new AuthError(403, UNTRUSTED);
   }
 
   /** Installs `ids`: those found only in the archive store as one change, the others one by one. */
@@ -1896,7 +2095,7 @@ export class RuntimeCell {
   ) {
     const store = this.#store();
     const { owner, id: runtime } = this.config;
-    if (this.#repository?.off) throw new Error(INSTALLS_OFF);
+    await this.#loadable();
     /** The change that waits, and the configuration to change. */
     const latest = () => {
       const waits = this.kv.get<PendingChange>("pending");
@@ -2205,6 +2404,7 @@ export class RuntimeCell {
     const target = hash ? entries.find((e) => e.hash === hash) : entries.at(-1);
     if (!target) throw new Error(`No archive ${id}@${hash ?? "(any)"} in the store`);
     if (target.hash === this.config.resolved?.[id]?.archive) return this.config.resolved;
+    await this.#loadable();
     await store.call("use", [owner, runtime, id, target.hash]);
     // read again after the awaits, and written with none between (see install)
     const config = structuredClone(this.config);
@@ -2259,6 +2459,7 @@ export class RuntimeCell {
   async uploadArchive(archive: UploadedArchive) {
     const store = this.#store();
     if (!store) throw new Error("This host has no archive store");
+    if (!(await this.trusts())) throw new AuthError(403, UNTRUSTED);
     return store.call("put", [this.config.owner, archive]);
   }
 
@@ -2408,6 +2609,7 @@ export class RuntimeCell {
    * listeners (`f.on`), in the workspace assembled now. A listener that throws is logged. */
   async instanceEvent(fragmentId: string, event: unknown) {
     await this.#ready();
+    this.#used(fragmentId);
     this.#ws; // assembled: its listeners registered
     for (const listener of [...(this.#active?.listeners.get(fragmentId) ?? [])])
       try {
@@ -2488,6 +2690,7 @@ export class RuntimeCell {
     this.#ws;
     const known = this.#jobs.get(String(id));
     if (!known) return;
+    this.#used(known.fragment);
     const { status, progress, error, waitsOn } = await this.#jobRecord(known.fragment, known.id);
     this.#jobs.update(known.id, {
       ...(status ? { status } : {}),
@@ -2685,8 +2888,10 @@ export class RuntimeCell {
     };
     return {
       url: (name) => (ADDRESSES && PUBLIC_ORIGIN ? publicOrigin(PUBLIC_ORIGIN, name) : undefined),
-      take: async (fragment, key, name) =>
-        host().call("take", [this.config.id, { fragment, key, name }]),
+      take: async (fragment, key, name) => {
+        if (!(await this.trusts())) throw new Error(UNTRUSTED);
+        return host().call("take", [this.config.id, { fragment, key, name }]);
+      },
       free: async (name) => {
         await host().call("free", [this.config.id, name]);
       },
@@ -2696,23 +2901,46 @@ export class RuntimeCell {
   // ---- removal ----------------------------------------------------------------------------
 
   /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
-   * the alarm that deletes it when the window closes. */
-  removeRuntime() {
+   * the alarm that deletes it when the window closes. `forGood`: the window is
+   * closed at once, also one that was open. */
+  async removeRuntime(options?: { forGood?: boolean }) {
     const config = this.config;
-    if (config.removed) return config.removed;
-    const policy = Number(this.#env.RUNTIME_REMOVAL_DAYS);
-    const days =
-      Number.isFinite(policy) && policy >= 0 ? Math.min(REMOVAL_DAYS, policy) : REMOVAL_DAYS;
+    const forGood = options?.forGood === true;
+    if (config.removed && !forGood) return config.removed;
     const at = Date.now();
-    const purgeAt = at + days * 24 * 60 * 60 * 1000;
+    const purgeAt = forGood ? at : at + removalDays(this.#env) * 24 * 60 * 60 * 1000;
     config.removed = { at: new Date(at).toISOString(), purgeAt: new Date(purgeAt).toISOString() };
     this.kv.put("config", config);
+    // for good: the alarm is due now. It is the host's, which also lets the code go that runs here
     this.#alarms?.set(purgeAt);
+    // whoever has it open is told that it is gone
+    this.leave();
+    await this.register();
     return config.removed;
   }
 
+  /** The holder of `caller` gives up their own access here; nothing changes for the others. */
+  async leaveRuntime(caller: string): Promise<void> {
+    const { id, owner, access = {} } = this.config;
+    const peer = this.#peerOf.get(caller);
+    const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
+    const refuse = (why: string) => new AuthError(403, why, who.user);
+    if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
+    if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
+    // among the teams a token acts through, its person's own key is themselves
+    const team = who.teams.find(
+      (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
+    );
+    if (team) throw refuse(`${who.user} is here through the team "${team}"`);
+    await this.share(who.user, null);
+    // and what was given to the other keys that are them (people.ts `join`)
+    for (const key of who.teams)
+      if (key.startsWith(KEY_PREFIX) && Object.hasOwn(this.config.access ?? {}, key))
+        await this.share(key, null);
+  }
+
   /** Brings a removed runtime back while its window is open. */
-  restoreRuntime() {
+  async restoreRuntime() {
     const config = this.config;
     if (!config.removed) return config;
     if (Date.now() >= Date.parse(config.removed.purgeAt))
@@ -2720,6 +2948,7 @@ export class RuntimeCell {
     delete config.removed;
     this.kv.put("config", config);
     this.#alarms?.delete();
+    await this.register();
     return config;
   }
 
@@ -2743,7 +2972,10 @@ export class RuntimeCell {
       ...(this.kv.get<UsedArchive[]>("leaving") ?? []),
     ]);
     await this.#env.ADDRESSES?.getByName(ADDRESSES_OBJECT).call("leave", [config.id]);
+    await this.#host().call("hostForgetApplication", [config.id]);
     dropTables(this.#storage);
+    clearTimeout(this.#reporting);
+    this.#reporting = this.#room = undefined;
     this.kv = sqlKv(this.#storage.sql);
     // a runtime made anew here records its instances again
     for (const id of Object.keys(this.links)) delete this.links[id];
@@ -2847,6 +3079,9 @@ export class RuntimeCell {
     await this.#index(owner, true);
     await this.#takeAddress(true);
     this.kv.put("indexed", true);
+    await this.register();
+    // so that it is held to the room its owner has from the start
+    if (this.#env.AUTH_OPEN === "1") await this.reportUse();
     return config;
   }
 
@@ -2923,14 +3158,29 @@ export class RuntimeCell {
     };
   }
 
+  /** An open host makes a visitor of a key that comes by itself, and visitors own nothing of others:
+   * the owners of an application that came here whose key has no name yet edit it. */
+  async #strangersEdit() {
+    const { config } = this;
+    if (this.#env.AUTH_OPEN !== "1" || !config.access) return;
+    const access = { ...config.access };
+    for (const [who, level] of Object.entries(access))
+      if (level === "admin" && who.startsWith(KEY_PREFIX))
+        if (!(await this.#env.PROFILE.getByName(who).call("keyOf", []))) access[who] = "write";
+    this.kv.put("config", { ...this.config, access });
+  }
+
   /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
    * archives are in use here. Repeated, it does the same again. Answers its owner. */
   async arrived(): Promise<string> {
-    for (const flag of ["indexed", "addressed"]) this.kv.delete(flag);
+    for (const flag of ["indexed", "addressed", ROOM]) this.kv.delete(flag);
+    this.#room = undefined;
     this.#indexChecked = false;
+    await this.#strangersEdit();
     await this.#backfillIndex();
     const { id, owner, resolved = {} } = this.config;
     await this.#env.PROFILE.getByName(owner).call("returnRuntime", [id]);
+    await this.register();
     for (const [fragment, r] of Object.entries(resolved))
       for (const { archive } of archivesOf(fragment, r))
         await this.#store()
@@ -2941,20 +3191,23 @@ export class RuntimeCell {
 
   /** Who asks for a step of the move of runtime `name` of `owner`, by their token (moving.ts): an
    * owner of its address, never an agent. Asked of `arrivalsOf` the address, as the application may
-   * be closed or not here; `revoked`: what it had revoked. */
-  mover(
+   * be closed or not here; `revoked`: what it had revoked. Nor a visitor whom no keeper trusts:
+   * what left could not come back, since this host takes nothing from them. */
+  async mover(
     token: string,
     name: string,
     owner: string,
     revoked: string[] = [],
-  ): { user: string } | { status: number; error: string } {
+  ): Promise<{ user: string } | { status: number; error: string }> {
     try {
       if (
         revoked.length &&
         verifyToken(token, this.#env.AUTH_PUBLIC_KEY).isRevoked(new Set(revoked))
       )
         throw new AuthError(401, "The token was revoked");
-      return { user: this.#mover(token, name, "move", owner).user };
+      const { user } = this.#mover(token, name, "move", owner);
+      if (!(await this.#trusts(user))) throw new AuthError(403, UNTRUSTED, user);
+      return { user };
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       throw e;
@@ -3020,12 +3273,22 @@ export class RuntimeCell {
       throw new AuthError(403, `Only an owner changes the mounts of ${this.config.id}`, user);
   }
 
+  /** A folder of the host's machine is mounted by a keeper of the host, in their own runtime: it
+   * may hold the host's own files and its key. */
+  async #placed(caller: string | undefined, files: unknown) {
+    if (!caller || !isOfHost((files as FilesSpec | undefined)?.backend)) return;
+    const { user } = this.#callerSubject(caller);
+    if (!(await this.#trusts(user, true)) || !(await this.#trusts(this.config.owner, true)))
+      throw new AuthError(403, KEEPERS_ONLY, user);
+  }
+
   async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
     this.#mountChange(caller, declaration);
     const ofUser = isUserMount(declaration);
     if (caller && typeof declaration === "object" && declaration.ofRuntime)
       throw new AuthError(403, "Only the runtime itself mounts what its fragments keep");
+    if (typeof declaration === "object") await this.#placed(caller, declaration.files);
     const name = nameOf(declaration);
     if (ofUser) {
       this.#profileWrite(caller);
@@ -3046,6 +3309,7 @@ export class RuntimeCell {
   async updateMount(name: string, patch: MountPatch, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
+    await this.#placed(caller, patch.files);
     const mine = this.#userMounts().some((m) => m.name === name);
     // a mount declared here may be on an outside storage too: its new place is the owner's word
     const outside = isUserMount(this.#ws.mount(name).options);
@@ -3195,6 +3459,49 @@ export class RuntimeCell {
     return who;
   }
 
+  /** Whether the host trusts `name` with code of their own, or with the `folders` of its machine
+   * (people.ts). Where anybody signs in as anybody (`AUTH_DEV`), nobody is a keeper, and the
+   * folders are everybody's. A yes is kept for a minute: every call of a fragment that loads code
+   * asks. */
+  async #trusts(name: string, folders = false): Promise<boolean> {
+    if (folders && this.#env.AUTH_DEV === "1") return true;
+    const key = folders ? `${name}:folders` : name;
+    if ((this.#trusted.get(key) ?? 0) > Date.now()) return true;
+    if (!(await this.#env.PROFILE.getByName(PEOPLE).call("hostTrusts", [name, folders])))
+      return false;
+    if (this.#trusted.size > 200) this.#trusted.clear();
+    this.#trusted.set(key, Date.now() + 60_000);
+    return true;
+  }
+  #trusted = new Map<string, number>();
+
+  /** Whether code of this runtime's people runs on the host for `principal`, or for the runtime's
+   * own work: its owner is trusted, and so is who asks. With `folders`, whether it opens folders
+   * of the host's machine: its owner, whose profile holds such mounts, is a keeper. Those who are
+   * not had some from before, which no longer open. */
+  async trusts(principal?: string, folders = false): Promise<boolean> {
+    return (
+      (await this.#trusts(this.config.owner, folders)) &&
+      (principal === undefined || (await this.#trusts(principal)))
+    );
+  }
+
+  /** Whether `user` may make the runtime `name`: a visitor only one that is theirs by its name, and
+   * nobody more than the host lets them have. */
+  async #mayMake(user: string, owner: string, name: string) {
+    if (!(await this.#trusts(user)) && (owner !== user || !name.startsWith(`${user}/`)))
+      throw new AuthError(403, `${user} may not create ${name}`, user);
+    const open = this.#env.AUTH_OPEN === "1";
+    const { applications: most } = await this.#host().call("hostLimits", [owner, open]);
+    if (most === undefined) return;
+    if (!(await this.#env.PROFILE.getByName(owner).call("reserveRuntime", [name, most])))
+      throw new AuthError(
+        403,
+        `You can have at most ${most} applications here: delete one for good, or ask a keeper of this server for more`,
+        user,
+      );
+  }
+
   /** The same, of one who moves an application: an agent administers none. */
   #mover(token: string, name: string, method: string, owner: string, peer?: string) {
     const who = this.#newcomer(token, name, method, owner, peer);
@@ -3225,6 +3532,7 @@ export class RuntimeCell {
         if (parts.id !== name) throw new BadRequest(`canTake: the id is "${name}"`);
         try {
           who = this.#mover(token, name, method, parts.owner, peer);
+          if (!(await this.#trusts(who.user))) throw new AuthError(403, UNTRUSTED, who.user);
           const lent = () => this.#env.PROFILE.getByName(parts.owner).call("isLent", [name]);
           if (!takesFrom(this.#env.AUTH_ARRIVALS, who.user) && !(await lent()))
             throw new AuthError(403, "This host takes no applications from you", who.user);
@@ -3238,7 +3546,8 @@ export class RuntimeCell {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
         who = this.#newcomer(token, name, method, options.owner, peer);
-      } else if (removed && method !== "restoreRuntime") {
+        if (!this.kv.get("config")) await this.#mayMake(who.user, options.owner, name);
+      } else if (removed && method !== "restoreRuntime" && method !== "removeRuntime") {
         return notFound(name);
       } else if (method === "forward") {
         // a request to a fragment's server half: the runtime has the fragment, and it a fetch
@@ -3310,6 +3619,13 @@ export class RuntimeCell {
         if (forwardAccess)
           for (const uri of urisIn(query)) this.#check(forwardAccess, uri, "read", who.user);
       }
+      if (this.kv.get("config")) {
+        this.#meter.add({
+          requests: 1,
+          ...(method === "writeContent" ? { received: weigh(args[1]) } : {}),
+        });
+        this.#used();
+      }
       // the method is one its kind lists (rpc.ts), so it exists
       const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method] as (
         ...a: unknown[]
@@ -3318,12 +3634,12 @@ export class RuntimeCell {
       // operations that authorize it themselves (a profile write)
       const callArgs =
         method === "tool"
-          ? [args[0], args[1], token, ...(args[2] !== undefined ? [args[2]] : [])]
+          ? [args[0], args[1], token, args[2] ?? undefined, args[3]]
           : RUNS.has(method) || method === "forward"
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "instructions"
+              : method === "instructions" || method === "leaveRuntime"
                 ? [token]
                 : method === "recordInvite" || method === "cancelInvite"
                   ? [args[0], who.user]
@@ -3729,6 +4045,12 @@ export class RuntimeCell {
     // the owner holds the runtime by name: their entry is never a key
     const principal =
       level && who !== this.config.owner ? await this.#principalFor(who) : undefined;
+    // a key that has no name here may come by itself later, as a visitor
+    if (level === "admin" && who.startsWith(KEY_PREFIX) && !this.config.people?.[who])
+      throw new AuthError(403, "An owner is added by the name they have here, not by their key");
+    // an owner installs code, opens addresses and moves the application
+    if (principal && level === "admin" && !(await this.#trusts(principal)))
+      throw new AuthError(403, `${who} can be an editor or a viewer here. ${VISITOR_ROLE}`);
     // taken back by name: also what was given to the person's key itself
     const theirs =
       level || who === this.config.owner || who.startsWith(KEY_PREFIX)
@@ -3762,6 +4084,7 @@ export class RuntimeCell {
     if (level && who !== config.owner) await this.#index(principal ?? who, true);
     // a link still waiting would bring back whoever is removed
     if (!level) this.#endInvitesOf(people[who] ?? who);
+    await this.register();
     this.#membersChanged();
     return access;
   }
@@ -4018,7 +4341,7 @@ export class RuntimeCell {
     const store = this.#store();
     if (!store || !this.#repository)
       throw new Error("This host runs only the fragments it was built with");
-    if (this.#repository.off) throw new Error(INSTALLS_OFF);
+    await this.#loadable();
     const { owner } = this.config;
     const entries: (ArchiveEntry & Pick<ResolvedFragment, "origin" | "data" | "brought">)[] = [];
     const stored: UsedArchive[] = [];
@@ -4082,7 +4405,11 @@ export class RuntimeCell {
         if (o?.caller) this.#callerSubject(o.caller);
         const { owner, access = {}, people = {} } = this.config;
         return [
-          { name: owner, level: "admin" as const, owner: true as const },
+          {
+            name: this.kv.get<ApplicationName>("listed")?.owner ?? owner,
+            level: "admin" as const,
+            owner: true as const,
+          },
           ...Object.entries(access)
             .filter(([name]) => name !== owner)
             .map(([principal, level]) => ({
@@ -4096,18 +4423,7 @@ export class RuntimeCell {
       remove: (name, { caller }) => share(name, null, caller),
       leave: async ({ caller }) => {
         if (!caller) throw new AuthError(401, "No caller");
-        const { id, owner, access = {} } = this.config;
-        const peer = this.#peerOf.get(caller);
-        const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
-        const refuse = (why: string) => new AuthError(403, why, who.user);
-        if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
-        if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
-        // among the teams a token acts through, its person's own key is themselves
-        const team = who.teams.find(
-          (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
-        );
-        if (team) throw refuse(`${who.user} is here through the team "${team}"`);
-        await this.share(who.user, null);
+        await this.leaveRuntime(caller);
       },
       invites: (o) => {
         if (o?.caller) {
@@ -4182,6 +4498,15 @@ export class RuntimeCell {
   /** A resource's bytes and MIME type, for the content route (./edge), or a range of them with the
    * size of all; undefined when it has none. */
   async readContent(uri: string, range?: { start: number; length: number }) {
+    const read = await this.#readContent(uri, range);
+    if (read) this.#meter.add({ sent: read.bytes.length });
+    return read;
+  }
+
+  async #readContent(
+    uri: string,
+    range?: { start: number; length: number },
+  ): Promise<{ bytes: Uint8Array; mime: string; size?: number } | undefined> {
     await this.#ready();
     const resource = this.#ws.resource(uri);
     const mime = resource.mime ?? "application/octet-stream";
@@ -4319,12 +4644,14 @@ export class RuntimeCell {
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
    * any) passes it, then `run`. With `input`, its caller answers questions in band (MCP's input
    * requests, statewalker/statewalker-root#921, tool-input.ts): a question with no answer yet ends
-   * the run with the questions and a sealed state to call again with. */
+   * the run with the questions and a sealed state to call again with. `client`: what the agent's
+   * program calls itself, for the gate. */
   async tool(
     name: string,
     args: unknown = {},
     caller?: string,
     input?: ToolInput,
+    client?: string,
   ): Promise<ToolReply> {
     await this.#ready();
     const command = this.#tool(name);
@@ -4343,10 +4670,15 @@ export class RuntimeCell {
         undefined,
         as,
       );
-      await gate?.pass(scope, { id: command.id, access: command.access }, args);
-      return await this.#asked(command, args, (given) =>
-        command.run(given, caller, ask, undefined, as),
-      );
+      const called = { id: command.id, access: command.access };
+      const done = await gate?.pass(scope, called, args, clientName(client));
+      try {
+        return await this.#asked(command, args, (given) =>
+          command.run(given, caller, ask, undefined, as),
+        );
+      } finally {
+        done?.();
+      }
     };
     // a non-object result goes as `{ result }`, as its `outputSchema` says (tools())
     const wrapped = outputSchemaOf(command.output)?.wrapped ? { wrapped: true as const } : {};
@@ -4706,6 +5038,7 @@ export class RuntimeCell {
 
   async describe() {
     await this.#ready();
+    const listed = await this.register();
     const config = this.config;
     const resolved = this.#resolve(config);
     const upgrade = this.#upgrade(config);
@@ -4713,6 +5046,8 @@ export class RuntimeCell {
     const perspectives = this.#perspectives();
     return {
       ...config,
+      // its ID and name among the applications of its host (statewalker/statewalker-root#1360)
+      ...(listed ? { listed } : {}),
       resolved: config.resolved ?? {},
       // the set of archives installed from the store ("": the compiled-in catalog alone)
       repository: await repositoryVersion(config.resolved ?? {}),

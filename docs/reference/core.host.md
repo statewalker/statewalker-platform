@@ -28,6 +28,7 @@ Each cell is one Durable Object with its own SQLite storage.
 | `AUTH_HOST` | The host people see in their browser's address (`app.example.org`). Without it, people sign in with their key only on `localhost` and `127.0.0.1` |
 | `AUTH_INVITES` | `"1"` lets whoever owns a runtime invite new people to the host. Without it, only the host's keepers do, in Settings > People or with `statewalker-invite` |
 | `AUTH_SETUP` | `"1"` lets the first visitor of a host where nobody has come yet take a name and [keep the host](http-api.md#the-first-visitor-and-the-keepers). Only for a new host |
+| `AUTH_OPEN` | `"1"` lets whoever opens the page [start without an invite](http-api.md#entering-without-an-invite), under a name the host makes. Their code does not run there until a keeper trusts them |
 | `AUTH_ARRIVALS` | Who may move an application here from another host, running: `"1"`, everybody who is signed in; or names, by commas. Without it, nobody. The host around the Worker takes them: see [Moving to another host](#moving-to-another-host) |
 | `PUBLIC_ORIGIN` | The [public addresses](http-api.md#public-addresses) of what is opened to visitors, such as `https://{name}.sites.example.org`. Needs `ADDRESSES`. Without it, nothing can be opened |
 | `TRUSTED_PROXIES` | The addresses or networks (`172.64.0.0/13`), by commas, of web servers in front that are not on this machine or its private network. What they say of a visitor's address (`X-Forwarded-For`) is believed. From anybody else it is dropped, and the address of the connection counts |

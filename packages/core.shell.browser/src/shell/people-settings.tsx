@@ -158,6 +158,15 @@ export function PeopleSettings({
         ),
         t("people.renew.confirm", "Make the Link"),
       ];
+    if (ask === "trust")
+      return [
+        t(
+          "people.trust.warning",
+          "Scripts, tests and builds of {name} will run on this server, where code may be able to read the server's files and keys. {name} can open addresses to visitors too.",
+          named,
+        ),
+        t("people.trust.confirm", "Trust {name}", named),
+      ];
     return ask === "make-keeper"
       ? [
           t(
@@ -267,6 +276,7 @@ export function PeopleSettings({
                 <span className="text-muted-foreground">
                   {p.name === me ? ` ${t("people.you", "(you)")}` : ""}
                   {p.keeper ? ` ${t("people.keeper", "keeper")}` : ""}
+                  {p.visitor ? ` ${t("people.visitor", "came without an invite")}` : ""}
                 </span>
               </span>
               <span className="block text-xs text-muted-foreground">{about(p)}</span>
@@ -281,6 +291,14 @@ export function PeopleSettings({
               )
             ) : (
               <span className="flex flex-wrap gap-2">
+                {p.visitor
+                  ? button(
+                      "trust",
+                      p,
+                      t("people.trust", "Trust…"),
+                      t("people.trustNamed", "Trust {name}…", { name: p.name }),
+                    )
+                  : null}
                 {p.keeper && !others(p)
                   ? null // the last keeper stays
                   : p.keeper

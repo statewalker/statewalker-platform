@@ -480,3 +480,20 @@ it("loses neither name when the host's answer to a second one is lost", async ()
   expect(await back.who.signIn()).toMatchObject({ name: "ann" });
   expect(back.store.kept).toMatchObject({ name: "ann", key: { id: back.ann } });
 });
+
+it("starts under the name the host makes, with the same key when the answer was lost", async () => {
+  const store = memory();
+  let lost = true;
+  const { post, asked } = hostOf(() => {
+    if (!lost) return Response.json({ name: "quiet-harbour-4821", token: "t", visitor: true });
+    lost = false;
+    throw new TypeError("Failed to fetch");
+  });
+  const me = personAt(post, store, () => "app.example");
+  await expect(me.start()).rejects.toThrow("Failed to fetch");
+  expect(await me.name()).toBeFalsy();
+  expect(await me.start()).toMatchObject({ name: "quiet-harbour-4821", visitor: true });
+  expect(await me.name()).toBe("quiet-harbour-4821");
+  expect(asked.map((a) => a.path)).toEqual(["/auth/enter", "/auth/enter"]);
+  expect(asked[0]?.body.person).toBe(asked[1]?.body.person);
+});

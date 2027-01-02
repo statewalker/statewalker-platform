@@ -1,5 +1,5 @@
 // The fragment's server part, the package's `./server` entry: reads a PDF in a Worker of its own,
-// which the host's Worker Loader loads (`bindings: { loader: true }`). PDF.js can't be interrupted,
+// which the host's Worker Loader loads (`bindings: { loader: "own" }`). PDF.js can't be interrupted,
 // so a PDF made to keep it busy is stopped with its Worker, and the host goes on. A Worker that read a
 // PDF well reads the next (kept.ts).
 

@@ -96,7 +96,7 @@ Rules worth knowing:
 | `jobs`, `workflows` | See [Long work](#long-work) |
 | `objects` | The namespaces of the Durable Object classes the fragment declares |
 | `shipped` | The files the application ships for the fragment ([below](#shipped-files)) |
-| `loader` | The host's Worker Loader, for a fragment that declares `bindings: { loader: true }`; `undefined` where the host has none |
+| `loader` | The host's Worker Loader, for a fragment that declares `bindings: { loader: true }`; `undefined` where the host has none. `loader: "own"` declares one for nothing but the code the fragment ships. With `true`, which is for code that people write or choose too, `get` throws for a visitor whom [no keeper trusts](http-api.md#entering-without-an-invite) |
 
 `failed(code, data)` returns a declared error from a server method. The storage survives sleep and restarts; removing the fragment from a runtime, or the runtime itself, erases it.
 
@@ -204,7 +204,7 @@ Reached with `ctx.get(Token)`:
 | `Projects` | The projects a caller can see |
 | `Jobs` | Running and finished jobs |
 | `Members` | Who may open the application: `list` (the owner, then users and teams with their level), `set` and `remove`, for an admin's own token and never an agent's, and `onChange`, which also hears members' pages come and go |
-| `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it |
+| `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it. What `pass` answers is called once the call ended |
 | `Peers` | Provided by one fragment: which peers may reach the runtime |
 | `PageFiles` | Storages that only the page holds |
 

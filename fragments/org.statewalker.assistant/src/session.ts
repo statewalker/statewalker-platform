@@ -59,6 +59,7 @@ import { type Outcomes, outcomes } from "./outcomes.js";
 import { connections } from "./outside.js";
 import { readsOf, watched } from "./reads.js";
 import { RESTRICTED, restrictions } from "./restricted.js";
+import { inSeries } from "./series.js";
 import { shellCommands, shellInstructions } from "./shell.js";
 import { pluginsOf, skillsInstructions } from "./skills.js";
 import { RUN, RUN_INPUT, TOOLS, type ToolsChoice, toolsInstructions, turnTools } from "./tools.js";
@@ -175,7 +176,7 @@ async function chosenPolicy(scope: CommandScope, level: string, id?: string): Pr
 }
 
 /** Who answers an approval: the user whose turn it is (none for the runtime's own). */
-const turnsUser = (scope: CommandScope) =>
+export const turnsUser = (scope: CommandScope) =>
   scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
 
 /** What stands between an approval's question and the changes it is about, in its text. */
@@ -189,7 +190,7 @@ export const previewOf = ({ workspace: ws }: CommandScope, id: string) =>
     .find((p) => p.command === id);
 
 /** This fragment's texts in the interface language: a gate's scope and a turn's have no `t`. */
-const textsOf = (scope: CommandScope) => use(scope, L10n).translator(ID);
+export const textsOf = (scope: CommandScope) => use(scope, L10n).translator(ID);
 
 /** What a command is called, to a person: in the texts of the fragment that has it, the title of its
  * entry in a menu where it has no other. */
@@ -320,7 +321,8 @@ export async function gate(
   scope: CommandScope,
   command: { id: string; access: string },
   args: unknown,
-): Promise<void> {
+  client?: string,
+): Promise<undefined | (() => void)> {
   const { id } = command;
   const refuse = (code: string, message: string) => new CommandFailure(id, { code, message });
   const decision = await decide(scope, command.access, id);
@@ -341,7 +343,10 @@ export async function gate(
     if (!(await approve(scope, id, args)))
       throw refuse("denied", `The person denied ${id}. Nothing ran.`);
   }
+  // what it writes from now on can be taken back in one step
+  const done = command.access === "read" ? undefined : await inSeries(scope, client);
   allow(scope, id, args);
+  return done;
 }
 
 /** The `AgentRunHooks` of the runtime's fragments, in order, with the fragment of each. */
@@ -354,9 +359,13 @@ const runHooks = ({ workspace: ws }: CommandScope) =>
 export const hookOf = (scope: CommandScope, by: string): AgentRunHook | undefined =>
   runHooks(scope).find((h) => h.by === by && h.hook.undo)?.hook;
 
-type Told = () => Promise<RunChanges | undefined>;
+export type Told = () => Promise<RunChanges | undefined>;
 /** Runs every hook before a run's first tool call: what tells, once it ended, what it changed. */
-export async function beforeRun(scope: CommandScope, text: string): Promise<Told[]> {
+export async function beforeRun(
+  scope: CommandScope,
+  text: string,
+  outside?: { title: string; agent?: string },
+): Promise<Told[]> {
   const user = turnsUser(scope);
   const { caller } = scope;
   const told: Told[] = [];
@@ -365,6 +374,7 @@ export async function beforeRun(scope: CommandScope, text: string): Promise<Told
       text,
       ...(user ? { user } : {}),
       ...(caller ? { caller } : {}),
+      ...(outside ? { outside } : {}),
     });
     if (after)
       told.push(async () => {

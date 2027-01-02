@@ -22,7 +22,7 @@ test("the fragment is org.statewalker.assistant; its commands are under it, only
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown; expose?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
-  expect(commands.length).toBe(21); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941); undo-run and show-run-change (#1236); waiting-calls and decide-calls (#1242); show-waiting-file (#1243); read-skill (#1192); connections, give-connections and ask-connection (#1353); reads (#1354)
+  expect(commands.length).toBe(22); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941); undo-run and show-run-change (#1236); waiting-calls and decide-calls (#1242); show-waiting-file (#1243); read-skill (#1192); connections, give-connections and ask-connection (#1353); reads (#1354); undo-series (statewalker-platform#909)
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(
     commands

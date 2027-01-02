@@ -136,7 +136,12 @@ async function setUp({ supervised = true } = {}) {
         structuredClone(await (cell as any)?.[method]?.(...args)),
     }),
   });
-  const env = { AUTH_PUBLIC_KEY, PROFILE: stub(), FRAGMENT: stub(), STORE: stub(store) } as never;
+  const env = {
+    AUTH_PUBLIC_KEY,
+    PROFILE: stub({ hostTrusts: () => true }),
+    FRAGMENT: stub(),
+    STORE: stub(store),
+  } as never;
   let wanted: Repository | undefined;
   const start = (loaded: string[]) =>
     new RuntimeCell(
