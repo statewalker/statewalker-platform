@@ -172,6 +172,13 @@ const blocks: readonly Block[] = [
 /** What stands among words, for `/` after one. */
 const inWords = blocks.filter((b) => b.text);
 
+/** Each with its name in the interface language. */
+const named = (all: readonly Block[]): Block[] =>
+  all.map((b) => ({
+    ...b,
+    label: b.text ? t(`suggest.${b.key}`, {}, b.label) : t(`tools.${b.key}`, {}, b.label),
+  }));
+
 /** Whether words stand before the `/` at the cursor, and a space between. */
 function afterWord(snapshot: Snapshot): boolean {
   const span = getFocusSpan(snapshot)?.node;
@@ -181,11 +188,13 @@ function afterWord(snapshot: Snapshot): boolean {
 
 /** The blocks `keyword` names: by their names first, then by other words for them ("info"). */
 function found(keyword: string): readonly Block[] {
-  const named = best(keyword, blocks);
+  const all = named(blocks);
+  const first = best(keyword, all);
   const said = keyword.trim().toLowerCase();
   const others = BLOCKS.filter((b) => b.words?.split(" ").some((word) => word.startsWith(said)));
-  const keys = new Set(others.map((b) => b.id));
-  return [...named, ...blocks.filter((b) => keys.has(b.key) && !named.includes(b))];
+  // the English names find them too, in any language
+  const keys = new Set([...others.map((b) => b.id), ...best(keyword, blocks).map((b) => b.key)]);
+  return [...first, ...all.filter((b) => keys.has(b.key) && !first.includes(b))];
 }
 
 /** Whether what is typed for a picture is all that its paragraph holds. */
@@ -259,7 +268,7 @@ export function Suggestions({
         // a table's cell holds a line of text, no block
         guard: ({ snapshot }) =>
           plain(snapshot) && snapshot.context.selection?.focus.path.length === 3,
-        getMatches: ({ keyword }) => (keyword ? found(keyword) : blocks),
+        getMatches: ({ keyword }) => (keyword ? found(keyword) : named(blocks)),
         onSelect: [
           (on) => {
             const { style, list, make, text } = on.event.match;
@@ -284,7 +293,7 @@ export function Suggestions({
         trigger: /\//,
         keyword: /[^/\s]*/,
         guard: ({ snapshot }) => plain(snapshot) && afterWord(snapshot),
-        getMatches: ({ keyword }) => (keyword ? best(keyword, inWords) : inWords),
+        getMatches: ({ keyword }) => (keyword ? best(keyword, named(inWords)) : named(inWords)),
         onSelect: [
           (on) => [typed(on), raise({ type: "insert.text", text: on.event.match.text ?? "" })],
         ],

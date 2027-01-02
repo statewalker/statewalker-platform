@@ -42,6 +42,7 @@ import {
   cn,
   fileIconName,
   Icon,
+  nameDialogClose,
   PointMenu,
   setAssetBase,
   toast,
@@ -78,6 +79,7 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import {
+  type ComponentProps,
   createContext,
   useCallback,
   useContext,
@@ -134,6 +136,7 @@ import { applyAppearance, startAppearance } from "./appearance.js";
 import { goToArea } from "./areas.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
+import { InBrowserLanguage } from "./browser-language.js";
 import { keepCentre } from "./centre.js";
 import { type ColumnProps, ColumnRows, NamesColumn } from "./column.js";
 import { pageRegistry } from "./components.js";
@@ -426,7 +429,7 @@ function SurfaceTab({
             type="button"
             className="dv-default-tab-action"
             tabIndex={-1}
-            aria-label="Close"
+            aria-label={t("tab.closeView", "Close")}
             onPointerDown={(e) => e.preventDefault()}
             onClick={(e) => {
               e.preventDefault();
@@ -939,10 +942,23 @@ function Dock({
   dir: TextDirection;
 }) {
   const t = useT();
+  const texts = useContext(PageTexts);
   const [api, setApi] = useState<DockviewApi>();
   const surfaces = useSurfaceIds(mirror);
   const open = usePanels(surfaces);
   const withModel = useWithModel(client, surfaces);
+  // what a screen reader is told as the panels move
+  const said = useMemo(
+    (): ComponentProps<typeof DockviewReact>["messages"] => ({
+      panelOpened: (title) => t("panels.opened", "{title} opened", { title }),
+      panelClosed: (title) => t("panels.closed", "{title} closed", { title }),
+      groupMaximized: (title) => t("panels.maximized", "{title} maximized", { title }),
+      groupRestored: (title) => t("panels.restored", "{title} restored", { title }),
+      groupFloated: (title) => t("panels.floated", "{title} in a window of its own", { title }),
+      groupDocked: (title) => t("panels.docked", "{title} docked", { title }),
+    }),
+    [texts],
+  );
   const places = useAppPlaces(client, open, withModel, mode);
   const ids = shownHere(open, client, (id) => {
     const panel = api?.getPanel(id);
@@ -1446,6 +1462,7 @@ function Dock({
               floatingGroupDragHandle="tabbar"
               theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
               components={{ surface: SurfacePanel, centre: EmptyCentre }}
+              messages={said}
               tabComponents={{ surface: SurfaceTab, centre: () => <span data-centre /> }}
               prefixHeaderActionsComponent={GroupStart}
               rightHeaderActionsComponent={GroupEnd}
@@ -2443,6 +2460,7 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   const texts = wb.texts as Record<string, string> | undefined;
   const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
   const { theme, style, accent } = useLook(client).look;
+  nameDialogClose(texts?.["page.tab.closeView"] ?? "Close");
   // not before the settings are here: until then the page is drawn as this browser kept it
   useEffect(() => {
     if (theme !== undefined) applyAppearance({ theme, style, accent });
@@ -2609,28 +2627,30 @@ async function signedIn(): Promise<void> {
     );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
-      linking ? (
-        <NewDevice
-          given={linking}
-          resumed={pending}
-          current={current}
-          who={person}
-          onSignedIn={onSignedIn}
-        />
-      ) : (
-        <SignIn
-          invited={ended ? undefined : invited}
-          invitation={invitation}
-          ended={ended}
-          current={current}
-          refused={refused}
-          enroll={(invite) => person.enroll(invite)}
-          decline={(invite) => person.decline(invite)}
-          passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
-          addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
-          onSignedIn={onSignedIn}
-        />
-      ),
+      <InBrowserLanguage>
+        {linking ? (
+          <NewDevice
+            given={linking}
+            resumed={pending}
+            current={current}
+            who={person}
+            onSignedIn={onSignedIn}
+          />
+        ) : (
+          <SignIn
+            invited={ended ? undefined : invited}
+            invitation={invitation}
+            ended={ended}
+            current={current}
+            refused={refused}
+            enroll={(invite) => person.enroll(invite)}
+            decline={(invite) => person.decline(invite)}
+            passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
+            addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
+            onSignedIn={onSignedIn}
+          />
+        )}
+      </InBrowserLanguage>,
     ),
   );
   root.unmount();
@@ -2994,15 +3014,17 @@ function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
   if (isOpening(root))
     createRoot(root).render(
-      error instanceof NoAccess ? (
-        <AccessEnded />
-      ) : error instanceof Moved ? (
-        <MovedAway note={error.note} />
-      ) : error instanceof Taken ? (
-        <TakenAway away={error.away} />
-      ) : (
-        <Failure error={error} />
-      ),
+      <InBrowserLanguage>
+        {error instanceof NoAccess ? (
+          <AccessEnded />
+        ) : error instanceof Moved ? (
+          <MovedAway note={error.note} />
+        ) : error instanceof Taken ? (
+          <TakenAway away={error.away} />
+        ) : (
+          <Failure error={error} />
+        )}
+      </InBrowserLanguage>,
     );
 }
 

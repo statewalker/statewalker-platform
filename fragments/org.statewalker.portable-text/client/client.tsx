@@ -47,6 +47,7 @@ import {
   readDocument,
   writeDocument,
 } from "./document.js";
+import { setTexts } from "./i18n.js";
 import { Links, partIn } from "./links.js";
 import { blocksToMarkdown } from "./markdown.js";
 import { nodes } from "./nodes.js";
@@ -591,6 +592,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.define(
     RICH_TEXT_EDITOR,
     (props: RichTextEditorProps, context) => {
+      setTexts(props.texts);
       const element = document.createElement("div");
       const text = document.createElement("div");
       const root = createRoot(text);
@@ -733,6 +735,7 @@ export function activate(renderer: ClientRenderer): void {
       return {
         element,
         update(next) {
+          if (setTexts(next.texts)) render();
           if (next.placeholder !== shown.placeholder || !!next.fromTop !== shown.fromTop) {
             shown = { ...shown, placeholder: next.placeholder ?? "", fromTop: !!next.fromTop };
             render();
@@ -759,6 +762,6 @@ export function activate(renderer: ClientRenderer): void {
         },
       };
     },
-    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page"],
+    ["text", "uri", "placeholder", "fromTop", "cells", "source", "first", "page", "texts"],
   );
 }

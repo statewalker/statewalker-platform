@@ -104,5 +104,8 @@
   "index.remove.message": "Les recherches n’y trouvent plus rien. Les fichiers restent.",
   "index.remove.kinds": "Une partie seulement disparaît. Les fichiers restent.",
   "index.remove.yes": "Retirer l’index",
-  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté",
+  "commands.search.title": "Chercher",
+  "commands.find-similar.title": "Trouver des textes proches",
+  "commands.search-pattern.title": "Chercher par motif"
 }

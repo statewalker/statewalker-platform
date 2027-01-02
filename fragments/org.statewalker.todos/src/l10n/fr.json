@@ -1,0 +1,22 @@
+{
+  "ask.first": "Que dois-je faire en premier parmi mes tâches ?",
+  "clear.message": "Tâches qui disparaissent : {count}",
+  "clear.title": "Effacer toutes les tâches ?",
+  "clear.title.finished": "Effacer les tâches terminées ?",
+  "clear.yes": "Effacer",
+  "cleared": "Tâches effacées",
+  "cleared.finished": "Tâches terminées effacées",
+  "commands.add.title": "Ajouter une tâche",
+  "commands.finish.title": "Terminer une tâche",
+  "commands.list.title": "Lister les tâches",
+  "found.kind": "Tâche",
+  "menus.view.org.statewalker.todos/show": "Tâches",
+  "view.add": "Ajouter",
+  "view.clear-all": "Tout effacer",
+  "view.clear-finished": "Effacer les terminées",
+  "view.done": "Fait",
+  "view.empty": "Rien à faire",
+  "view.notDone": "Pas fait",
+  "view.text": "Nouvelle tâche",
+  "views.todos": "Tâches"
+}

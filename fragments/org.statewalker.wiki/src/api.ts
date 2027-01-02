@@ -189,7 +189,7 @@ export const ListWikis = command("wikis", {
 });
 /** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
 export const SearchWiki = command("search", {
-  title: "Search the Wikis",
+  title: "Search the Documents",
   description:
     "Finds the sections of the wikis that match some words best, each with its citation.",
   categories: ["Assistant"],

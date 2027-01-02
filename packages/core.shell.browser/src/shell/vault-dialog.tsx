@@ -29,18 +29,18 @@ export function VaultDialog() {
   const ready = !!password && (!current.create || repeated === password);
   const { by, wrong } = current;
   const problem = differ
-    ? t("page.vault.differ", "The two passwords are not the same.")
+    ? t("vault.differ", "The two passwords are not the same.")
     : wrong && !password
       ? wrong === "password"
-        ? t("page.vault.wrong", "That is not the password of your vault. Try again.")
-        : t("page.vault.wrongPasskey", "The passkey did not open your vault. Give its password.")
+        ? t("vault.wrong", "That is not the password of your vault. Try again.")
+        : t("vault.wrongPasskey", "The passkey did not open your vault. Give its password.")
       : undefined;
   return (
     <Dialog
       title={
         current.create
-          ? t("page.vault.createTitle", "Create Your Vault")
-          : t("page.vault.unlockTitle", "Unlock Your Vault")
+          ? t("vault.createTitle", "Create Your Vault")
+          : t("vault.unlockTitle", "Unlock Your Vault")
       }
       description={
         current.create
@@ -49,22 +49,22 @@ export function VaultDialog() {
               "Your keys and passwords for other services are kept sealed in your profile. Choose the password that opens them. It stays in this browser, and nobody can give it back to you: keep it safe.",
             )
           : by
-            ? t("page.vault.unlockFor", "“{by}” needs a key you keep in your vault.", { by })
-            : t("page.vault.unlockMessage", "The app needs a key you keep in your vault.")
+            ? t("vault.unlockFor", "“{by}” needs a key you keep in your vault.", { by })
+            : t("vault.unlockMessage", "The app needs a key you keep in your vault.")
       }
       onEscape={() => done(undefined)}
       footer={
         <>
           {current.passkey ? (
             <Button variant="secondary" onClick={() => done({ passkey: true })}>
-              {t("page.vault.usePasskey", "Use Passkey")}
+              {t("vault.usePasskey", "Use Passkey")}
             </Button>
           ) : null}
           <Button data-first onClick={give} disabled={!ready}>
-            {current.create ? t("page.vault.create", "Create") : t("page.vault.unlock", "Unlock")}
+            {current.create ? t("vault.create", "Create") : t("vault.unlock", "Unlock")}
           </Button>
           <Button variant="outline" onClick={() => done(undefined)}>
-            {t("page.vault.cancel", "Cancel")}
+            {t("vault.cancel", "Cancel")}
           </Button>
         </>
       }
@@ -76,7 +76,7 @@ export function VaultDialog() {
           if (ready) give();
         }}
       >
-        <Label htmlFor="vault-password">{t("page.vault.password", "Vault password")}</Label>
+        <Label htmlFor="vault-password">{t("vault.password", "Vault password")}</Label>
         <Input
           id="vault-password"
           type="password"
@@ -89,7 +89,7 @@ export function VaultDialog() {
         {current.create ? (
           <>
             <Label htmlFor="vault-repeat" className="mt-2">
-              {t("page.vault.repeat", "The same password again")}
+              {t("vault.repeat", "The same password again")}
             </Label>
             <Input
               id="vault-repeat"
@@ -115,7 +115,7 @@ export function VaultDialog() {
               onCheckedChange={(v) => setRemember(v === true)}
             />
             <Label htmlFor="vault-remember" className="font-normal">
-              {t("page.vault.remember", "Remember on this device with a passkey")}
+              {t("vault.remember", "Remember on this device with a passkey")}
             </Label>
           </div>
         ) : null}

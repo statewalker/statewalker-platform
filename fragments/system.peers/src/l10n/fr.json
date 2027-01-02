@@ -1,0 +1,7 @@
+{
+  "unexpose.title": "Fermer cet espace de travail à {peer} ?",
+  "unexpose.title.any": "Fermer cet espace de travail aux autres ordinateurs ?",
+  "unexpose.yes": "Fermer",
+  "unexposed": "{peer} n’atteint plus cet espace de travail",
+  "unexposed.any": "Les autres ordinateurs n’atteignent plus cet espace de travail"
+}

@@ -65,6 +65,55 @@ describe.each(hosts)("%s", (host) => {
   });
 });
 
+// What the page's own code asks for (statewalker-platform#1170): a client half's texts are its
+// fragment's, sent with its view, or the workbench's (`page.<key>`), as the shell's are.
+const SHELL = join(import.meta.dirname, "..", "packages", "core.shell.browser", "src");
+/** Examples and tools of developers, in no application people work with, and applications with no
+ * text of their own. */
+const ENGLISH_ONLY = new Set([
+  "org.statewalker.hello",
+  "org.statewalker.planner",
+  "org.statewalker.sandbox",
+  "org.statewalker.tally",
+]);
+
+/** The keys of the texts in the page code under `dir`: `t("key", "English")`, `t("key", values,
+ * "English")`, and a tool's `["tools.key", "English"]`. */
+function keysDrawn(dir: string): Set<string> {
+  const keys = new Set<string>();
+  for (const name of existsSync(dir) ? (readdirSync(dir, { recursive: true }) as string[]) : []) {
+    if (!/\.tsx?$/.test(name) || name.includes(".test.") || name.includes("node_modules")) continue;
+    const text = readFileSync(join(dir, name), "utf8");
+    for (const m of text.matchAll(/\bt\(\s*"([\w.-]+)",\s*(?:\{[^}]*\},\s*)?["`]/g))
+      keys.add(m[1] as string);
+    for (const m of text.matchAll(/\[\s*"(tools\.[\w-]+)",\s*"/g)) keys.add(m[1] as string);
+  }
+  return keys;
+}
+
+test("every text with a key that the page draws is translated", () => {
+  const missing: string[] = [];
+  const look = (host: string, dir: string) => {
+    for (const locale of LOCALES) {
+      const own = hosts.includes(host) ? messages(host, locale) : {};
+      const page = messages("system.workbench", locale);
+      for (const key of keysDrawn(dir))
+        if (!has(own, key) && !has(own, `view.${key}`) && !has(page, `page.${key}`))
+          missing.push(`${host} ${locale}: ${key}`);
+    }
+  };
+  for (const id of ids) if (!ENGLISH_ONLY.has(id)) look(id, join(FRAGMENTS, id, "client"));
+  look("system.workbench", SHELL);
+  expect(missing).toEqual([]);
+});
+
+test("a fragment that asks for texts has a sidecar with them", () => {
+  const bare = ids.filter(
+    (id) => !hosts.includes(id) && !ENGLISH_ONLY.has(id) && keysAsked(fragmentFolder(id)).size,
+  );
+  expect(bare).toEqual([]);
+});
+
 // The right-to-left fixture (statewalker/statewalker-root#911, ADR rtl-and-white-labelling): the
 // workbench's Arabic, complete, so the page can be switched to a right-to-left language and back.
 test("system.workbench's Arabic, the right-to-left fixture, has every text it asks for", () => {

@@ -402,3 +402,23 @@ test("Picture… left with Escape leaves the page as it was; one typed stays", a
   fireEvent.keyDown(window, { key: "Escape" });
   expect(text()).toContain("![");
 });
+
+test("the head of a kept web page reads as a person's: names, a day, and no mark (#1170)", async () => {
+  document.documentElement.lang = "de";
+  const texts = JSON.stringify({ "property.address": "Adresse", "property.read": "Gelesen am" });
+  const at = "2027-01-02T12:14:53.979Z";
+  const note = `---\ntitle: Stoves\naddress: https://x.org/\nread: ${at}\nmark: a6771242\n---\n\nText.\n`;
+  await opened(note, { texts });
+  const head = screen.getByTestId("pt-properties");
+  expect([...head.querySelectorAll("[data-property] > span")].map((e) => e.textContent)).toEqual([
+    "Title",
+    "Adresse",
+    "Gelesen am",
+  ]);
+  const read = screen.getByLabelText<HTMLInputElement>("Gelesen am");
+  expect(read.value).toContain("2. Januar 2027");
+  fireEvent.focus(read);
+  expect(read.value).toBe(at);
+  fireEvent.blur(read);
+  document.documentElement.lang = "";
+});

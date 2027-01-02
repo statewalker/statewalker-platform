@@ -1,0 +1,22 @@
+{
+  "ask.first": "Was von meinen Aufgaben soll ich zuerst erledigen?",
+  "clear.message": "Aufgaben, die verschwinden: {count}",
+  "clear.title": "Alle Aufgaben entfernen?",
+  "clear.title.finished": "Erledigte Aufgaben entfernen?",
+  "clear.yes": "Entfernen",
+  "cleared": "Aufgaben entfernt",
+  "cleared.finished": "Erledigte Aufgaben entfernt",
+  "commands.add.title": "Aufgabe hinzufügen",
+  "commands.finish.title": "Aufgabe erledigen",
+  "commands.list.title": "Aufgaben auflisten",
+  "found.kind": "Aufgabe",
+  "menus.view.org.statewalker.todos/show": "Aufgaben",
+  "view.add": "Hinzufügen",
+  "view.clear-all": "Alle entfernen",
+  "view.clear-finished": "Erledigte entfernen",
+  "view.done": "Erledigt",
+  "view.empty": "Nichts zu tun",
+  "view.notDone": "Nicht erledigt",
+  "view.text": "Neue Aufgabe",
+  "views.todos": "Aufgaben"
+}

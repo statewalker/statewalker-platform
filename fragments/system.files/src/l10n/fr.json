@@ -184,5 +184,12 @@
   "trash.erase": "Supprimer définitivement…",
   "trash.from": "De {folder}",
   "trash.when": "Supprimé le {date}, {size}, encore {days}",
-  "trash.more": "et {count} plus anciens"
+  "trash.more": "et {count} plus anciens",
+  "commands.read.title": "Lire un fichier",
+  "commands.read-document.title": "Lire un document",
+  "commands.list.title": "Lister un dossier",
+  "commands.write.title": "Écrire un fichier",
+  "commands.edit.title": "Modifier une partie d’un fichier",
+  "commands.edit-document.title": "Modifier un document",
+  "commands.new-document.title": "Créer un document"
 }

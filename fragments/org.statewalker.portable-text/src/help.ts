@@ -1,4 +1,4 @@
-// What the help says of the rich text editor. In English alone: the fragment has no sidecar.
+// What the help says of the rich text editor. English here; the other languages are the sidecar's.
 
 import type { HelpContribution } from "@statewalker/system.workbench/api";
 import { EDITOR } from "./views.js";

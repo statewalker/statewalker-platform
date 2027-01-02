@@ -124,14 +124,18 @@ export const commands = () => [
     return { started: await own.start() };
   }),
 
-  command(ShowAbout, async (ctx, { uri }) => {
-    try {
-      return { surfaceId: await openAbout(ctx, whose(ctx), uri) };
-    } catch (e) {
-      if (isFail(e, Overview, "nothing-there")) return fail(ShowAbout, "nothing-there", {});
-      throw e;
-    }
-  }),
+  command(
+    ShowAbout,
+    async (ctx, { uri }) => {
+      try {
+        return { surfaceId: await openAbout(ctx, whose(ctx), uri) };
+      } catch (e) {
+        if (isFail(e, Overview, "nothing-there")) return fail(ShowAbout, "nothing-there", {});
+        throw e;
+      }
+    },
+    { menu: { menu: "view", icon: "align-left" } },
+  ),
 
   command(
     ShowSummaries,

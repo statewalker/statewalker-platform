@@ -60,5 +60,8 @@
   "viewer.deleted": "Сохранённый ответ удалён: {title}",
   "found.kind": "Сохранённый ответ",
   "viewer.delete.title": "Удалить сохранённый ответ «{title}»?",
-  "viewer.delete.yes": "Удалить ответ"
+  "viewer.delete.yes": "Удалить ответ",
+  "commands.search.title": "Поиск в документах",
+  "commands.ask.title": "Вопрос к вики",
+  "commands.wikis.title": "Вики"
 }
