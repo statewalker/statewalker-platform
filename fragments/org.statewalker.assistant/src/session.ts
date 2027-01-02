@@ -732,6 +732,8 @@ export function turnHost(
       if (c.id === AskConnection.id) return await outside.ask(args);
       const closed = await outside.closed(c);
       if (closed) return { output: closed, isError: true };
+      const unnamed = await restricted.unnamed(c, args);
+      if (unnamed) return { output: unnamed, isError: true };
       const from = await outside.of(c);
       await restricted.call(c, args);
       if ((await decides(c)) === "review") return await review(c, args);
@@ -748,7 +750,7 @@ export function turnHost(
         const asked = waitingOf(scope);
         const shown = asked.get(callKey(c.id, args));
         asked.delete(callKey(c.id, args));
-        if (shown !== (await question(await acting(), c.id, args)))
+        if (shown !== (await reasonOf(c, args, await restricted.stops(c, from))))
           return { output: changedSince(c.id), isError: true };
       }
       allow(scope, c.id, args);
@@ -843,7 +845,7 @@ export function turnHost(
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
         // nobody is asked to allow one that would not run
-        const closed = await outside.closed(c);
+        const closed = (await outside.closed(c)) ?? (await restricted.unnamed(c, args));
         if (closed) return { decision: "deny", reason: closed };
         // `run` keeps it for review
         if (decision === "ask")
