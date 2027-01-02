@@ -140,7 +140,9 @@ export function argsFrom(
     );
   }
   const out: Record<string, unknown> = {};
-  const rest: string[] = [];
+  // each word without a name, and the list that it may go on with (`--files a b`)
+  const rest: { word: string; list?: string }[] = [];
+  let list: string | undefined;
   const set = (name: string, word: string) => {
     const schema = properties[name];
     if (schema?.type === "array" && !word.trimStart().startsWith("["))
@@ -150,16 +152,17 @@ export function argsFrom(
   for (let i = 0; i < words.length; i++) {
     const word = words[i] as string;
     if (word === "--") {
-      rest.push(...words.slice(i + 1));
+      rest.push(...words.slice(i + 1).map((word) => ({ word })));
       break;
     }
     const option = /^--([A-Za-z][\w-]*)(?:=([\s\S]*))?$/.exec(word);
     if (!option) {
-      rest.push(word);
+      rest.push(list === undefined ? { word } : { word, list });
       continue;
     }
     const [, name = "", inline] = option;
     if (!Object.hasOwn(properties, name)) throw new Usage(`no option --${name}`);
+    list = properties[name]?.type === "array" && inline === undefined ? name : undefined;
     if (inline !== undefined) set(name, inline);
     else if (properties[name]?.type === "boolean" && !/^(true|false)$/.test(words[i + 1] ?? ""))
       out[name] = true;
@@ -169,8 +172,8 @@ export function argsFrom(
   // the required ones; its first option where it has none (`files-list /notes`)
   const required = input.required?.length ? input.required : Object.keys(properties).slice(0, 1);
   const wanted = required.filter((name) => !Object.hasOwn(out, name));
-  for (const [i, word] of rest.entries()) {
-    const name = wanted[i];
+  for (const [i, { word, list }] of rest.entries()) {
+    const name = wanted[i] ?? list;
     if (name === undefined) throw new Usage(`one argument too many: "${word}"`);
     set(name, word);
   }

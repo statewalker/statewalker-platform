@@ -126,6 +126,20 @@ test("files are paths of the shell or resource URIs, their names escaped", async
   ]);
 });
 
+test("a list goes on with the words after it that no other argument takes", () => {
+  const input = {
+    properties: { definition: text(), files: { type: "array", items: { type: "string" } } },
+    required: ["definition"],
+  };
+  const files = ["a.md", "b.md"];
+  expect(argsFrom(input, { args: ["x", "--files", ...files] })).toEqual({ definition: "x", files });
+  expect(argsFrom(input, { args: ["--files", "a.md", "x"] })).toEqual({
+    definition: "x",
+    files: ["a.md"],
+  });
+  expect(() => argsFrom(input, { args: ["x", "y", "--files", "a.md"] })).toThrow("too many");
+});
+
 test("only an argument that is a file is made a URI: no text, and no project's name", async () => {
   const create = command("system.files/new-document", {
     properties: {

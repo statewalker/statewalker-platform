@@ -170,7 +170,7 @@ const Nothing = s.object(
   { leftOut: s.integer() },
   {
     description:
-      "Its `files` choose no file with text that the readers of its results may read ({leftOut} left out)",
+      "Its `files` choose no file with text that the readers of its results may read ({leftOut} left out). Each begins with its project, as in notes/invoices/*.pdf",
   },
 );
 const Busy = s.object({ job: s.string() }, { description: "Its tables are being filled already" });
