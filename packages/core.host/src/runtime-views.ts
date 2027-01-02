@@ -1134,14 +1134,41 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       this.#place(id, { ...(place ? { place } : {}), ...(by ? { by } : {}) });
     this.#failures.delete(id);
     await super.restore([entry]);
-    if (this.hub.get(id)) this.#unsaved.delete(id);
-    else this.#forgetPlace(id);
+    if (!this.hub.get(id)) return this.#forgetPlace(id);
+    // its file was moved or deleted while it loaded
+    if (this.#unsaved.get(id) !== entry) this.hub.remove(id);
+    else this.#unsaved.delete(id);
+  }
+
+  /** `ViewsApi.moveUnsaved`. */
+  moveUnsaved(from: string, to?: string): void {
+    for (const [id, entry] of [...this.#unsaved]) {
+      const uri = entry.params?.uri;
+      if (typeof uri !== "string" || !within(uri, from)) continue;
+      this.#unsaved.delete(id);
+      if (to === undefined) continue;
+      const at = to + uri.slice(from.length);
+      const moved = { ...entry, id: id.replace(uri, at), params: { ...entry.params, uri: at } };
+      this.#unsaved.set(moved.id, moved);
+    }
+  }
+
+  /** The typing kept as `id` goes to the view `ref` opens now, as the one it was made in is no more
+   * (its fragment was removed); false when that one has other fields. */
+  #handOver(ref: ViewRef): boolean {
+    const entry = this.#unsaved.get(ref.id);
+    const type = this.#types(ref.type);
+    const fields = new Set(type?.autosave ? type.fields : []);
+    if (!entry || !Object.keys(entry.fields).every((name) => fields.has(name))) return false;
+    this.#unsaved.set(ref.id, { ...entry, type: ref.type, params: ref.params ?? {} });
+    return true;
   }
 
   /** Whoever opens a view whose unsaved typing is kept gets it with that typing, or not at all: a
    * view opened without it would take its place. */
   override async open(ref: ViewRef, fields?: Json): Promise<string> {
-    if (this.#unsaved.has(ref.id)) {
+    const kept = this.#unsaved.get(ref.id);
+    if (kept && (this.#types(kept.type) || this.#handOver(ref))) {
       await this.#comeBack(ref.id);
       if (!this.hub.get(ref.id))
         throw this.#failures.get(ref.id) ?? new Error(`View "${ref.id}" does not open`);

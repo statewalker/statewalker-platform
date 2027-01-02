@@ -8,7 +8,7 @@ import { localHost } from "@statewalker/core.host.node";
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { viaFetch } from "@statewalker/devkit.app.node/hosts";
-import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import { DeleteForGood, Move, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { AddConnection } from "@statewalker/system.s3/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
@@ -22,6 +22,8 @@ type Json = any;
 /** The bucket; `full` when it takes no writes. */
 class Bucket extends MemFilesApi {
   full = false;
+  /** It does not answer. */
+  away = false;
   override async write(...args: Parameters<MemFilesApi["write"]>) {
     if (this.full) throw new Error("the bucket is full");
     return super.write(...args);
@@ -32,7 +34,10 @@ class Bucket extends MemFilesApi {
  * bucket took no write. */
 async function asleepWithTyping() {
   const bucket = new Bucket();
-  registerFilesBackend("s3", async () => bucket);
+  registerFilesBackend("s3", async () => {
+    if (bucket.away) throw new Error("the bucket does not answer");
+    return bucket;
+  });
   const h = localHost(catalog);
   const run = (command: { id: string }, args: object) =>
     viaFetch(h.fetch)("runtime", RT, "run", command.id, args) as Promise<Json>;
@@ -116,5 +121,39 @@ test("a file opened while its unsaved text is still on its way opens with it", a
   await run(OpenResource, { uri: FILE });
   await woken.until(() => woken.model(surfaceId)?.text !== undefined);
   expect(woken.model(surfaceId).text).toBe("typed");
+  h.sleep();
+}, 60_000);
+
+/** `asleepWithTyping`, woken with the vault open but the bucket away, so the typing is kept; the
+ * bucket is back then, and nobody is told. */
+async function keptTyping() {
+  const at = await asleepWithTyping();
+  at.bucket.away = true;
+  at.page(async () => "correct horse");
+  const tab = new Subscriber("tab", at.h.connect(RT));
+  await expect(at.run(OpenResource, { uri: FILE })).rejects.toThrow();
+  at.bucket.away = false;
+  at.bucket.full = false;
+  const text = (uri: string) =>
+    at.h.api("runtime", RT, "call", uri, "system.files/content", "text");
+  return { ...at, tab, text };
+}
+
+test("a deleted file stays deleted, whatever was typed in it", async () => {
+  const { h, run, tab, surfaceId, text } = await keptTyping();
+  await run(DeleteForGood, { uri: FILE, confirm: false });
+  await new Promise((r) => setTimeout(r, 1500)); // past the autosave
+  expect(tab.surfaces()).not.toContain(surfaceId);
+  expect(await text(FILE)).toBeUndefined();
+  h.sleep();
+}, 60_000);
+
+test("unsaved text goes with its file when that moves", async () => {
+  const { h, run, tab, surfaceId, text } = await keptTyping();
+  const to = "resource://s3-team/b.txt";
+  await run(Move, { from: FILE, to });
+  await expect.poll(() => text(to), { timeout: 5000 }).toBe("typed");
+  expect(tab.surfaces()).not.toContain(surfaceId);
+  expect(await text(FILE)).toBeUndefined();
   h.sleep();
 }, 60_000);

@@ -4895,6 +4895,7 @@ export class RuntimeCell {
         ) => (await this.#views()).keepState(view, state, userOf(caller), page),
         openStates: async ({ caller }: { caller?: string }) =>
           (await this.#views()).openStates(userOf(caller)),
+        moveUnsaved: async (from: string, to?: string) => this.#hubNow().moveUnsaved(from, to),
         moveStates: async (from: string, to: string) => (await this.#views()).moveStates(from, to),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
         serves: (page: string, user?: string) => this.#hubObject?.serves(page, user) ?? false,
