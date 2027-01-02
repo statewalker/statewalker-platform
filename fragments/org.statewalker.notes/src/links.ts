@@ -385,7 +385,7 @@ export function followFrom(scope: CommandScope): () => void {
 
 /** How long a rename waits for the links (a large project's files are read first, once), and the
  * work for the next workspace; how often the files are read again while others move. */
-const WAIT = 2000;
+export const following = { wait: 2000 };
 const REPLACED = 30_000;
 const READS = 10;
 
@@ -401,7 +401,7 @@ function moved({ from, to }: FileMove, ctx: Ctx): void {
 }
 
 /** Follows the moves made so far, one command's after another's, since each reads what the one
- * before wrote. Answers when it is done, or after `WAIT` while it goes on. */
+ * before wrote. Answers when it is done, or after `following.wait` while it goes on. */
 async function settled({ workspace }: Ctx): Promise<void> {
   const follow = follows.get(workspace);
   if (!follow?.log.length) return;
@@ -425,7 +425,7 @@ async function settled({ workspace }: Ctx): Promise<void> {
   await Promise.race([
     follow.turn,
     new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, WAIT);
+      timer = setTimeout(resolve, following.wait);
     }),
   ]);
   clearTimeout(timer);
