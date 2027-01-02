@@ -226,7 +226,8 @@ function Field({
       {input.type === "select" ? (
         <Select value={String(value)} onValueChange={(v) => onChange(String(v))}>
           <SelectTrigger id={id} className="w-full" {...described}>
-            <SelectValue />
+            {/* the value of none is no value to the control: its words stand there all the same */}
+            <SelectValue placeholder={input.options?.find((o) => o.value === "")?.label} />
           </SelectTrigger>
           <SelectContent className="z-[1100]">
             {(input.options ?? []).map((o) => (
