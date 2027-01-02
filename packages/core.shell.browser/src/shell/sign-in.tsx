@@ -2,7 +2,8 @@
 // (../connection/person.ts): someone who opens an invite sees the name it gives, and makes a passkey
 // as they take it, or goes on without one; anyone else signs in with a passkey, or pastes the link
 // of an invite. On a new host that nobody has come to, whoever opens the page takes a name and keeps
-// it. There is no password.
+// it. On an open host, whoever opens the page may start at once, without an invite. There is no
+// password.
 
 import { inviteIn, isUserName } from "@statewalker/core.sdk/access/sign-in";
 import {
@@ -33,6 +34,8 @@ export interface SignInProps {
   decline?(invite: string): Promise<void>;
   /** Takes a name as the first person of a new host; none once somebody has come. */
   setUp?(name: string): Promise<SignedIn>;
+  /** Starts without an invite; none where the host lets nobody in so. */
+  start?(): Promise<SignedIn>;
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
   /** Signs in with a passkey; none where this browser has none. */
   passkey?(): Promise<SignedIn>;
@@ -48,6 +51,7 @@ export function SignIn({
   current,
   refused,
   setUp,
+  start,
   enroll,
   decline,
   passkey,
@@ -66,6 +70,8 @@ export function SignIn({
       : ended;
   const [invite, setInvite] = useState(over ? undefined : invited);
   const [link, setLink] = useState("");
+  /** Whether they asked to paste an invite, on a host that needs none. */
+  const [pasting, setPasting] = useState(false);
   /** Whether the server still waits for its first person, and the name they choose. */
   const [first, setFirst] = useState(!!setUp);
   const [chosen, setChosen] = useState("");
@@ -160,6 +166,17 @@ export function SignIn({
       onSignedIn(await passkey());
     } catch (e) {
       setError(passkeyMessage(t, e));
+      setBusy(false);
+    }
+  };
+  const startNow = async () => {
+    if (!start) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      onSignedIn(await start());
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
       setBusy(false);
     }
   };
@@ -270,6 +287,56 @@ export function SignIn({
             onClick={() => onSignedIn(joined)}
           >
             {t("signIn.without", "Continue without a Passkey")}
+          </Button>
+        </div>
+      </main>
+    );
+  if (start && !invite && !pasting)
+    return (
+      <main className="flex min-h-dvh items-center justify-center p-6">
+        <div className="grid w-full max-w-sm gap-4">
+          <h1 className="text-xl font-semibold">{t("start.title", "Welcome")}</h1>
+          <p className="text-sm text-muted-foreground">
+            {refused
+              ? t(
+                  "start.refused",
+                  "This browser's key no longer opens “{name}”. Sign in to come back to it, or start anew under another name.",
+                  { name: refused },
+                )
+              : t(
+                  "start.about",
+                  "You can start at once, without an account. This browser keeps a key that opens what you make here, so use a browser that only you use.",
+                )}
+          </p>
+          {error ? (
+            <Alert variant="destructive">
+              <Icon name="alert" />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <Button type="button" disabled={busy} onClick={() => void startNow()}>
+            {refused ? t("start.anew", "Start Anew") : t("start.start", "Start")}
+          </Button>
+          {passkey ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void usePasskey()}
+            >
+              {t("signIn.passkey", "Sign In with a Passkey")}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              setError(undefined);
+              setPasting(true);
+            }}
+          >
+            {t("start.invite", "I Have an Invite Link")}
           </Button>
         </div>
       </main>

@@ -22,14 +22,18 @@ import {
   type AgentContextApi,
   AnswerApproval,
   Approvals,
+  AskConnection,
   AskUser,
   ChooseCommands,
   ClearSession,
   Drafts,
   FirstQuestions,
   GetContext,
+  GiveConnections,
+  Grants,
   History,
   ID,
+  ListConnections,
   Questions,
   type QuestionsApi,
   ReadSkill,
@@ -44,6 +48,7 @@ import {
   WaitingCalls,
 } from "./api.js";
 import { chooseStep, chosenOf, MAX_READ } from "./choose.js";
+import { connectionsIn } from "./outside.js";
 import { undoSeries } from "./series.js";
 import { hookOf, progressOf, stopTurn, turnHost, withCommands } from "./session.js";
 import { readSkill, skillsOf } from "./skills.js";
@@ -192,6 +197,15 @@ export const commands = () => [
     if (answer.choice !== "ok") return { cancelled: true as const };
     return { answers: answersOf(names, answer.values) };
   }),
+  command(ListConnections, async (ctx, { thread = "" }) => ({
+    connections: await connectionsIn(ctx, thread),
+  })),
+  command(GiveConnections, async (ctx, { thread = "", ids, give }) => {
+    await ctx.get(Grants).give(whose(ctx), thread, ids, give);
+    return { connections: await connectionsIn(ctx, thread) };
+  }),
+  // a turn answers it itself
+  command(AskConnection, () => fail(AskConnection, "no-conversation", {})),
   command(ChooseCommands, async (ctx, { task }) => {
     const { registry } = ctx.workspace;
     const no = (reason: string) => fail(ChooseCommands, "unavailable", { reason });

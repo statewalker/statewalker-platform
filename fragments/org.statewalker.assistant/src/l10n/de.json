@@ -54,5 +54,11 @@
   "series.over": "Zurücksetzen",
   "series.leave": "So lassen",
   "series.cancel": "Abbrechen",
-  "series.kept": "Es wurde nichts zurückgesetzt."
+  "series.kept": "Es wurde nichts zurückgesetzt.",
+  "connection.title": "Dieser Unterhaltung „{name}“ geben?",
+  "connection.why": "Der Agent begründet es so: {why}",
+  "connection.what": "Er kann sie nutzen, bis Sie sie über dem Nachrichtenfeld zurücknehmen. Andere Unterhaltungen bekommen sie nicht.",
+  "connection.give": "Geben",
+  "connection.no": "Nicht geben",
+  "error.no-conversation": "Keine Unterhaltung, der sie gegeben werden könnte"
 }

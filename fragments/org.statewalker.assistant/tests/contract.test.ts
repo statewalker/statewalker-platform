@@ -17,12 +17,12 @@ import { DEFAULTS } from "../src/session.js";
 
 const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
-test("the fragment is org.statewalker.assistant; its commands are under it, only ask-user, choose-commands, get-context and read-skill for agents", () => {
+test("the fragment is org.statewalker.assistant; its commands are under it, only ask-connection, ask-user, choose-commands, get-context and read-skill for agents", () => {
   expect(fragment.id).toBe(api.ID);
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown; expose?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
-  expect(commands.length).toBe(18); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941); undo-run and show-run-change (#1236); waiting-calls and decide-calls (#1242); show-waiting-file (#1243); read-skill (#1192); undo-series (statewalker-platform#909)
+  expect(commands.length).toBe(21); // turn among them, for another fragment's sessions (A8); approvals, answer and stop (#941); undo-run and show-run-change (#1236); waiting-calls and decide-calls (#1242); show-waiting-file (#1243); read-skill (#1192); connections, give-connections and ask-connection (#1353); undo-series (statewalker-platform#909)
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(
     commands
@@ -30,6 +30,7 @@ test("the fragment is org.statewalker.assistant; its commands are under it, only
       .map((c) => String(c.id))
       .sort(),
   ).toEqual([
+    `${api.ID}/ask-connection`,
     `${api.ID}/ask-user`,
     `${api.ID}/choose-commands`,
     `${api.ID}/get-context`,
@@ -91,6 +92,8 @@ test("the runtime half stands alone; the package pairs it with its server part a
     "take",
     "settle",
     "forget",
+    "given",
+    "give",
     "dropCalls",
   ]);
 });

@@ -54,5 +54,11 @@
   "series.over": "Вернуть",
   "series.leave": "Оставить",
   "series.cancel": "Отмена",
-  "series.kept": "Ничего не было возвращено."
+  "series.kept": "Ничего не было возвращено.",
+  "connection.title": "Дать этой беседе «{name}»?",
+  "connection.why": "Агент объясняет зачем: {why}",
+  "connection.what": "Он сможет использовать его, пока вы не заберёте его над полем сообщения. Другие беседы его не получат.",
+  "connection.give": "Дать",
+  "connection.no": "Не давать",
+  "error.no-conversation": "Нет беседы, которой его можно дать"
 }

@@ -17,10 +17,8 @@ import {
   Settings as SettingsApi,
   Views,
   validate,
-  withCaller,
 } from "@statewalker/core.sdk";
 import { agentOf } from "@statewalker/core.sdk/access";
-import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import type { AgentEvent, AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { DRAFT_MODE } from "@statewalker/system.agents/api";
@@ -33,13 +31,13 @@ import {
   Workbench,
 } from "@statewalker/system.workbench/api";
 import {
-  AGENT,
   AgentCommands,
   type AgentCommandsApi,
   type AgentRunHook,
   AgentRunHooks,
   type AllowedCallsApi,
   ASK_FIRST,
+  AskConnection,
   AskUser,
   argsOf,
   type Decision,
@@ -57,6 +55,7 @@ import {
 } from "./api.js";
 import { draftFiles } from "./drafts.js";
 import { type Outcomes, outcomes } from "./outcomes.js";
+import { connections } from "./outside.js";
 import { readsOf, watched } from "./reads.js";
 import { inSeries } from "./series.js";
 import { shellCommands, shellInstructions } from "./shell.js";
@@ -97,12 +96,17 @@ export function toolsOf({ workspace: { registry }, runtime, caller }: Turn) {
   const { user, agent = "" } = (caller && runtime?.principal({ caller })) || {};
   const { within, reads } = agentOf(agent);
   const held = within.length > 0;
+  const outside = (c: Command) => isOutside(c) || c.id === AskConnection.id;
   return registry.commands(user).flatMap(({ id }) => {
     const c = registry.command(id);
-    if (!c?.expose.includes("agent") || (held && isOutside(c))) return [];
+    if (!c?.expose.includes("agent") || (held && outside(c))) return [];
     return reads && c.access !== "read" ? [] : [c];
   });
 }
+
+/** Whether the turn's agent is held to chosen files: it has nothing outside. */
+const isHeld = ({ runtime, caller }: Turn): boolean =>
+  !!caller && agentOf(runtime?.principal({ caller }).agent ?? "").within.length > 0;
 
 /** Whether the turn's agent only reads (`RunTurn`'s `plan`): its token says so. */
 const isPlanning = ({ runtime, caller }: Turn): boolean =>
@@ -126,13 +130,21 @@ async function commandsReady({ workspace }: Turn): Promise<void> {
   );
 }
 
+/** What the fragment that added the command `id` says of it (`AgentCommandsApi.choiceOf`). */
+export const choiceWith = ({ workspace }: Pick<CommandScope, "workspace">, id: string) =>
+  workspace.registry
+    .match(workspace, AgentCommands.id)
+    .map((p) => (p.create(workspace) as AgentCommandsApi).choiceOf?.(id))
+    .find((choice) => choice !== undefined);
+
 const STRICTNESS: Decision[] = ["allow", "review", "ask", "block"];
 const asDecision = (v: unknown): Decision | undefined => STRICTNESS.find((d) => d === v);
 
 /** A command's own policy setting: `<fragment>:<command>`, a setting's key having one "/". */
 export const commandSetting = (id: string) => `policy-command-${id.replaceAll("/", ":")}`;
 
-/** The policy for a call: what is chosen for its command (`id`), else for its level, and at least Ask
+/** The policy for a call: what is chosen for its command (`id`), else where the command was added
+ * (`choiceWith`), else for its level, and at least Ask
  * for a command that asks first (`ASK_FIRST`). The owner's
  * (their profile), else the default; the runtime's own setting may only make it stricter, since
  * an editor of the runtime writes it (gate of #302). A read is not kept for review: its answer is all
@@ -148,7 +160,8 @@ async function chosenPolicy(scope: CommandScope, level: string, id?: string): Pr
   const byLevel = await settings.inspect(`${ID}/${key}`);
   const byCommand = id ? await settings.inspect(`${ID}/${commandSetting(id)}`) : undefined;
   const chosen = asDecision(byCommand?.user);
-  const own = chosen ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
+  const added = id ? asDecision(choiceWith(scope, id)) : undefined;
+  const own = chosen ?? added ?? asDecision(byLevel.user) ?? DEFAULTS[key] ?? "ask";
   const runtime = asDecision(byCommand?.workspace) ?? asDecision(byLevel.workspace);
   const asks = id && scope.workspace.registry.command(id)?.tags?.includes(ASK_FIRST);
   const decided = [own, runtime, asks && !chosen ? ("ask" as const) : undefined]
@@ -619,7 +632,9 @@ export function turnHost(
   const offered = async () => {
     await commandsReady(scope);
     const choice = await use(scope, SettingsApi).get(`${ID}/${TOOLS}`);
-    return turnTools(scope, [...commands().values()], choice === "all" ? "all" : "find", [
+    const open = await outside.any();
+    const all = [...commands().values()].filter((c) => open || c.id !== AskConnection.id);
+    return turnTools(scope, all, choice === "all" ? "all" : "find", [
       ...((await skills()) ? [ReadSkill.id] : []),
       ...pluginsOf(scope).flatMap((p) => p.tools ?? []),
     ]);
@@ -634,12 +649,12 @@ export function turnHost(
   const callKey = (id: string, args: unknown) => JSON.stringify([turnsUser(scope), id, args]);
   /** The commands asked about in this turn, by the question: `RUN` names none in its approval. */
   const askedOf = new Map<string, Command>();
-  /** The scope of the member's agent. */
-  const acting = () => withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+  const outside = connections(scope, answering ? undefined : (thread ?? ""));
+  const { acting } = outside;
   /** Keeps a call for the member's review: nothing runs, and the agent goes on. */
   const review = async (c: Command, args: Record<string, unknown>) => {
     const refused = (output: string) => ({ output, isError: true });
-    const as = acting();
+    const as = await acting();
     // throws when the call would fail
     const changes = await previewOf(scope, c.id)?.changes(args, { caller: as.caller });
     const text = JSON.stringify(args);
@@ -666,13 +681,16 @@ export function turnHost(
     const invalid = wrong(c, args);
     if (invalid) return { output: invalid, isError: true };
     try {
+      if (c.id === AskConnection.id) return await outside.ask(args);
+      const closed = await outside.closed(c);
+      if (closed) return { output: closed, isError: true };
       if ((await policy(c.access ?? "write", c.id)) === "review") return await review(c, args);
       // a call that waited on the user runs only as it was shown
       if (previewOf(scope, c.id) && (await policy(c.access ?? "write", c.id)) === "ask") {
         const asked = waitingOf(scope);
         const shown = asked.get(callKey(c.id, args));
         asked.delete(callKey(c.id, args));
-        if (shown !== (await question(acting(), c.id, args)))
+        if (shown !== (await question(await acting(), c.id, args)))
           return { output: changedSince(c.id), isError: true };
       }
       allow(scope, c.id, args);
@@ -684,8 +702,8 @@ export function turnHost(
         if (turn.user === now.user && (conversation === null || turn.thread === conversation))
           return { output: `${c.id} was not run: the person stopped this turn.`, isError: true };
       calls.add(now);
-      const result = await acting()
-        .runtime.run(
+      const result = await (await acting()).runtime
+        .run(
           commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
           args,
         )
@@ -762,10 +780,13 @@ export function turnHost(
         const decision = await policy(c.access ?? "write", c.id);
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
+        // nobody is asked to allow one that would not run
+        const closed = await outside.closed(c);
+        if (closed) return { decision: "deny", reason: closed };
         // `run` keeps it for review
         if (decision === "ask")
           try {
-            const reason = await question(acting(), c.id, args);
+            const reason = await question(await acting(), c.id, args);
             if (previewOf(scope, c.id)) {
               const asked = waitingOf(scope);
               asked.delete(callKey(c.id, args));
@@ -813,7 +834,7 @@ export function turnHost(
     },
     async files(base) {
       const files = (await isDrafting())
-        ? await draftFiles(acting(), turnsUser(scope) ?? "", thread ?? "", base)
+        ? await draftFiles(await acting(), turnsUser(scope) ?? "", thread ?? "", base)
         : base;
       return watched(files, reads.add);
     },
@@ -853,6 +874,7 @@ export function turnHost(
         finding,
         shell,
         await skills(),
+        isHeld(scope) ? undefined : await outside.told(),
         ...(await plugins()),
         (await decided)?.text,
         (await isDrafting()) ? (isPlanning(scope) ? DRAFT_READ : DRAFTED) : "",

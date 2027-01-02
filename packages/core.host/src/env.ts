@@ -64,6 +64,10 @@ export interface Env {
   /** "1", as `init` writes it: while nobody has come yet, the first visitor takes a name and keeps
    * the host (people.ts). Never on a host that had people before it kept their list. */
   AUTH_SETUP?: string;
+  /** "1": whoever opens the page may start, with a key their browser makes and a name the host gives
+   * (./edge/sign-in `/auth/enter`). Such a visitor runs no code of their own here until a keeper
+   * trusts them (people.ts). Not while the host waits for its first keeper. */
+  AUTH_OPEN?: string;
   /** Who may bring applications here from another host (moving.ts): "1", whoever is signed in; or
    * names, by commas or spaces. Without it, nobody. */
   AUTH_ARRIVALS?: string;

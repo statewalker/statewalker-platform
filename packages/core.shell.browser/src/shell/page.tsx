@@ -111,6 +111,7 @@ import {
   HOST,
   type Invitation,
   isNewHost,
+  isOpenHost,
   type LoadedHalf,
   loadClientHalf,
   moving,
@@ -2760,6 +2761,7 @@ async function signedIn(): Promise<void> {
   } = await entryOf(person, invited, opened);
   if (already) return signedInAs(already);
   const isNew = !invited && !linking && (await isNewHost());
+  const isOpen = !linking && (await isOpenHost());
   hideOpening(true);
   const box = document.createElement("div");
   document.body.append(box);
@@ -2793,6 +2795,7 @@ async function signedIn(): Promise<void> {
             invitation={invitation}
             ended={ended ?? why}
             setUp={isNew ? (name) => person.setUp(name) : undefined}
+            start={isOpen && !current ? () => person.start() : undefined}
             current={current}
             refused={refused}
             enroll={(invite) => person.enroll(invite)}

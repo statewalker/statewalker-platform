@@ -4,6 +4,7 @@
 // its texts are the view's `labels`. When something moved, the runtime marks the view stale and the
 // panel reads it again as its member. The Data view's panel is data.tsx.
 
+import { agentOf } from "@statewalker/core.sdk/access";
 import type { ClientContext, ClientRenderer } from "@statewalker/core.sdk/client";
 import { openFile, runOn, useModel, useViewState } from "@statewalker/core.shell.browser";
 import {
@@ -494,7 +495,7 @@ export function ScriptsPanel({ client, surfaceId }: ComponentProps) {
                       {r.request ??
                         (r.scheduled
                           ? say("run.scheduled")
-                          : [r.by, r.agent].filter(Boolean).join(", "))}
+                          : [r.by, r.agent && agentOf(r.agent).name].filter(Boolean).join(", "))}
                     </span>
                   </button>
                 </li>

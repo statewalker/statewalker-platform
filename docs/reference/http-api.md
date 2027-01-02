@@ -92,12 +92,26 @@ Keepers see the people of the host in Settings > People. They invite others, as 
 | `POST /auth/setup` | `{ name, person, challenge, signature, label? }`, signed as an enrolment of `setupSubject(name)` | `{ name, token, keeper }`; a 409 once somebody has come |
 | `POST /auth/people` | `{ name, ask, about? }` and a device's proof, for `deviceSubject(ask, name, about)` | `{ people, invites, invite? }`; a 403 for who is no keeper |
 
-`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block` and `unblock`, `about` a name, or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
+`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block`, `unblock` and `trust`, `about` a name, or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
 
 - **Blocking** ends within the hour: a session that is open lasts until its token ends, and so do an agent's tokens made from it. What the person made stays as it is: their workspaces, their schedules, and what they opened to visitors. The links made for that person, and those they made for others, stop working at once. Nobody comes back with a passkey, another device or any link, one of `statewalker-invite` included, until a keeper lets them in again. The links a keeper made end too when they are no keeper any more.
 - **The last keeper** cannot be blocked nor lose the role (409).
 - **A keeper opens nobody's workspace** by being one. But a new link for a name lets whoever opens it in as that person, so a keeper could use one, as whoever runs the server could. The person would notice: their own browsers stop working.
 - **On a host that had people before**, each comes on the list with their next sign-in.
+
+### Entering without an invite
+
+With `AUTH_OPEN` set to `"1"`, whoever opens the page may start at once: the browser makes a key, and the host gives it a name that nobody else ever gets, such as `quiet-harbour-4821`. `/.well-known/host.json` says `auth.enter`. A new host waits for its first keeper before it opens.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /auth/enter` | `{ person, challenge, signature, label? }`, signed as an enrolment of `ENTER` | `{ name, token, visitor }`; for a key that has a name already, that name. A 403 where the host is not open, a 429 when too many came |
+
+- **A visitor is not trusted** until a keeper says so in Settings > People (`trust`, about their name). Until then no code that people write or choose runs for them on the host: scripts, tests, site builds, Workers and installed fragments. They open no public address, invite nobody to the host, and move no application to it. They own at most three applications. All this holds in other people's applications too, where a visitor was given access. A passkey does not change it, since anybody can make one. Code that runs by itself in an application, on a schedule or after a file changed, runs for its owner: who lets somebody change their files lets them change that code.
+- **Everybody else is trusted**: a keeper, or somebody a keeper let invite people, brought them in.
+- **Folders of the server** are for its keepers, in applications they own, since such a folder may hold the server's own files and its key. Whoever the keeper gives access to the application reads it there. Nobody else mounts one, trusted or not, and one that somebody else mounted before no longer opens: `storage-refused`, reason `untrusted`. A host with the development sign-in (`AUTH_DEV`) has no keepers and opens them for everybody.
+- **Ten new visitors an hour** may come from one network address (for IPv6, one network of 64 bits), and 500 a day to the host. Those who have a name come back at any time. Behind a web server that is not on this machine or its private network, name it in `TRUSTED_PROXIES`, or all visitors count as one.
+- **The storage of a visitor has no limit yet**, and nobody's applications are removed by themselves. Think of it before you open a small server.
 
 ### Inviting people to a runtime
 
@@ -172,6 +186,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
 | `POST /auth/setup`, `/auth/people` | The first visitor of a new host, and what its keepers ask |
+| `POST /auth/enter` | Starts without an invite, on a host with `AUTH_OPEN` |
 | `POST /auth/passkeys/add`, `/auth/passkeys/remove`, `/auth/passkeys/open` | Adds and removes a passkey, and lets a new browser in with one |
 | `POST /moves/<runtime>/<move id>/receive`, `/open`, `/cancel` | Brings a running application from a browser. Needs `AUTH_ARRIVALS`, unless it was taken from this server; answered on CellB servers only |
 | `POST /moves/<runtime>/<move id>/send`, `/hand-over`, `/state`, `/take-back` | Takes a running application into a browser, says who has it, and opens the server's copy again. For its owner; answered on CellB servers only |

@@ -122,6 +122,13 @@ export class ProfileCell {
     this.kv.put(`runtime/${id}`, true);
   }
 
+  /** Lists runtime `id`, which is not made yet, unless `most` are listed: false then. */
+  reserveRuntime(id: string, most: number): boolean {
+    if (!this.runtimes().includes(id) && this.runtimes().length >= most) return false;
+    this.listRuntime(id);
+    return true;
+  }
+
   unlistRuntime(id: string) {
     this.kv.delete(`runtime/${id}`);
   }
@@ -363,6 +370,11 @@ export class ProfileCell {
   hostIsEmpty = () => this.#host.isEmpty();
   hostMayClaim = (name: string, person: string) => this.#host.mayClaim(name, person);
   hostClaim = (name: string, person: string) => this.#host.claim(name, person);
+  hostMayEnter = (person: string, network: string) => this.#host.mayEnter(person, network);
+  hostEnter = (person: string) => this.#host.enter(person);
+  /** With code of their own; with `folders`, with the folders of the host's machine. */
+  hostTrusts = (name: string, folders?: boolean) =>
+    folders ? this.#host.keeps(name) : this.#host.trusts(name);
   hostStanding = (name: string) => this.#host.standing(name);
   hostSeen = (name: string) => this.#host.seen(name);
   hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);

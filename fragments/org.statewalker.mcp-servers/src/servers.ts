@@ -4,6 +4,7 @@
 import type { Failed } from "@statewalker/core.sdk";
 import { declare } from "@statewalker/core.sdk/schema";
 import { type Answer, ID } from "./api.js";
+import type { KeptConnection } from "./connections.js";
 import type { OutsideTool } from "./tool-schema.js";
 
 /** A server as it is kept. `user`: the member it is for, everyone when absent. */
@@ -19,6 +20,8 @@ export interface KeptServer {
   header?: string;
   tools: OutsideTool[];
   left: number;
+  /** What agents have of it; absent: all its tools. */
+  connections?: KeptConnection[];
 }
 
 /** The secret a call goes with, given for that call alone. */
@@ -32,6 +35,8 @@ export interface Listing extends Key {
 }
 export interface ToolCall {
   id: string;
+  /** The connection it goes by: none for a server that has none. */
+  connection?: string;
   /** The tool's `key`. */
   tool: string;
   args: Record<string, unknown>;
@@ -41,6 +46,8 @@ type Unreached = Failed<"address" | "no-answer", { reason: string }>;
 type OwnerOnly = Failed<"owner-only", Record<string, never>>;
 /** No such server of the caller's, or one that is the owner's to change. */
 type NotTheirs = Failed<"not-found", { id: string }> | OwnerOnly;
+type NoConnection = Failed<"no-connection", { id: string }>;
+type TooMany = Failed<"too-many", { most: number }>;
 
 export interface ServersApi {
   /** Those for everyone and the caller's own; every one, for the runtime itself. */
@@ -54,6 +61,24 @@ export interface ServersApi {
   remove(id: string): Promise<KeptServer | NotTheirs>;
   /** One that was removed within a day, and had no key. */
   restore(id: string): Promise<KeptServer | Failed<"too-many", { most: number }> | NotTheirs>;
-  call(call: ToolCall, key: Key): Promise<Answer | Failed<"no-answer", { reason: string }>>;
+  /** Makes a connection of a server, or puts one in the place of that with its id. */
+  connect(
+    id: string,
+    connection: Omit<KeptConnection, "slug" | "removed">,
+    /** One that is there already. */
+    change: boolean,
+  ): Promise<KeptServer | NotTheirs | NoConnection | TooMany>;
+  disconnect(id: string, connection: string): Promise<KeptServer | NotTheirs | NoConnection>;
+  /** One that was removed within a day. */
+  reconnect(
+    id: string,
+    connection: string,
+  ): Promise<KeptServer | NotTheirs | NoConnection | TooMany>;
+  call(
+    call: ToolCall,
+    key: Key,
+  ): Promise<
+    Answer | Failed<"no-answer", { reason: string }> | Failed<"hidden", Record<string, never>>
+  >;
 }
 export const Servers = declare(ID).adapter<ServersApi>("servers");

@@ -122,7 +122,8 @@ What each holds today. When a change moves a command in here, or gives it anothe
 
 | Capability | Exposed to agents or programs | For people and code only |
 | --- | --- | --- |
-| `assistant.read` | `org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
+| `assistant.manage` |  | `org.statewalker.assistant/give-connections` |
+| `assistant.read` | `org.statewalker.assistant/ask-connection`<br>`org.statewalker.assistant/ask-user`<br>`org.statewalker.assistant/get-context` | `org.statewalker.assistant/approvals`<br>`org.statewalker.assistant/connections`<br>`org.statewalker.assistant/first-questions`<br>`org.statewalker.assistant/history`<br>`org.statewalker.assistant/waiting-calls` |
 | `assistant.run` |  | `org.statewalker.assistant/send`<br>`org.statewalker.assistant/stop`<br>`org.statewalker.assistant/turn` |
 | `assistant.write` |  | `org.statewalker.assistant/answer-approval`<br>`org.statewalker.assistant/clear`<br>`org.statewalker.assistant/decide-calls`<br>`org.statewalker.assistant/undo-run`<br>`org.statewalker.assistant/undo-series` |
 | `build.manage` | `org.statewalker.build/configure-builder` |  |
@@ -149,7 +150,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `files.manage` |  | `system.files/configure-default-editor` |
 | `files.read.content` | `org.statewalker.office/read-cells`<br>`org.statewalker.pdf-tools/read-form`<br>`system.files/read-document`<br>`system.files/read` | `org.statewalker.transcripts/read-phrases`<br>`system.files/baseline`<br>`system.files/download` |
 | `files.read.info` | `system.files/changes`<br>`system.files/info`<br>`system.files/list`<br>`system.files/mime-type`<br>`system.files/stat`<br>`system.files/views-of` | `org.statewalker.office/can-edit`<br>`system.files/actions-for`<br>`system.files/editors-for`<br>`system.files/find-files`<br>`system.files/watch` |
-| `files.write.content` | `org.statewalker.document-tools/convert`<br>`org.statewalker.document-tools/join`<br>`org.statewalker.transcripts/transcribe`<br>`system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
+| `files.write.content` | `org.statewalker.document-tools/convert`<br>`org.statewalker.document-tools/join`<br>`org.statewalker.transcripts/transcribe`<br>`org.statewalker.translate/translate`<br>`org.statewalker.translate/update-translation`<br>`system.files/edit-document`<br>`system.files/edit`<br>`system.files/new-document`<br>`system.files/write` | `org.statewalker.office/prepare-save`<br>`system.files/save` |
 | `files.write.organize` | `system.files/copy-to`<br>`system.files/delete`<br>`system.files/duplicate`<br>`system.files/move-to`<br>`system.files/move`<br>`system.files/new-file`<br>`system.files/new-folder`<br>`system.files/rename` | `system.explorer/drop`<br>`system.files/copy`<br>`system.files/cut`<br>`system.files/paste`<br>`system.files/place-files`<br>`system.files/upload` |
 | `files.write.pdf` | `org.statewalker.pdf-tools/arrange`<br>`org.statewalker.pdf-tools/compress`<br>`org.statewalker.pdf-tools/fill-form`<br>`org.statewalker.pdf-tools/from-pictures`<br>`org.statewalker.pdf-tools/make-searchable`<br>`org.statewalker.pdf-tools/merge`<br>`org.statewalker.pdf-tools/redact`<br>`org.statewalker.pdf-tools/split`<br>`org.statewalker.pdf-tools/to-pictures` | `org.statewalker.pdf-tools/protect`<br>`org.statewalker.pdf-tools/sign`<br>`org.statewalker.pdf-tools/unprotect` |
 | `files.write.pictures` | `org.statewalker.image-tools/clean`<br>`org.statewalker.image-tools/convert`<br>`org.statewalker.image-tools/edit`<br>`org.statewalker.image-tools/hide`<br>`org.statewalker.image-tools/watermark` |  |
@@ -202,7 +203,7 @@ What each holds today. When a change moves a command in here, or gives it anothe
 | `scripts.run` | `org.statewalker.scripts/run`<br>`org.statewalker.scripts/stop` | `org.statewalker.scripts/resume`<br>`org.statewalker.scripts/run-file` |
 | `scripts.write.data` | `org.statewalker.scripts/change-data`<br>`org.statewalker.scripts/copy-data`<br>`org.statewalker.scripts/delete-blob` | `org.statewalker.scripts/erase-data` |
 | `search.read` | `org.statewalker.search/block`<br>`org.statewalker.search/find-similar`<br>`org.statewalker.search/search-pattern`<br>`org.statewalker.search/search` |  |
-| `servers.manage` |  | `org.statewalker.mcp-servers/add`<br>`org.statewalker.mcp-servers/refresh`<br>`org.statewalker.mcp-servers/remove`<br>`org.statewalker.mcp-servers/restore` |
+| `servers.manage` |  | `org.statewalker.mcp-servers/add`<br>`org.statewalker.mcp-servers/refresh`<br>`org.statewalker.mcp-servers/remove-connection`<br>`org.statewalker.mcp-servers/remove`<br>`org.statewalker.mcp-servers/restore-connection`<br>`org.statewalker.mcp-servers/restore`<br>`org.statewalker.mcp-servers/save-connection` |
 | `servers.read` |  | `org.statewalker.mcp-servers/list` |
 | `settings.write` |  | `system.workbench/set-language`<br>`system.workbench/set-setting`<br>`system.workbench/toggle-theme` |
 | `sites.read` | `org.statewalker.sites/list`<br>`org.statewalker.sites/status` |  |

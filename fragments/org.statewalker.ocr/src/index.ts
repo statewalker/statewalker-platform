@@ -20,7 +20,7 @@ export default defineFragment({
   id: ID,
   title: "Text recognition",
   requires: [FileContent, Jobs, L10n],
-  bindings: { loader: true, shipped: true },
+  bindings: { loader: "own", shipped: true },
   settings: { [RECOGNIZE]: true },
   steps: {
     // only the runtime starts the job: it reads files whoever asked for them may not see

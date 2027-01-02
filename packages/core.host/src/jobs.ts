@@ -30,7 +30,7 @@ import {
   MAX_JOB_RESOURCES,
   sourceJobId,
 } from "@statewalker/core.sdk";
-import { AuthError, agentOf } from "@statewalker/core.sdk/access";
+import { AuthError, agentOf, sameAgent } from "@statewalker/core.sdk/access";
 import { type JobReport, progressOf } from "./job-run.js";
 
 interface Sql {
@@ -436,7 +436,7 @@ export interface JobCaller {
  * title, log and error may tell of the rest. */
 export const seesJob = (job: JobInfo, who: JobCaller | undefined) =>
   !who ||
-  (job.starter === who.user && (!isHeld(who.agent) || job.agent === who.agent)) ||
+  (job.starter === who.user && (!isHeld(who.agent) || sameAgent(job.agent, who.agent))) ||
   (who.level === "admin" && who.agent === undefined);
 
 const isHeld = (agent: string | undefined) =>
@@ -446,7 +446,7 @@ const isHeld = (agent: string | undefined) =>
 export const cancelsJob = (job: JobInfo, who: JobCaller | undefined) =>
   !who ||
   (who.agent !== undefined
-    ? job.starter === who.user && job.agent === who.agent
+    ? job.starter === who.user && sameAgent(job.agent, who.agent)
     : job.starter === who.user || who.level === "admin");
 
 // ---- the fragments' own jobs -------------------------------------------------------------------

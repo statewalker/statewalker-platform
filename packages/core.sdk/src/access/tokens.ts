@@ -88,6 +88,12 @@ export function withinFiles(token: string, files: Files): string {
   return attenuate(token, "only({files});", { files: text });
 }
 
+/** `token` narrowed for an agent that reaches outside services by the connections of these `ids` alone,
+ * in every command and job it runs. Narrowed twice, it has those of both. Like `withinFiles`, it makes
+ * the token an agent's. */
+export const withConnections = (token: string, ids: readonly string[]): string =>
+  attenuate(token, "outside({ids});", { ids: JSON.stringify(ids) });
+
 /** `token` narrowed for an agent that only reads: a call that needs more is refused, whatever its
  * user may do and whatever is added to the token later, and no file is written with it, by a command,
  * a file tool or a job. Like `withinFiles`, it makes the token an agent's. */
@@ -177,6 +183,7 @@ const slows = (verified: VerifiedBiscuit) =>
 function agentOf(verified: VerifiedBiscuit): string | undefined {
   let agent: string | undefined;
   const within: Files[] = [];
+  const outside: string[][] = [];
   let reads = false;
   for (const block of verified.token.blocks.slice(1))
     for (const fact of block.facts) {
@@ -187,14 +194,15 @@ function agentOf(verified: VerifiedBiscuit): string | undefined {
       // a set that can't be read holds no file: it was written to narrow
       // (whatever it says: it was written to narrow)
       if (name === "reads") reads = true;
-      if (name === "only") within.push(terms.length === 1 ? filesIn(text) : []);
+      if (name === "only") within.push(terms.length === 1 ? namesIn(text) : []);
+      if (name === "outside") outside.push(terms.length === 1 ? namesIn(text) : []);
     }
-  if (!within.length && !reads) return agent;
-  return heldAgent({ name: agent ?? "agent", within, ...(reads ? { reads } : {}) });
+  if (!within.length && !outside.length && !reads) return agent;
+  return heldAgent({ name: agent ?? "agent", within, outside, ...(reads ? { reads } : {}) });
 }
 
-/** The files a token's `only(<JSON>)` names. */
-function filesIn(text: unknown): string[] {
+/** What a token's `only(<JSON>)` or `outside(<JSON>)` names. */
+function namesIn(text: unknown): string[] {
   try {
     const files: unknown = JSON.parse(String(text));
     return Array.isArray(files) ? files.filter((f) => typeof f === "string") : [];

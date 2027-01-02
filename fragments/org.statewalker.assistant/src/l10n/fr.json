@@ -54,5 +54,11 @@
   "series.over": "Rétablir",
   "series.leave": "Les laisser",
   "series.cancel": "Annuler",
-  "series.kept": "Rien n’a été rétabli."
+  "series.kept": "Rien n’a été rétabli.",
+  "connection.title": "Donner « {name} » à cette conversation ?",
+  "connection.why": "L’agent dit pourquoi : {why}",
+  "connection.what": "Il peut l’utiliser jusqu’à ce que vous la repreniez, au-dessus du champ de message. Les autres conversations ne l’ont pas.",
+  "connection.give": "Donner",
+  "connection.no": "Ne pas donner",
+  "error.no-conversation": "Aucune conversation à qui la donner"
 }
