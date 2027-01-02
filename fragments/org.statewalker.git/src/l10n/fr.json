@@ -236,5 +236,6 @@
   "delete.title": "Supprimer la branche {name} ?",
   "delete.message": "Les commits que d’autres branches ont aussi restent.",
   "delete.ok": "Supprimer la branche",
-  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté"
+  "error.nobody-to-ask": "Il n’y a personne à qui demander : ouvrez la page de l’application, ou passez confirm: false une fois que la personne a accepté",
+  "init.kept": "{folder} est un dépôt Git. Le navigateur ne permet pas de dossier .git sur votre ordinateur : cet espace de travail en garde donc l'historique ; « Exporter en bundle… » le fait sortir."
 }

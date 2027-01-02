@@ -14,6 +14,7 @@ import {
   childUri,
   declare,
   fail,
+  isStorageError,
   type ServerOf,
   type Workspace,
 } from "@statewalker/core.sdk";
@@ -110,7 +111,8 @@ export async function answerLent(op: string, args: unknown[]): Promise<unknown> 
     if (!loan.peers) throw new Error("No mesh is lent");
     return await loan.peers.answer(op, its);
   } catch (e) {
-    if (e instanceof AuthError || e instanceof CommandFailure) loan.met.push(e);
+    if (e instanceof AuthError || e instanceof CommandFailure || isStorageError(e))
+      loan.met.push(e);
     throw e;
   }
 }
@@ -180,6 +182,17 @@ export async function perform<O extends Operation>(
   }
 }
 
+/** What git refused in `project`, as the declared error `refused`; another error as it is. */
+export const refusedIn =
+  (project: GitProject) =>
+  (e: unknown): never => {
+    if (!(e instanceof Refused)) throw e;
+    return fail(GetStatus, "refused", {
+      project: project.name,
+      reason: e.message,
+    });
+  };
+
 /** A project's repository, as the caller may use it. */
 export interface Repository {
   run<O extends Operation>(operation: O, input: Input<O>, lending?: Lending): Promise<Value<O>>;
@@ -208,10 +221,7 @@ export async function withRepo<T>(
     try {
       return await fn({
         run: (operation, input, lending) =>
-          perform(project, operation, input, lending).catch((e: unknown) => {
-            if (!(e instanceof Refused)) throw e;
-            return fail(GetStatus, "refused", { project: project.name, reason: e.message });
-          }),
+          perform(project, operation, input, lending).catch(refusedIn(project)),
         visible: access.visible,
         tells: access.tells,
       });

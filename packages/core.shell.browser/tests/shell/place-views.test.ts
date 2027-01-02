@@ -3,7 +3,13 @@
 
 import { beforeEach, expect, it, vi } from "vitest";
 import { appPlaces, inLocale, menuOfPlaces } from "../../src/shell/app-places.js";
-import { type OpenView, placeButtons, shownHere, sizeLeft } from "../../src/shell/place-views.js";
+import {
+  bringsFirst,
+  type OpenView,
+  placeButtons,
+  shownHere,
+  sizeLeft,
+} from "../../src/shell/place-views.js";
 
 const PLACES = [
   { id: "files", title: { en: "Files", fr: "Fichiers" }, icon: "files", views: ["x/explorer"] },
@@ -113,4 +119,12 @@ it("a title is in the page's language, else in English; a side has the size it w
     {},
     {},
   ]);
+});
+
+// With Search open over the files, the icon of Files did nothing (statewalker-platform#1145).
+it("brings a place's first view when its icon is used again, else the place as it was left", () => {
+  expect(bringsFirst({ again: true, has: true, left: true })).toBe(true);
+  expect(bringsFirst({ again: false, has: true, left: true })).toBe(false);
+  expect(bringsFirst({ again: false, has: false, left: true })).toBe(true);
+  expect(bringsFirst({ again: false, has: true, left: false })).toBe(true);
 });

@@ -24,6 +24,7 @@
   "notify.none": "{project} ({builder}): проблем нет",
   "notify.ok": "{project} ({builder}): сборка прошла успешно",
   "notify.problems": "Проблемы",
+  "problems.dismiss": "Убрать из списка",
   "problems.editor": "Редактор",
   "problems.title": "Проблемы",
   "severity.error": "Ошибка",
