@@ -269,7 +269,7 @@ function checkScope(
           (name === PEOPLE && method === "hostTrusts") || // whether who asks may run code here
           // whether the key of an arriving application's owner has a name here
           (name.startsWith(KEY_PREFIX) && method === "isNamed") ||
-          (name === PEOPLE && method === "hostLimits" && args[0] === owner) ||
+          (name === PEOPLE && ["hostLimits", "hostRoom"].includes(method) && args[0] === owner) ||
           // what it is in the host's list of applications: its owner's, who pays for what it uses
           (name === PEOPLE &&
             method === "hostApplication" &&

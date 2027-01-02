@@ -18,13 +18,14 @@ const NOTE = {
 const place = (more: Partial<Place> = {}): Place => ({
   here: true,
   owner: () => "bob",
-  elsewhere: async () => ({ host: "notes.test", name: "bob" }),
+  elsewhere: async () => ({ host: "notes.test", name: "bob", mine: true }),
   ask: async () => ({ ok: true, reasons: [] }),
   move: vi.fn(async () => ({ ok: true as const, note: NOTE })),
   link: () => "/?runtime=bob/notes",
   canTake: async () => true,
   take: vi.fn(async () => ({ ok: true as const, note: NOTE })),
   linkHere: () => "/?runtime=bob/notes&host=browser",
+  signInLink: () => "/?host=server",
   ...more,
 });
 
@@ -55,10 +56,9 @@ it("offers no move that the server refuses, and says why", async () => {
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("says why there is no move: no server, nobody signed in, another's name", async () => {
+it("says why there is no move: no server, another's name", async () => {
   for (const [found, text] of [
     [undefined, /has no server/],
-    [{ host: "notes.test" }, /first sign in there/],
     [{ host: "notes.test", name: "eve" }, /you are “eve”/],
   ] as const) {
     render(<PlaceSettings place={place({ elsewhere: async () => found })} />);
@@ -66,6 +66,22 @@ it("says why there is no move: no server, nobody signed in, another's name", asy
     expect(screen.queryByRole("button")).toBeNull();
     cleanup();
   }
+});
+
+it("who is not known there signs in first, or just moves it where anybody may come", async () => {
+  const go = vi.fn();
+  const ask = vi.fn();
+  const at = { ask, elsewhere: async () => ({ host: "notes.test" }) };
+  render(<PlaceSettings place={place(at)} go={go} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Sign In There" }));
+  expect(go).toHaveBeenCalledWith("/?host=server");
+  cleanup();
+  const open = place({ ask, elsewhere: async () => ({ host: "notes.test", open: true }) });
+  render(<PlaceSettings place={open} go={go} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Move to notes.test" }));
+  await vi.waitFor(() => expect(go).toHaveBeenCalledWith("/?runtime=bob/notes"));
+  // nobody is made known there by looking
+  expect(ask).not.toHaveBeenCalled();
 });
 
 it("a move that failed can be tried again", async () => {
@@ -115,7 +131,7 @@ it("a server that moves nothing, or another's application, offers nothing", asyn
 
 it("an application on loan is brought back, unless its server took its copy back or is away", async () => {
   const lent = { since: "2026-12-31T10:00:00Z" };
-  const there = { host: "notes.test", name: "bob" };
+  const there = { host: "notes.test", name: "bob", mine: true };
   render(<PlaceSettings place={place({ elsewhere: async () => ({ ...there, lent }) })} />);
   expect(await screen.findByRole("button", { name: "Bring Back to notes.test" })).toBeTruthy();
   for (const [found, text] of [

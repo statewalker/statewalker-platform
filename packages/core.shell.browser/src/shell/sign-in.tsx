@@ -36,6 +36,8 @@ export interface SignInProps {
   setUp?(name: string): Promise<SignedIn>;
   /** Starts without an invite; none where the host lets nobody in so. */
   start?(): Promise<SignedIn>;
+  /** Starts in this browser, without the server; none where that can't be. */
+  startHere?(): void;
   enroll(invite: { name: string; invite: string }): Promise<SignedIn>;
   /** Signs in with a passkey; none where this browser has none. */
   passkey?(): Promise<SignedIn>;
@@ -52,6 +54,7 @@ export function SignIn({
   refused,
   setUp,
   start,
+  startHere,
   enroll,
   decline,
   passkey,
@@ -188,6 +191,20 @@ export function SignIn({
     } else if (found) void enter(found);
     else setError(t("signIn.notInvite", "That is not an invite link. Copy the whole link."));
   };
+  const inBrowser = startHere ? (
+    <Button
+      type="button"
+      variant={first ? "ghost" : "default"}
+      disabled={busy}
+      onClick={() => {
+        // asked in the click: some browsers ask the person
+        void navigator.storage?.persist?.().catch(() => false);
+        startHere();
+      }}
+    >
+      {t("start.here", "Start in This Browser")}
+    </Button>
+  ) : null;
   if (first && !joined)
     return (
       <main className="flex min-h-dvh items-center justify-center p-6">
@@ -249,6 +266,7 @@ export function SignIn({
               </Button>
             </>
           ) : null}
+          {inBrowser}
         </form>
       </main>
     );
@@ -291,7 +309,7 @@ export function SignIn({
         </div>
       </main>
     );
-  if (start && !invite && !pasting)
+  if ((start || startHere) && !invite && !pasting && !declined)
     return (
       <main className="flex min-h-dvh items-center justify-center p-6">
         <div className="grid w-full max-w-sm gap-4">
@@ -303,10 +321,15 @@ export function SignIn({
                   "This browser's key no longer opens “{name}”. Sign in to come back to it, or start anew under another name.",
                   { name: refused },
                 )
-              : t(
-                  "start.about",
-                  "You can start at once, without an account. This browser keeps a key that opens what you make here, so use a browser that only you use.",
-                )}
+              : startHere
+                ? t(
+                    "start.aboutHere",
+                    "You can start at once, without an account. What you make stays in this browser and works without a network. You can move it to this server later, to share it or to open it elsewhere.",
+                  )
+                : t(
+                    "start.about",
+                    "You can start at once, without an account. This browser keeps a key that opens what you make here, so use a browser that only you use.",
+                  )}
           </p>
           {error ? (
             <Alert variant="destructive">
@@ -314,9 +337,21 @@ export function SignIn({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
-          <Button type="button" disabled={busy} onClick={() => void startNow()}>
-            {refused ? t("start.anew", "Start Anew") : t("start.start", "Start")}
-          </Button>
+          {inBrowser}
+          {start ? (
+            <Button
+              type="button"
+              variant={startHere ? "outline" : "default"}
+              disabled={busy}
+              onClick={() => void startNow()}
+            >
+              {refused
+                ? t("start.anew", "Start Anew")
+                : startHere
+                  ? t("start.server", "Start on This Server")
+                  : t("start.start", "Start")}
+            </Button>
+          ) : null}
           {passkey ? (
             <Button
               type="button"

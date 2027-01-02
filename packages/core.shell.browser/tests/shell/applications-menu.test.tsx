@@ -152,3 +152,27 @@ it("says once what signing in added", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(added).toHaveBeenLastCalledWith(true);
 });
+
+it("shows those that run on the other side, and the way to sign in there", async () => {
+  const there = [{ id: "far", name: "Silver Lake", used: Date.now() }];
+  const openElsewhere = vi.fn();
+  const { open } = show({
+    elsewhere: async () => ({ host: "notes.test", applications: there }),
+    openElsewhere,
+  });
+  expect(await screen.findByText("On notes.test")).toBeTruthy();
+  fireEvent.click(screen.getByText("Silver Lake"));
+  expect(openElsewhere).toHaveBeenCalledWith("far");
+  expect(open).not.toHaveBeenCalled();
+  cleanup();
+  show({ elsewhere: async () => ({ applications: there }) });
+  expect(await screen.findByText("In This Browser")).toBeTruthy();
+  cleanup();
+  show({ elsewhere: async () => ({ host: "notes.test", applications: [], signIn: "#there" }) });
+  expect(await screen.findByText("Sign In…")).toBeTruthy();
+  cleanup();
+  // it is away: this side's list is there all the same
+  show({ elsewhere: async () => Promise.reject(new Error("fetch failed")) });
+  expect(await screen.findByText("Bright Meadow")).toBeTruthy();
+  expect(screen.queryByText(/^On /)).toBeNull();
+});

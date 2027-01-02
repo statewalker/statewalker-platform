@@ -81,3 +81,114 @@ it("trusts who came without an invite, once asked", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Trust quiet-harbour-4821" }));
   await waitFor(() => expect(people).toHaveBeenLastCalledWith("trust", "quiet-harbour-4821"));
 });
+
+/** What a keeper sees of a host that counts and deletes. */
+const day = 24 * 60 * 60 * 1000;
+const full: HostPeople = {
+  people: [
+    { name: "ann", keeper: true, added, applications: 1, bytes: 1024, keys: [] },
+    {
+      ...{ name: "quiet-harbour-k3f9x2", visitor: true, added, applications: 2, bytes: 2048 },
+      keys: [
+        { key: "abcdefghijklmnopqrstuvwxyz", kind: "device", label: "Firefox on Linux" },
+        { key: "zyxw", kind: "passkey", label: "Phone" },
+      ],
+    },
+  ],
+  invites: [],
+  limits: { visitor: { applications: 3, storage: 200 * 1024 * 1024 }, person: {} },
+};
+const one = {
+  ...{ id: "k3v9x0q2mz7a", name: "Royal Badger", owner: "quiet-harbour-k3f9x2", members: [] },
+  ...{ used: added, bytes: 2048, requests: 7, modelTokens: 0 },
+};
+const host = (ask: string): HostPeople => ({
+  ...full,
+  ...(ask === "applications" ? { found: { applications: [one], total: 1, bytes: 2048 } } : {}),
+  ...(ask === "clean-up"
+    ? { idle: [{ name: "lost-otter-1", used: added - 100 * day, applications: 1, bytes: 9 }] }
+    : {}),
+});
+const lastOf = (people: ReturnType<typeof show>, ask: string) =>
+  people.mock.calls.filter(([a]) => a === ask).at(-1)?.[1];
+
+it("finds people and applications by one word", async () => {
+  const people = show(async (ask) => host(ask));
+  expect(await screen.findByText("Royal Badger")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Search people and applications"), {
+    target: { value: "Firefox" },
+  });
+  expect(screen.queryByRole("button", { name: "Keys of ann" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Keys of quiet-harbour-k3f9x2" })).toBeTruthy();
+  await waitFor(() => expect(lastOf(people, "applications")).toBe('{"search":"Firefox"}'));
+});
+
+it("deletes an application to be restored, or for good", async () => {
+  const people = show(async (ask) => host(ask));
+  const open = () => screen.getByRole("button", { name: "Delete the application Royal Badger…" });
+  await screen.findByText("Royal Badger");
+  fireEvent.click(open());
+  expect(lastOf(people, "delete-application")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await waitFor(() =>
+    expect(lastOf(people, "delete-application")).toBe('{"id":"k3v9x0q2mz7a","forGood":false}'),
+  );
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+  fireEvent.click(open());
+  fireEvent.click(screen.getByRole("button", { name: "Delete for Good" }));
+  await waitFor(() =>
+    expect(lastOf(people, "delete-application")).toBe('{"id":"k3v9x0q2mz7a","forGood":true}'),
+  );
+});
+
+it("deletes a person, and one key of theirs, once asked", async () => {
+  const people = show(async (ask) => host(ask));
+  const name = "quiet-harbour-k3f9x2";
+  fireEvent.click(await screen.findByRole("button", { name: `Keys of ${name}` }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Remove…" })[0] as HTMLElement);
+  expect(screen.getByText(/“Firefox on Linux” no longer opens/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove the Key" }));
+  await waitFor(() =>
+    expect(lastOf(people, "remove-key")).toBe(
+      JSON.stringify({ person: name, key: "abcdefghijklmnopqrstuvwxyz" }),
+    ),
+  );
+  expect(screen.queryByRole("button", { name: "Delete ann…" })).toBeNull(); // herself
+  fireEvent.click(screen.getByRole("button", { name: `Delete ${name}…` }));
+  expect(screen.getByText(/nobody can bring them back/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Delete for Good" }));
+  await waitFor(() => expect(lastOf(people, "delete-person")).toBe(name));
+});
+
+it("sets limits: an empty field is none", async () => {
+  const people = show(async (ask) => host(ask));
+  const storage = await screen.findByLabelText("Visitors: Storage (MB)");
+  expect((storage as HTMLInputElement).value).toBe("200");
+  const save = screen.getByRole("button", { name: "Save Limits" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.change(storage, { target: { value: "some" } });
+  expect(screen.getByText("Type whole numbers, or nothing.")).toBeTruthy();
+  expect(save.disabled).toBe(true);
+  fireEvent.change(storage, { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Everybody else: Applications"), {
+    target: { value: "5" },
+  });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(lastOf(people, "limits")).toBe(
+      '{"visitor":{"applications":3},"person":{"applications":5}}',
+    ),
+  );
+});
+
+it("shows who a clean-up deletes before it does, and does it every night when told", async () => {
+  const people = show(async (ask) => host(ask));
+  fireEvent.click(await screen.findByRole("button", { name: "Show Who That Is" }));
+  expect(await screen.findByText(/lost-otter-1/)).toBeTruthy();
+  expect(lastOf(people, "clean-up")).toBe('{"days":90}');
+  fireEvent.click(screen.getByRole("button", { name: "Delete for Good" }));
+  await screen.findByText("Visitors deleted: 1.");
+  expect(lastOf(people, "clean-up")).toBe('{"days":90,"now":true}');
+  fireEvent.click(screen.getByRole("switch", { name: "Clean up every night" }));
+  await waitFor(() => expect(lastOf(people, "clean-nightly")).toBe('{"days":90}'));
+});

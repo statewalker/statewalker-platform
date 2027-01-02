@@ -14,7 +14,12 @@ import {
   Icon,
 } from "@statewalker/core.ui.view-shadcn";
 import { useContext, useEffect, useState } from "react";
-import type { ApplicationName, ListedApplication, MyApplications } from "../connection/index.js";
+import type {
+  ApplicationName,
+  ListedApplication,
+  MyApplications,
+  OtherApplications,
+} from "../connection/index.js";
 import {
   AddedApplications,
   DeleteApplication,
@@ -32,6 +37,9 @@ export interface ApplicationsOfPage {
   current: ApplicationName;
   list(): Promise<MyApplications>;
   open(application: ListedApplication): Promise<void>;
+  /** Those that run on the other side: in this browser, or on the page's server. */
+  elsewhere?(): Promise<OtherApplications | undefined>;
+  openElsewhere?(id: string): void;
   create(): Promise<void>;
   rename(name: string): Promise<ApplicationName>;
   /** Deletes the one the page shows; `forGood`: it can't be restored. */
@@ -55,11 +63,14 @@ export function ApplicationsMenu({
   const { locale } = useContext(PageTexts);
   const [current, setCurrent] = useState(applications.current);
   const [all, setAll] = useState<MyApplications>();
+  const [others, setOthers] = useState<OtherApplications>();
   const [problem, setProblem] = useState<string>();
   const [asking, setAsking] = useState<"rename" | "delete" | "leave" | "deleted">();
   const [visitor, setVisitor] = useState(() => applications.added?.());
   const read = async () => {
     setProblem(undefined);
+    // the other side may be away: the list of this one does not wait for it
+    void applications.elsewhere?.().then(setOthers, () => setOthers(undefined));
     try {
       const found = await applications.list();
       setAll(found);
@@ -142,6 +153,49 @@ export function ApplicationsMenu({
                 </DropdownMenuItem>
               ))
             )}
+            {others ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>
+                  {others.host
+                    ? t("apps.onServer", "On {host}", { host: others.host })
+                    : t("apps.inBrowser", "In This Browser")}
+                </DropdownMenuLabel>
+                {others.applications.map((one) => (
+                  <DropdownMenuItem
+                    key={one.id}
+                    data-application={one.id}
+                    onSelect={() => applications.openElsewhere?.(one.id)}
+                  >
+                    <Icon
+                      name={others.host ? "server" : "laptop"}
+                      plain
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span dir="auto" className="block truncate">
+                        {one.name}
+                      </span>
+                      <span className="block truncate text-muted-foreground text-xs">
+                        {t("apps.used", "Opened {ago}", {
+                          ago: ago(one.used, Date.now(), locale),
+                        })}
+                      </span>
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+                {others.signIn ? (
+                  <DropdownMenuItem onSelect={() => location.assign(others.signIn ?? "")}>
+                    <Icon name="door-open" plain className="size-4" />
+                    {t("apps.signIn", "Sign In…")}
+                  </DropdownMenuItem>
+                ) : others.applications.length ? null : (
+                  <p className="px-2 py-1.5 text-muted-foreground text-sm">
+                    {t("apps.noneThere", "None yet")}
+                  </p>
+                )}
+              </>
+            ) : null}
           </div>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void applications.create()}>

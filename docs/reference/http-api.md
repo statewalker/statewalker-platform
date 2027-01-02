@@ -92,7 +92,7 @@ Keepers see the people of the host in Settings > People. They invite others, as 
 | `POST /auth/setup` | `{ name, person, challenge, signature, label? }`, signed as an enrolment of `setupSubject(name)` | `{ name, token, keeper }`; a 409 once somebody has come |
 | `POST /auth/people` | `{ name, ask, about? }` and a device's proof, for `deviceSubject(ask, name, about)` | `{ people, invites, invite? }`; a 403 for who is no keeper |
 
-`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block`, `unblock` and `trust`, `about` a name, `limits` ([storage and use](#storage-and-use)), or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
+`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block`, `unblock` and `trust`, `about` a name, `limits` ([storage and use](#storage-and-use)), one of [what cleans up](#finding-and-cleaning-up), or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
 
 - **Blocking** ends within the hour: a session that is open lasts until its token ends, and so do an agent's tokens made from it. What the person made stays as it is: their workspaces, their schedules, and what they opened to visitors. The links made for that person, and those they made for others, stop working at once. Nobody comes back with a passkey, another device or any link, one of `statewalker-invite` included, until a keeper lets them in again. The links a keeper made end too when they are no keeper any more.
 - **The last keeper** cannot be blocked nor lose the role (409).
@@ -101,18 +101,26 @@ Keepers see the people of the host in Settings > People. They invite others, as 
 
 ### Entering without an invite
 
-With `AUTH_OPEN` set to `"1"`, whoever opens the page may start at once: the browser makes a key, and the host gives it a name that nobody else ever gets, such as `quiet-harbour-4821`. `/.well-known/host.json` says `auth.enter`. A new host waits for its first keeper before it opens.
+With `AUTH_OPEN` set to `"1"`, whoever opens the page may start at once: the browser makes a key, and the host gives it a name that nobody else ever gets, such as `quiet-harbour-k3f9x2`. The name is made from the key, so the browser, which makes it the same way, calls itself so before it ever asks a host. `/.well-known/host.json` says `auth.enter`. A new host waits for its first keeper before it opens.
 
 | Request | Body | Reply |
 | --- | --- | --- |
 | `POST /auth/enter` | `{ person, challenge, signature, label? }`, signed as an enrolment of `ENTER` | `{ name, token, visitor }`; for a key that has a name already, that name. A 403 where the host is not open, a 429 when too many came |
 
-- **A visitor is not trusted** until a keeper says so in Settings > People (`trust`, about their name). Until then no code that people write or choose runs for them on the host: scripts, tests, site builds, Workers and installed fragments. They open no public address, invite nobody to the host, and move no application to it or from it. They can be an editor or a viewer of somebody else's, not an owner. All this holds in other people's applications too, where a visitor was given access. A passkey does not change it, since anybody can make one. Code that runs by itself in an application, on a schedule or after a file changed, runs for its owner: who lets somebody change their files lets them change that code.
+- **A visitor is not trusted** until a keeper says so in Settings > People (`trust`, about their name). Until then no code that people write or choose runs for them on the host: scripts, tests, site builds, Workers and installed fragments. They open no public address, invite nobody to the host, and bring [no more than they have room for](#what-a-browser-brings). They can be an editor or a viewer of somebody else's, not an owner. All this holds in other people's applications too, where a visitor was given access. A passkey does not change it, since anybody can make one. Code that runs by itself in an application, on a schedule or after a file changed, runs for its owner: who lets somebody change their files lets them change that code.
 - **An application that is moved here** keeps its access list, but an owner in it whose key has no name here yet becomes an editor.
 - **Everybody else is trusted**: a keeper, or somebody a keeper let invite people, brought them in.
 - **Folders of the server** are for its keepers, in applications they own, since such a folder may hold the server's own files and its key. Whoever the keeper gives access to the application reads it there. Nobody else mounts one, trusted or not, and one that somebody else mounted before no longer opens: `storage-refused`, reason `untrusted`. A host with the development sign-in (`AUTH_DEV`) has no keepers and opens them for everybody.
 - **Ten new visitors an hour** may come from one network address (for IPv6, one network of 64 bits), and 500 a day to the host. Those who have a name come back at any time. Behind a web server that is not on this machine or its private network, name it in `TRUSTED_PROXIES`, or all visitors count as one.
 - **Limits**: a visitor has three applications and 200 MB for all of them together, everybody else on an open host 20 applications and 2 GB, and a keeper no limit ([storage and use](#storage-and-use)). Nobody's applications are removed by themselves.
+
+#### What a browser brings
+
+Somebody can start in their browser alone (`?host=browser`), without an account and without a network, and move an application to a host later. It keeps its ID, its files and its jobs half done.
+
+- **Who owns it.** In the browser it belongs to the name made from the browser's key. `/auth/enter` gives a visitor that same name. Who has another name on the host signs in with `own: true` in the body: the name of the key is then added to theirs, as one of `also`, if nobody else has it.
+- **Who may bring it.** Whoever `AUTH_ARRIVALS` lets, visitors included. Their limits hold for what they bring: a host refuses an application that is larger than the room that is left, and one more than they may have.
+- **What does not run there.** The code of a visitor's application waits for a keeper's trust like any other of theirs. It comes along, and runs in the browser again when they take it back.
 
 #### A visitor who signs in
 
@@ -140,8 +148,24 @@ The host counts what each application uses, by day (UTC). Its owner sees it in S
 - **When.** An application tells the host within half a minute of being used, so the last numbers come a little late. What it did before the host was stopped by force may be missing.
 - **A day that is over is not changed any more.** An application that is deleted for good stays counted, without its name.
 - **Not counted**: folders and storages elsewhere (S3, a folder of the server, a folder of a person's computer), the files that installed fragments keep in databases of their own, and processor time.
-- **The limits** hold for all applications of a person together, with those that were deleted and can be restored. A keeper sets others with `POST /auth/people`, `ask` `limits` and `about` as JSON: `{"visitor":{"applications":3,"storage":209715200},"person":{}}`. What has no number has no limit. On a host where people come by invite only, there is no limit until a keeper sets one.
+- **The limits** hold for all applications of a person together, with those that were deleted and can be restored. A keeper sets others with `POST /auth/people`, `ask` `limits` and `about` as JSON: `{"visitor":{"applications":3,"storage":209715200},"person":{}}`. What has no number has no limit. On a host where people come by invite only, there is no limit until a keeper sets one. Every reply of `/auth/people` has the `limits` that hold.
 - **A full storage** takes no files or other contents: `storage-refused`, reason `full`. Reading and deleting still work, and make room at once.
+
+### Finding and cleaning up
+
+A keeper does this in Settings > People, which asks with `POST /auth/people`. `about` is the JSON in the table, except for `delete-person`. Each entry of `people` has the person's `applications`, `bytes`, `keys`, and `used`, when they or anybody in their applications were here last.
+
+| `ask` | `about` | What it does |
+| --- | --- | --- |
+| `applications` | `{ "search": "harbour", "from": 0 }` | Everybody's applications, by name, ID or person, 50 at once: `found`, with `applications`, `total` and `bytes` |
+| `delete-application` | `{ "id", "forGood" }` | Deletes one. With `forGood` at once, else its owner can restore it during `restorableDays` |
+| `delete-person` | a name | Deletes the account for good: its applications, its keys, and its access to those of others |
+| `remove-key` | `{ "person", "key" }` | Ends one key of a person |
+| `clean-up` | `{ "days": 90, "now": true }` | Deletes the visitors who did nothing for so many days, with what they made, 200 at once. Not those who share an application of theirs with somebody who was invited, is trusted or has a passkey. Without `now` it only lists them: `idle` |
+| `clean-nightly` | `{ "days" }`, or `null` for never | The same, every night at 03:00 UTC: `cleanAfter` in the reply |
+
+- **Only visitors are cleaned up**: who has signed in, was invited or is trusted stays, however long they are away.
+- **A session that is open** lasts until its token ends, at most an hour. It opens none of what was deleted, makes nothing new, and nobody gets the name until then. Invites to the name from before it was deleted, used or not, work no more.
 
 ### Inviting people to a runtime
 

@@ -101,11 +101,16 @@ import {
   type ApplicationName,
   activateInstalled,
   addedVisitor,
+  addressAt,
   addStyles,
+  applicationIn,
+  applicationsElsewhere,
+  applicationsHere,
   BASE,
   BOOT,
   type ClientHalfSource,
   call,
+  canStartHere,
   chooseApplication,
   configurePage,
   connect,
@@ -125,6 +130,7 @@ import {
   myApplications,
   NoAccess,
   nameOwnRuntime,
+  nameThisBrowser,
   narrow,
   needsNoLogin,
   newApplication,
@@ -132,6 +138,7 @@ import {
   onSignedOut,
   openAnother,
   openApplication,
+  openElsewhere,
   openRuntime,
   ownsRuntime,
   pageLink,
@@ -1723,6 +1730,8 @@ function PageApplications({ className }: { className?: string }) {
       applications={{
         current,
         list: myApplications,
+        elsewhere: applicationsElsewhere,
+        openElsewhere,
         open: openApplication,
         create: newApplication,
         rename: renameApplication,
@@ -2798,6 +2807,17 @@ function Workspace({ client, registry }: AppProps) {
   );
 }
 
+/** Somebody whom this server does not know works in this browser: the page goes on there, unless its
+ * address asks for the server, or for an application that is not in this browser. */
+function goesOnHere(): boolean {
+  const all = applicationsHere();
+  const id = applicationIn(location.hash);
+  if (new URLSearchParams(location.search).has("host") || !all.length) return false;
+  if (id && !all.some((a) => a.id === id)) return false;
+  location.replace(addressAt("browser", id));
+  return true;
+}
+
 /** Waits until somebody is signed in: at once on a development host, or with this browser's key;
  * otherwise the sign-in screen is drawn until an invite is taken. Who it is, where people sign in. */
 async function signedIn(): Promise<SignedIn | undefined> {
@@ -2820,6 +2840,9 @@ async function signedIn(): Promise<SignedIn | undefined> {
   }
   const isNew = !invited && !linking && (await isNewHost());
   const isOpen = !linking && (await isOpenHost());
+  const toBrowser = () => location.assign(addressAt("browser"));
+  if (!invited && !linking && !refused && !isNew && goesOnHere()) return new Promise(() => {});
+  const startHere = !current && (await canStartHere()) ? toBrowser : undefined;
   hideOpening(true);
   const box = document.createElement("div");
   document.body.append(box);
@@ -2854,6 +2877,7 @@ async function signedIn(): Promise<SignedIn | undefined> {
             ended={ended ?? why}
             setUp={isNew ? (name) => person.setUp(name) : undefined}
             start={isOpen && !current ? () => person.start() : undefined}
+            startHere={startHere}
             current={current}
             refused={refused}
             enroll={(invite) => person.enroll(invite)}
@@ -2947,6 +2971,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   };
   // a new version of the page starts now, before there is any work
   if (await offline.renewed()) return new Promise<void>(() => {});
+  await nameThisBrowser(moving.isForDevelopment);
   const signed = await signedIn();
   visitorAdded(signed?.added);
   const gone = async () => !!(await (moving.here ? moving.state() : moving.away()));
@@ -3274,6 +3299,8 @@ export function startPage({
   Object.assign(window, {
     pm: {
       call,
+      /** A command of the page's own application, whatever its runtime is called. */
+      run: (command: string, args: object) => rt("run", command, args),
       async connect(name: string, kind?: "runtime" | "events" | "storage") {
         const p = await connect(name, undefined, kind);
         const id = bridged.push(p) - 1;

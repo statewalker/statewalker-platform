@@ -2,6 +2,7 @@
 // there. Every step is the tab's to ask for, so what is left half way is the tab's to put right.
 
 import type { TakeAnswer, TakeReason } from "../parts.js";
+import { PEOPLE } from "../people.js";
 import { checkArrival } from "./check.js";
 import {
   type Ask,
@@ -187,6 +188,7 @@ export function departures(
         throw e;
       }
       await quietly(host.object("profile", owner).call("unlistRuntime", [d.runtime]));
+      await quietly(host.object("profile", PEOPLE).call("hostForgetApplication", [d.runtime]));
       return { ok: true, note: await opened({ ...note, state: "opening" }, d.theirToken) };
     },
 

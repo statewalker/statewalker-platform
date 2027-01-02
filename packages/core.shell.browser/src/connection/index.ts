@@ -4,6 +4,7 @@
 export * from "./applications.js";
 export * from "./client-half.js";
 export { type Entry, entryOf } from "./entry.js";
+export { type ApplicationHere, addressAt, applicationsHere, canStartHere } from "./here.js";
 export * from "./link.js";
 export * from "./moving.js";
 export * from "./narrow.js";
