@@ -263,8 +263,7 @@ export class FragmentCell {
         .getByName(appRuntime)
         .call("trusts", [envelope.principal, folders])) as boolean);
     const loads = fragment?.bindings?.loader === true && this.#bindings.loader;
-    const withheld =
-      loads && (codeIsOff() ? CODE_OFF : (await trusted()) ? undefined : UNTRUSTED);
+    const withheld = loads && (codeIsOff() ? CODE_OFF : (await trusted()) ? undefined : UNTRUSTED);
     const host = withheld
       ? { ...this.#bindings, loader: noLoader(withheld), facets: undefined }
       : this.#bindings;
