@@ -164,6 +164,41 @@ it("whoever signs in under another name brings what they made before", async () 
   expect(again.status).toBe(401);
 });
 
+it("an application that went back to the browser is not in the server's list, nor in the way", async () => {
+  const key = await generatePersonKey();
+  const own = await ownNameOf(key.id);
+  const runtime = `${own}/one`;
+  await make(runtime);
+  const { token } = await enter(key);
+  const listed = async () =>
+    (await ask("GET", "/applications", undefined, token)).body.applications as {
+      id: string;
+      name: string;
+    }[];
+  await move(runtime, token);
+  const [before] = await listed();
+  const ends = departures(await tab.moving(), memoryLog(), (request) => there.fetch(request));
+  const token2 = { token: await tab.login(own), theirToken: token };
+  expect(await ends.take({ runtime, to: `http://${ADDRESS}`, ...token2 })).toMatchObject({
+    ok: true,
+  });
+  expect(await listed()).toEqual([]);
+  // it comes again as what it was
+  expect(await move(runtime, token)).toMatchObject({ ok: true });
+  expect(await listed()).toMatchObject([{ id: before?.id, name: before?.name }]);
+  await departures(await tab.moving(), memoryLog(), (r) => there.fetch(r)).take({
+    ...{ runtime, to: `http://${ADDRESS}`, ...token2 },
+  });
+  // a host's list from before still has it
+  await there.api("profile", "host:people", "hostApplication", runtime, {
+    ...{ kind: app.id, owner: own, members: {} },
+  });
+  const asked = { name: "ann", ask: "delete-person", about: own };
+  const subject = deviceSubject("delete-person", "ann", own);
+  expect((await prove("/auth/people", ann, "device", subject, asked)).status).toBe(200);
+  expect((await prove("/auth/sign-in", key, "sign-in", own, { name: own })).status).toBe(401);
+});
+
 it("takes no more from a visitor than they may have", async () => {
   await limits({ applications: 1, storage: 1 * MB });
   const key = await generatePersonKey();

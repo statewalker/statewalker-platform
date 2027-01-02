@@ -3,6 +3,7 @@
 
 import { publicNameAt } from "../addresses.js";
 import type { Env } from "../env.js";
+import { PEOPLE } from "../people.js";
 import { arrivalsOf, type RuntimeParts } from "../parts.js";
 import { checkArrival } from "./check.js";
 import {
@@ -275,6 +276,8 @@ export function arrivals(
       // off the owner's list; on loan, it may come back whoever else may bring applications here
       await host.object("profile", note.owner ?? "").call("lendRuntime", [runtime]);
       await host.moves.handOver(note.moveId);
+      // it says its ID and name again when it comes back
+      await host.object("profile", PEOPLE).call("hostForgetApplication", [runtime]);
       await log.put(gone(note));
     },
     async state(request, runtime) {

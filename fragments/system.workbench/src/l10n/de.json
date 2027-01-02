@@ -649,7 +649,7 @@
   "page.limits.wrong": "Geben Sie ganze Zahlen ein oder nichts.",
   "page.limits.save": "Grenzen speichern",
   "page.cleanUp.title": "Aufräumen",
-  "page.cleanUp.about": "Löscht Besucher, die lange niemand gesehen hat, endgültig, mit ihren Anwendungen und Schlüsseln. Wer sich mit einem Passkey angemeldet hat, eingeladen wurde oder Vertrauen hat, bleibt.",
+  "page.cleanUp.about": "Löscht Besucher, die lange niemand gesehen hat, endgültig, mit ihren Anwendungen und Schlüsseln. Wer sich mit einem Passkey angemeldet hat, eingeladen wurde oder Vertrauen hat, bleibt, ebenso Besucher, die eine Anwendung mit so jemandem teilen.",
   "page.cleanUp.days": "Tage ohne jede Aktivität",
   "page.cleanUp.look": "Zeigen, wer das ist",
   "page.cleanUp.change": "Für jede Nacht übernehmen",

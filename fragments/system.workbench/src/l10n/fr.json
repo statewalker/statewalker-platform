@@ -649,7 +649,7 @@
   "page.limits.wrong": "Saisissez des nombres entiers, ou rien.",
   "page.limits.save": "Enregistrer les limites",
   "page.cleanUp.title": "Nettoyage",
-  "page.cleanUp.about": "Supprime définitivement les visiteurs que personne n’a vus depuis un moment, avec leurs applications et leurs clés. Ceux qui se sont connectés avec une clé d’accès, ont été invités ou ont votre confiance restent.",
+  "page.cleanUp.about": "Supprime définitivement les visiteurs que personne n’a vus depuis un moment, avec leurs applications et leurs clés. Ceux qui se sont connectés avec une clé d’accès, ont été invités ou ont votre confiance restent, ainsi que les visiteurs qui partagent une application avec l’un d’eux.",
   "page.cleanUp.days": "Jours sans aucune activité",
   "page.cleanUp.look": "Voir qui c’est",
   "page.cleanUp.change": "Appliquer chaque nuit",

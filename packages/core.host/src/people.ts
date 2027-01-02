@@ -114,6 +114,9 @@ export const LIMITS = {
 } satisfies HostLimits;
 
 const GONE = "people/gone/";
+const DELETED = "people/deleted/";
+/** The longest an invite works, in days. */
+export const MAX_INVITE_DAYS = 30;
 const CLEAN_AFTER = "people/clean-after";
 
 export class People {
@@ -298,9 +301,11 @@ export class People {
     return person;
   }
 
-  /** Whether the invite `id` may be taken for `name`: not one that was ended, and none for who is
-   * blocked: only a keeper lets them in again. */
-  mayJoin(name: string, id: string): boolean {
+  /** Whether the invite `id`, made at `made`, may be taken for `name`: not one that was ended, nor one
+   * from before the name was deleted, used or not, and none for who is blocked: only a keeper lets
+   * them in again. */
+  mayJoin(name: string, id: string, made: number): boolean {
+    if (made <= (this.kv.get<number>(`${DELETED}${name}`) ?? -1)) return false;
     if (this.kv.get(`people/ended/${id}`) !== undefined && !this.kv.get(`people/taken/${id}`))
       return false;
     const person = this.#person(name);
@@ -346,10 +351,21 @@ export class People {
     for (const each of names) this.kv.delete(`people/person/${each}`);
   }
 
-  /** `name` is being deleted: from now on a token they still have makes nothing new (`gone`). */
+  /** `name` is being deleted: from now on a token they still have makes nothing new (`gone`), and no
+   * invite from before brings them back, nor their having been the host's first visitor. */
   going(name: string, now = Date.now()): void {
     for (const [k, until] of this.kv.list(GONE)) if (Number(until) <= now) this.kv.delete(k);
-    for (const each of this.namesOf(name)) this.kv.put(`${GONE}${each}`, now + SESSION_TTL);
+    for (const [k, at] of this.kv.list(DELETED))
+      if (Number(at) + MAX_INVITE_DAYS * DAY <= now) this.kv.delete(k);
+    const names = this.namesOf(name);
+    for (const each of names) {
+      this.kv.put(`${GONE}${each}`, now + SESSION_TTL);
+      this.kv.put(`${DELETED}${each}`, now);
+    }
+    // kept, for it says that the list is whole; nobody's from now on
+    const claim = this.kv.get<Claim>("people/claim");
+    if (claim && names.includes(claim.name))
+      this.kv.put("people/claim", { name: "", person: "" } satisfies Claim);
   }
 
   /** Whether `name` was deleted so lately that a token of theirs may still hold: until it ends it

@@ -189,7 +189,7 @@ export function HostCleanUp({
       <p className="text-muted-foreground">
         {t(
           "cleanUp.about",
-          "Deletes visitors nobody has seen for a while, with their applications and keys, for good. Who signed in with a passkey, was invited or is trusted stays.",
+          "Deletes visitors nobody has seen for a while, with their applications and keys, for good. Who signed in with a passkey, was invited or is trusted stays, and so do visitors who share an application with one of them.",
         )}
       </p>
       <div className="flex flex-wrap items-center gap-2">

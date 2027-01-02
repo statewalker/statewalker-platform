@@ -23,13 +23,28 @@ const AT_ONCE = 200;
 type Hosts = Pick<Env, "RUNTIME" | "PROFILE">;
 const host = (env: Hosts) => env.PROFILE.getByName(PEOPLE);
 
+/** Does `what` with the app runtime, and answers true. One that moved to a browser is nobody's here any
+ * more: it leaves the host's list, and the answer is false. */
+async function here(env: Hosts, runtime: string, what: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await what();
+    return true;
+  } catch (e) {
+    const { name, moving } = (e ?? {}) as { name?: string; moving?: boolean };
+    if (name !== "ObjectMovedError" || moving) throw e; // on its way, it may still answer here
+    await host(env).call("hostForgetApplication", [runtime]);
+    return false;
+  }
+}
+
 /** Deletes the application with this ID: its owner can restore it for a while, or nobody, `forGood`.
  * False when there is none. */
 export async function deleteApplication(env: Hosts, id: string, forGood: boolean) {
   const runtime = await host(env).call("hostRuntimeOf", [id]);
   if (!runtime) return false;
-  await env.RUNTIME.getByName(runtime).call("removeRuntime", [{ forGood }]);
-  return true;
+  return here(env, runtime, () =>
+    env.RUNTIME.getByName(runtime).call("removeRuntime", [{ forGood }]),
+  );
 }
 
 /** Deletes `name` with the applications they own, for good: what opens the name, its settings, its
@@ -40,10 +55,12 @@ export async function deletePerson(env: Hosts, name: string): Promise<"gone" | "
   await host(env).call("hostGoing", [name]); // nothing new while this goes on
   const { names, runtimes, shared } = await host(env).call("hostOwned", [name]);
   for (const runtime of runtimes)
-    await env.RUNTIME.getByName(runtime).call("removeRuntime", [{ forGood: true }]);
+    await here(env, runtime, () =>
+      env.RUNTIME.getByName(runtime).call("removeRuntime", [{ forGood: true }]),
+    );
   // while their profile says which keys they have: whoever gets the name later has nothing of theirs
   for (const { runtime, who } of shared)
-    await env.RUNTIME.getByName(runtime).call("share", [who, null]);
+    await here(env, runtime, () => env.RUNTIME.getByName(runtime).call("share", [who, null]));
   for (const each of names) {
     const profile = env.PROFILE.getByName(each);
     // no access list names these keys any more: a browser that comes again starts anew
@@ -56,7 +73,8 @@ export async function deletePerson(env: Hosts, name: string): Promise<"gone" | "
 }
 
 /** The visitors who were not here for `days`, nor anybody in their applications, and whom only a
- * browser's key opens: nobody knows who they are. */
+ * browser's key opens: nobody knows who they are. Not those who share an application with somebody
+ * known: who was invited or is trusted, or has a passkey. */
 export const idleSince = (env: Hosts, days: number, now = Date.now()): Promise<Idle[]> =>
   host(env).call("hostIdle", [now - days * DAY]);
 

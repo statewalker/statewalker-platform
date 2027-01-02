@@ -68,15 +68,15 @@ const find = async (search = "") =>
     total: number;
     applications: { id: string; runtime: string; owner: string; members: string[] }[];
   };
-const people = async () =>
-  (await keeper("people", "")).body.people as {
+const people = async (by = keeper) =>
+  (await by("people", "")).body.people as {
     name: string;
     applications: number;
     keys: { key: string; kind: string }[];
   }[];
 beforeEach(async () => {
   host = localHost(newCatalog([app], [defineFragment({ id: "org.example.a", contributes: [] })]), {
-    env: { AUTH_DEV: "0", AUTH_HOST: ADDRESS, AUTH_SETUP: "1", AUTH_OPEN: "1" },
+    env: { AUTH_DEV: "0", AUTH_HOST: ADDRESS, AUTH_SETUP: "1", AUTH_OPEN: "1", AUTH_INVITES: "1" },
   });
   ann = await generatePersonKey();
   const signed = await prove("/auth/setup", ann, "enroll", setupSubject("ann"), { name: "ann" });
@@ -199,6 +199,54 @@ it("the token of a deleted person makes nothing, and nobody gets the name until 
   expect((await enter(key)).name).not.toBe(name);
   vi.setSystemTime(Date.now() + 61 * 60_000);
   expect((await keeper("invite-person", name)).status).toBe(200);
+});
+
+it("somebody deleted does not come back: not as the first visitor, nor by an invite from before", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const take = (invite: string, key: PersonKey) =>
+    prove("/auth/enroll", key, "enroll", invite, { invite });
+  const bob = await generatePersonKey();
+  const { invite } = (await keeper("invite-keeper", "bob")).body;
+  await create(annToken, "ann/one");
+  await create(annToken, "ann/two");
+  const toCarl = async (runtime: string) =>
+    (await post("/auth/invite", { runtime, name: "carl", role: "editor" }, annToken)).body
+      .invite;
+  const [one, two] = [await toCarl("ann/one"), await toCarl("ann/two")];
+  expect((await take(invite, bob)).status).toBe(200);
+  const carl = await generatePersonKey();
+  expect((await take(one, carl)).status).toBe(200);
+  vi.setSystemTime(Date.now() + 2000);
+  const byBob = as("bob", bob);
+  await byBob("block", "carl");
+  expect((await byBob("delete-person", "carl")).status).toBe(200);
+  // used and not used, now and when their token has ended
+  for (const wait of [0, 61 * 60_000]) {
+    vi.setSystemTime(Date.now() + wait);
+    for (const link of [one, two]) expect((await take(link, carl)).status).toBe(410);
+  }
+  expect((await byBob("delete-person", "ann")).status).toBe(200);
+  const again = { name: "ann" };
+  expect((await prove("/auth/setup", ann, "enroll", setupSubject("ann"), again)).status).toBe(409);
+  expect((await people(byBob)).map((p) => p.name)).toEqual(["bob"]);
+  // a new invite works
+  const fresh = (await byBob("invite-person", "carl")).body.invite;
+  expect((await take(fresh, carl)).status).toBe(200);
+});
+
+it("leaves visitors who share an application with somebody known", async () => {
+  const [one, two, three] = [
+    await enter(await generatePersonKey()),
+    await enter(await generatePersonKey()),
+    await enter(await generatePersonKey()),
+  ];
+  for (const { token, name } of [one, two]) await create(token, `${name}/shared`);
+  await api(one.token, `${one.name}/shared`, "share", "ann", "editor");
+  await api(two.token, `${two.name}/shared`, "share", three.name, "editor");
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * DAY });
+  const { idle } = (await keeper("clean-up", { days: 30, now: true })).body;
+  expect(idle.map((i: { name: string }) => i.name).sort()).toEqual([two.name, three.name].sort());
+  expect((await find()).applications).toMatchObject([{ runtime: `${one.name}/shared` }]);
 });
 
 it("tells a keeper the limits that hold", async () => {

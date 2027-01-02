@@ -231,6 +231,15 @@ export class Applications {
     ).map((row) => ({ runtime: String(row.runtime), who: String(row.who) }));
   }
 
+  /** Everybody who may open what somebody else owns, and has not deleted. */
+  members(): { owner: string; who: string; name: string }[] {
+    return this.#all(
+      `SELECT a.owner, m.who, m.name FROM applications a
+       JOIN application_members m ON m.application = a.id
+       WHERE m.who <> a.owner AND m.name <> a.owner AND a.removed IS NULL`,
+    ).map((row) => ({ owner: String(row.owner), who: String(row.who), name: String(row.name) }));
+  }
+
   /** What each owner's applications are together. */
   byOwner(): Map<string, { applications: number; bytes: number; used: number }> {
     return new Map(

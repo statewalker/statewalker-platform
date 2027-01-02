@@ -471,7 +471,7 @@ export class ProfileCell {
   hostStanding = (name: string) => this.#host.standing(name);
   hostJoin = (person: string, into: string) => this.#host.join(person, into);
   hostSeen = (name: string) => this.#host.seen(name);
-  hostMayJoin = (name: string, id: string) => this.#host.mayJoin(name, id);
+  hostMayJoin = (name: string, id: string, made: number) => this.#host.mayJoin(name, id, made);
   hostAddOwn = (own: string, into: string) => this.#host.addOwn(own, into);
   hostJoined = (name: string, invite: Joining) => this.#host.joined(name, invite);
   // and its applications (applications.ts)
@@ -558,10 +558,19 @@ export class ProfileCell {
   hostIdle = (before: number): Idle[] => {
     const owners = this.#applications.byOwner();
     const keys = this.#keys.byPerson();
+    const hasPasskey = (name: string) => !!keys.get(name)?.some((k) => k.kind === "passkey");
+    // who shares with somebody known: what those two work on is not only a visitor's
+    const shares = new Set(
+      this.#applications
+        .members()
+        .flatMap(({ owner, who, name }) =>
+          this.#host.trusts(who) || hasPasskey(name) ? [owner] : [],
+        ),
+    );
     return this.#host.visitors().flatMap(({ name, seen }) => {
       const its = owners.get(name);
       const used = Math.max(seen, its?.used ?? 0);
-      return used >= before || keys.get(name)?.some((k) => k.kind === "passkey")
+      return used >= before || hasPasskey(name) || shares.has(name)
         ? []
         : [{ name, used, applications: its?.applications ?? 0, bytes: its?.bytes ?? 0 }];
     });
