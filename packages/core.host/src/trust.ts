@@ -11,9 +11,6 @@ export const UNTRUSTED =
 export const VISITOR_ROLE =
   "Only people whom a keeper of this server trusts can be owners: a keeper does so in Settings > People";
 
-/** How many app runtimes such a visitor has. */
-export const VISITOR_RUNTIMES = 3;
-
 /** Whether the files of a backend are on the machine that runs the host. */
 export const isOfHost = (backend: string | undefined): boolean => backend === "node";
 

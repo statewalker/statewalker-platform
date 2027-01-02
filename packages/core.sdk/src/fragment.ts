@@ -307,6 +307,10 @@ export interface ServerContext<D = {}> {
    * state.ts): `get`, `put` (checked), `delete`, `map(name)` for a family of keys. The same
    * declaration holds for the main instance and every keyed one, each with its own values. */
   state: State<D>;
+  /** Counts what the fragment used of the services that cost by use, beside what the host counts by
+   * itself (requests, storage, rows): shown to the application's owner. Absent where nothing is
+   * counted. */
+  used?(counts: { modelTokens?: number }): void;
   /** The instance's SQLite storage, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and
    * its purge drops them with its stored state. The `kv` table (where `state` lives) and those of

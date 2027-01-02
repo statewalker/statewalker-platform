@@ -38,7 +38,7 @@ import {
   readChallenge,
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
-import { type EntryReply, type Env, networkOf, PEOPLE } from "../index.js";
+import { type Also, type EntryReply, type Env, networkOf, PEOPLE } from "../index.js";
 import { jsonOf, TooLong } from "./body.js";
 import { BLOCKED, DEVICE_ROUTES, devices } from "./devices.js";
 import { PEOPLE_ROUTE, people } from "./people.js";
@@ -139,6 +139,26 @@ const without = (env: Env, name: string): Env => ({
   PROFILE: { getByName: (n) => env.PROFILE.getByName(n === name ? NOBODY : n) },
 });
 
+/** The browser with the key `person` signed in as `name` now. Was it a visitor's until then, they are
+ * that person: what they made and what others shared with them is `name`'s too. Only a visitor whom
+ * nothing else opens: somebody with a passkey or a second device stays who they are. Answers with
+ * the visitor's name, once. */
+async function joined(env: Env, person: string, name: string): Promise<string | undefined> {
+  const of = await nameOfKey(env, person);
+  if (of === undefined || of === name) return undefined;
+  const visitor = env.PROFILE.getByName(of);
+  const into = env.PROFILE.getByName(name);
+  const [devices, passkeys] = [
+    await visitor.call("devices", []),
+    await visitor.call("passkeys", []),
+  ];
+  if (passkeys.length || devices.length !== 1 || devices[0]?.key !== person) return undefined;
+  if (!(await into.call("mayAdd", [of]))) return undefined;
+  if ((await env.PROFILE.getByName(PEOPLE).call("hostJoin", [person, name])) !== of)
+    return undefined;
+  return (await into.call("addAlso", [{ name: of, key: person }])) ? of : undefined;
+}
+
 /** The page then makes another key, and asks again. */
 const STALE = "This key belongs to somebody already: a new one is needed";
 const SET_UP = "This server has its keeper already: ask them for an invite";
@@ -222,13 +242,18 @@ export async function signIn(
     if (!(await isKeyOf(env, who, name))) throw new AuthError(401, REFUSED);
     const seen = await hosts.call("hostSeen", [name]);
     if (!seen) return { error: BLOCKED, status: 403 };
-    const token = issueToken(secret, name, { person: who });
+    // a browser that signs in with another's key for the first time may have been a visitor's
+    const added = person === who ? undefined : await joined(env, person, name);
+    const also: Also[] = await profile.call("also", []);
+    const token = issueToken(secret, name, { person: who, also });
     return {
       value: {
         name,
         token,
         ...(seen.keeper ? { keeper: true } : {}),
         ...(seen.visitor ? { visitor: true } : {}),
+        ...(also.length ? { also: also.map((a) => a.name) } : {}),
+        ...(added ? { added } : {}),
         ...more,
       },
     };
@@ -287,6 +312,9 @@ export async function signIn(
       const of = await nameOfKey(env, person);
       const name = of ?? (await hosts.call("hostEnter", [person]));
       const profile = env.PROFILE.getByName(name);
+      // its visitor is somebody else now, and this browser is not theirs any more
+      if (of !== undefined && (await hosts.call("hostStanding", [of])) === "unknown")
+        return { error: STALE, status: 422 };
       if (of === undefined) {
         const given = { id: `enter:${id}`, expires, recover: false };
         const taken = await profile.call("enroll", [person, given, text("label")]);

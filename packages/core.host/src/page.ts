@@ -14,6 +14,7 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
 
+export { newApplicationId } from "./application-id.js";
 export { type Port, socketPort } from "./page-protocol.js";
 export {
   apiPath,
