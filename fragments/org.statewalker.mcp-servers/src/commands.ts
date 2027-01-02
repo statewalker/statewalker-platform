@@ -18,19 +18,31 @@ import {
   AddServer,
   ListServers,
   RefreshServer,
+  RemoveConnection,
   RemoveServer,
+  RestoreConnection,
   RestoreServer,
+  SaveConnection,
   SERVERS_TYPE,
   type ServerInfo,
   ShowServers,
   serversView,
 } from "./api.js";
+import { askedConnection } from "./connection-form.js";
+import { connectionsOf, type Offer, offersOf, takes } from "./connections.js";
 import { type KeptServer, Servers } from "./servers.js";
 import { commandId, keyOf, outsideOf, reasonOf, secretOf } from "./tools.js";
 
 /** Headers a key can't be in: the connection's and the protocol's own. */
 const TAKEN_HEADER =
   /^(host|connection|content-.*|accept.*|transfer-encoding|te|trailer|upgrade|keep-alive|expect|proxy-.*|sec-.*|mcp-.*|last-event-id)$/i;
+
+const toolInfo = (server: KeptServer, { connection, tool }: Offer) => ({
+  command: commandId(server, tool, connection),
+  name: tool.name,
+  title: tool.title,
+  reads: tool.reads,
+});
 
 /** A server as people see it. What follows a `?` in an address may be a secret. */
 export function infoOf(server: KeptServer): ServerInfo {
@@ -41,12 +53,23 @@ export function infoOf(server: KeptServer): ServerInfo {
     address: `${origin}${pathname}${search ? "?…" : ""}`,
     everyone: server.user === undefined,
     key: server.keyed,
-    tools: server.tools.map((tool) => ({
-      command: commandId(server, tool),
-      name: tool.name,
-      title: tool.title,
-      reads: tool.reads,
-    })),
+    tools: server.tools.map((tool) => {
+      const { command, ...info } = toolInfo(server, { tool });
+      return server.connections ? info : { command, ...info };
+    }),
+    ...(server.connections
+      ? {
+          connections: connectionsOf(server).map((c) => ({
+            id: c.id,
+            name: c.name,
+            tools: offersOf(server, c).map((offer) => toolInfo(server, offer)),
+            fixed: c.fixed,
+            hidden: c.hidden,
+            ...(c.reads && c.reads !== "review" ? { reads: c.reads } : {}),
+            ...(c.writes ? { writes: c.writes } : {}),
+          })),
+        }
+      : {}),
     left: server.left,
   };
 }
@@ -270,6 +293,74 @@ export const commands = () => [
     done(RestoreServer, await ctx.get(Servers).restore(id));
     await changed(ctx);
     return listOf(ctx);
+  }),
+  command(SaveConnection, async (ctx, given) => {
+    const { server: id, tools, fixed = {}, hidden = [], reads, writes } = given;
+    const server = (await ctx.get(Servers).list()).find((x) => x.id === id);
+    if (!server) return fail(SaveConnection, "not-found", { id });
+    const owner = principal(ctx).level === "admin";
+    if (server.user === undefined && !owner) return fail(SaveConnection, "owner-only", {});
+    const known = connectionsOf(server).find((c) => c.id === given.id);
+    if (given.id !== undefined && !known)
+      return fail(SaveConnection, "no-connection", { id: given.id });
+    if (!tools) return askedConnection(ctx, server, given, known);
+    if ((reads || writes) && !owner) return fail(SaveConnection, "owner-choice", {});
+    const chosen = server.tools.filter((t) => tools.includes(t.name));
+    if (!chosen.length) return fail(SaveConnection, "no-tools", {});
+    const names = Object.keys(fixed);
+    const loose = chosen.filter((t) => !takes(t, names));
+    if (loose.length)
+      return fail(SaveConnection, "not-held", {
+        tools: loose.map((t) => t.title).join(", "),
+        names: names.join(", "),
+      });
+    const connection = {
+      id: known?.id ?? crypto.randomUUID().replaceAll("-", ""),
+      name: given.name?.trim() || known?.name || server.name,
+      tools: chosen.map((t) => t.name),
+      fixed,
+      hidden: [...new Set(hidden.map((h) => h.trim()).filter((h) => h))],
+      ...(reads ? { reads } : {}),
+      ...(writes ? { writes } : {}),
+    };
+    const answer = await ctx.get(Servers).connect(id, connection, !!known);
+    const saved = done(SaveConnection, answer);
+    await changed(ctx);
+    return { server: infoOf(saved) };
+  }),
+  command(RemoveConnection, async (ctx, { server: id, id: connection, confirm = true }) => {
+    const servers = ctx.get(Servers);
+    const known = (await servers.list()).find((x) => x.id === id);
+    const gone = known && connectionsOf(known).find((c) => c.id === connection);
+    const mine = known && (known.user !== undefined || principal(ctx).level === "admin");
+    if (
+      confirm &&
+      mine &&
+      gone &&
+      !(await confirmed(ctx, {
+        title: await ctx.t("disconnect.title", "Remove the connection {name}?", {
+          name: gone.name,
+        }),
+        message: await ctx.t("disconnect.message", "Agents no longer have its tools."),
+        undo: true,
+        yes: await ctx.t("disconnect.yes", "Remove Connection"),
+      }))
+    )
+      return { server: infoOf(known) };
+    const server = done(RemoveConnection, await servers.disconnect(id, connection));
+    await changed(ctx);
+    await offerUndo(
+      ctx,
+      await ctx.t("disconnected", "Connection removed: {name}", { name: gone?.name ?? "" }),
+      RestoreConnection,
+      { server: id, id: connection },
+    );
+    return { server: infoOf(server) };
+  }),
+  command(RestoreConnection, async (ctx, { server: id, id: connection }) => {
+    const server = done(RestoreConnection, await ctx.get(Servers).reconnect(id, connection));
+    await changed(ctx);
+    return { server: infoOf(server) };
   }),
   command(
     ShowServers,

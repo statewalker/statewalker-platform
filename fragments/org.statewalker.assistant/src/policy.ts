@@ -4,7 +4,7 @@
 
 import type { Choice, Workspace } from "@statewalker/core.sdk";
 import type { MoreSettingsApi } from "@statewalker/system.workbench/api";
-import { commandSetting, toolsOf } from "./session.js";
+import { choiceWith, commandSetting, toolsOf } from "./session.js";
 
 export const GROUP = "agent-policy";
 
@@ -39,6 +39,7 @@ export const commandPolicies = (workspace: Workspace): MoreSettingsApi => ({
         .sort((a, b) => a.title.localeCompare(b.title)),
       settings: tools.map((c) => {
         const level = LEVELS[c.access];
+        const own = DECISIONS.find(({ value }) => value === choiceWith({ workspace }, c.id));
         return {
           key: commandSetting(c.id),
           group: groupOf(c.source),
@@ -46,7 +47,7 @@ export const commandPolicies = (workspace: Workspace): MoreSettingsApi => ({
           type: "choice" as const,
           default: "level",
           choices: [
-            { value: "level", label: `Same as ${level}` },
+            { value: "level", label: own ? `As its connection: ${own.label}` : `Same as ${level}` },
             ...choicesOf(c.access ?? "write"),
           ],
         };

@@ -3,7 +3,9 @@
 Lets an application's agents use the tools of outside MCP servers: a wiki, a tracker, a search
 service, anything that speaks the Model Context Protocol. The workspace's owner adds a server for
 everyone, by its address and, when it asks for one, a key; a member adds servers for themselves
-alone. Each tool then works like any command an agent has, under the same Allow, Ask, Block.
+alone. Each tool then works like any command an agent has, under the same Allow, Ask, Block. A
+connection gives agents a part of a server alone: one repository, some tools, and answers without
+the fields that are nobody's business.
 
 ## Provides
 
@@ -17,6 +19,9 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 | `refresh` | Refresh MCP server | write |  | `address`, `no-answer`, `vault`, `not-found`, `owner-only` |
 | `remove` | Remove MCP server | write |  | `not-found`, `owner-only` |
 | `restore` | Bring MCP Server Back | write |  | `not-found`, `owner-only`, `too-many` |
+| `save-connection` | Connect Agents to… | write |  | `not-found`, `no-connection`, `owner-only`, `owner-choice`, `no-tools`, `not-held`, `too-many` |
+| `remove-connection` | Remove Connection | write |  | `not-found`, `no-connection`, `owner-only` |
+| `restore-connection` | Bring Connection Back | write |  | `not-found`, `no-connection`, `owner-only`, `too-many` |
 | `show` | MCP servers | read |  |  |
 
 **View types**
@@ -36,7 +41,7 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 
 **Halves**
 
-- Server part (its fragment instance): `list`, `look`, `add`, `refresh`, `remove`, `restore`, `alarm`, `call`.
+- Server part (its fragment instance): `list`, `look`, `add`, `refresh`, `remove`, `restore`, `connect`, `disconnect`, `reconnect`, `alarm`, `call`.
 
 **Requires**
 
@@ -63,6 +68,36 @@ alone. Each tool then works like any command an agent has, under the same Allow,
 - An agent held to chosen files (a chat that rests on a collection) has no outside tools: it answers from those files alone.
 - The view "MCP servers" (one per member, in the settings) lists the servers with the tools that read and
   those that write, with Add, Refresh and Remove.
+
+### Connections
+
+A key often reaches much more than an agent needs: every repository of its owner, every table. A
+connection is what agents get instead. `save-connection` makes one of a server, or changes it, and the
+view does with "Connect agents to a part…":
+
+- **tools**: the ones agents have by it, by their names at the server.
+- **fixed**: arguments that are always sent so, such as `owner: acme` and `repo: shop`. An agent is told
+  them, and has no argument to choose another: one it sends all the same is refused before anything
+  leaves. A tool that does not take all of them can't be held to them, so it can't be in the
+  connection, and one that loses them by a refresh is left out.
+- **hidden**: fields left out of every answer, at any depth: `email`, or `author.email` for an author's
+  alone. They can be told only in an answer that is data (JSON). One that is plain text is not shown,
+  and fails with `hidden`; of a failure the agent learns only that there was one.
+- **reads**, **writes**: what the agent policy does with its tools, in place of what it does with reads
+  and writes elsewhere. A choice for one command in the settings stands over both, and only the
+  workspace's owner has a say here.
+
+A server without connections offers agents all its tools. Its first connection ends that, and
+removing the last one gives nothing back: agents then have none of its tools until there is another.
+Each tool of a connection is a command of its own, `org.statewalker.mcp-servers/<connection>--<tool>`,
+so what was allowed for one connection is never allowed for another.
+
+Each conversation with the assistant begins with no connection. Its person gives it some over the
+message field, or its agent asks for one and says why (`org.statewalker.assistant`). The others
+refuse its calls with 403, by the agent's token. A server without connections is given whole.
+
+A fixed argument holds a tool to what the argument says, and no further. A tool that takes a free
+search text beside it may find more than it names: leave such a tool out.
 
 ### Keys
 
@@ -130,6 +165,9 @@ its server part in the catalog.
   again after a sleep; a member's own server hidden from everyone else; the key in the vault and
   nowhere else; private addresses, other schemes and ports and redirects refused; tools that change
   only by a refresh; failures, long answers and answers without text; the view and its form.
+- `tests/connections.test.ts` (Node, the same application, a tracker on the same machine): an agent
+  given one repository refused every other, tools that can't be held, hidden fields in answers and
+  failures, a connection removed and brought back, the form.
 - `tests/tool-schema.test.ts`: what is kept of the tools a server lists.
 - `tests/contract.test.ts` and `tests/l10n.test.ts`: the commands and the sidecar.
 - `fragments/system.agents/tests/outside.test.ts` (CellB on Node and workerd): a whole agent turn with

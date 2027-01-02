@@ -12,5 +12,7 @@ export {
   type HeldAgent,
   MAX_WITHIN,
   MAX_WITHIN_LETTERS,
+  mayConnect,
+  sameAgent,
   WITHOUT_COLLECTIONS,
 } from "./scope.js";

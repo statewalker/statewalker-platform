@@ -16,8 +16,49 @@ export const CATEGORY = "Outside servers";
 export const MAX_SERVERS = 20;
 /** The most tools of one server: the others are left out. */
 export const MAX_TOOLS = 128;
+/** The most connections of one server. */
+export const MAX_CONNECTIONS = 50;
 /** The longest text of a tool's answer, in characters: the rest is cut. */
 export const MAX_ANSWER = 100_000;
+
+/** What the policy says of a connection's reads, or of its changes; none: as of any other. */
+export const CHOICES = ["allow", "review", "ask", "block"] as const;
+export type Choice = (typeof CHOICES)[number];
+const Reads = s.enum(["allow", "ask", "block"], {
+  description: "What its reads do; as the policy says of reads when absent",
+});
+const Writes = s.enum(CHOICES, {
+  description: "What its changes do; as the policy says of writes when absent",
+});
+
+const ToolSchema = s.object({
+  command: s.optional(
+    s.string({ description: "The command that calls it; none when agents don't have it" }),
+  ),
+  name: s.string({ description: "Its name at the server" }),
+  title: s.string(),
+  reads: s.boolean({ description: "The server says that it only reads" }),
+});
+const Fixed = s.json<Record<string, unknown>>(
+  { type: "object", maxProperties: 20 },
+  { description: "Arguments that are always sent so: what the connection is held to" },
+);
+const Hidden = s.array(s.string({ minLength: 1, maxLength: 200 }), {
+  maxItems: 50,
+  description:
+    "Fields left out of every answer, at any depth: `email`, or `author.email` for an author's alone",
+});
+const ConnectionSchema = s.object({
+  id: s.string({ description: "Its id here" }),
+  name: s.string({ description: "What it is called here" }),
+  tools: s.array(ToolSchema),
+  fixed: Fixed,
+  hidden: Hidden,
+  reads: s.optional(Reads),
+  writes: s.optional(Writes),
+});
+/** What agents are given of a server: one resource, the tools allowed on it, the fields left out. */
+export type ConnectionInfo = Infer<typeof ConnectionSchema>;
 
 const ServerSchema = s.object({
   id: s.string({ description: "Its id here" }),
@@ -25,12 +66,10 @@ const ServerSchema = s.object({
   address: s.string({ description: "Its address, without what follows a `?`" }),
   everyone: s.boolean({ description: "For everyone here; else the caller's own" }),
   key: s.boolean({ description: "Whether a key is sent with each call" }),
-  tools: s.array(
-    s.object({
-      command: s.string({ description: "The command that calls it" }),
-      name: s.string({ description: "Its name at the server" }),
-      title: s.string(),
-      reads: s.boolean({ description: "The server says that it only reads" }),
+  tools: s.array(ToolSchema),
+  connections: s.optional(
+    s.array(ConnectionSchema, {
+      description: "What agents have of it; absent: all its tools, until a first one is made",
     }),
   ),
   left: s.integer({ description: "How many of its tools were left out" }),
@@ -145,6 +184,87 @@ export const RestoreServer = command("restore", {
   },
 });
 
+const Connection = s.string({ description: "The connection's id" });
+const NoConnection = s.object(
+  { id: s.string() },
+  { description: 'There is no connection "{id}" of this server' },
+);
+const TooMany = (what: string) =>
+  s.object({ most: s.integer() }, { description: `No more than {most} ${what}` });
+
+/** Makes a connection of a server, or changes one (`id`). Asks for it in a form when no tools are
+ * given and a page called. */
+export const SaveConnection = command("save-connection", {
+  title: "Connect Agents to…",
+  description:
+    "Gives agents one resource of an outside server: the tools allowed on it, arguments that are fixed (a repository, a project), the fields left out of its answers. Agents no longer have the server's other tools.",
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
+  input: {
+    server: Id,
+    id: s.optional(Connection),
+    name: s.optional(s.string({ minLength: 1, maxLength: 60, description: "What to call it" })),
+    tools: s.optional(
+      s.array(s.string(), { maxItems: 128, description: "The tools' names at the server" }),
+    ),
+    fixed: s.optional(Fixed),
+    hidden: s.optional(Hidden),
+    reads: s.optional(Reads),
+    writes: s.optional(Writes),
+  },
+  output: s.object({ server: s.optional(ServerSchema), cancelled: s.optional(s.boolean()) }),
+  errors: {
+    "not-found": NotFound,
+    "no-connection": NoConnection,
+    "owner-only": OwnerOnly,
+    "owner-choice": s.object(
+      {},
+      {
+        description:
+          "Only the workspace's owner says what reads and changes do in a connection: yours follow the policy",
+      },
+    ),
+    "no-tools": s.object({}, { description: "Choose at least one of the server's tools" }),
+    "not-held": s.object(
+      { tools: s.string(), names: s.string() },
+      {
+        description:
+          "{tools}: can't be held to {names}, which it does not take. Leave it out, or make a connection of its own for it",
+      },
+    ),
+    "too-many": TooMany("connections of a server"),
+  },
+});
+
+/** Takes a connection from agents. It gives them nothing else back. */
+export const RemoveConnection = command("remove-connection", {
+  title: "Remove Connection",
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
+  input: {
+    server: Id,
+    id: Connection,
+    confirm: s.optional(s.boolean({ description: "false: without asking the person" })),
+  },
+  output: s.object({ server: ServerSchema }),
+  errors: { "not-found": NotFound, "no-connection": NoConnection, "owner-only": OwnerOnly },
+});
+
+/** Brings back a connection that was removed, within a day. */
+export const RestoreConnection = command("restore-connection", {
+  title: "Bring Connection Back",
+  categories: ["Assistant"],
+  tags: ["servers.manage"],
+  input: { server: Id, id: Connection },
+  output: s.object({ server: ServerSchema }),
+  errors: {
+    "not-found": NotFound,
+    "no-connection": NoConnection,
+    "owner-only": OwnerOnly,
+    "too-many": TooMany("connections of a server"),
+  },
+});
+
 /** Opens the MCP servers view. */
 export const ShowServers = command("show", {
   title: "MCP servers",
@@ -166,7 +286,17 @@ export const AnswerSchema = s.object({
 export type Answer = Infer<typeof AnswerSchema>;
 
 /** The declared errors of an outside tool's command. */
-export const TOOL_ERRORS = { "no-answer": connecting["no-answer"], vault: connecting.vault };
+export const TOOL_ERRORS = {
+  "no-answer": connecting["no-answer"],
+  vault: connecting.vault,
+  hidden: s.object(
+    {},
+    {
+      description:
+        "The server answered with text, not with data: the fields that are hidden in this connection can't be told in it, so the answer is not shown",
+    },
+  ),
+};
 
 /** The servers changed (added, refreshed or removed). */
 export const ServersChanged = change<Record<string, never>>("servers-changed");

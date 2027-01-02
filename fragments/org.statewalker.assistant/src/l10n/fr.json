@@ -44,5 +44,11 @@
   "settings.tools.choices.all": "Toutes",
   "clear.title": "Commencer une nouvelle session ?",
   "clear.message": "Ce qui a été dit dans celle-ci ne sera plus affiché. Cette action est irréversible.",
-  "clear.yes": "Commencer une nouvelle session"
+  "clear.yes": "Commencer une nouvelle session",
+  "connection.title": "Donner « {name} » à cette conversation ?",
+  "connection.why": "L’agent dit pourquoi : {why}",
+  "connection.what": "Il peut l’utiliser jusqu’à ce que vous la repreniez, au-dessus du champ de message. Les autres conversations ne l’ont pas.",
+  "connection.give": "Donner",
+  "connection.no": "Ne pas donner",
+  "error.no-conversation": "Aucune conversation à qui la donner"
 }
