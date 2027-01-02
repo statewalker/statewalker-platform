@@ -1,6 +1,0 @@
----
-"@statewalker/core.host": minor
-"@statewalker/core.sdk": patch
----
-
-The app runtime checks every command it runs, on every path (the JSON API, MCP, an http-exposed command, a view's action, a nested command; statewalker-root#1005, ADR fragment-declaration-api). The input is checked first: a refused input is `invalid-input`, `data.problems: [{ at, message }]`, each problem told by its property's `description`, under the runtime's `error.invalid-input` text. A declared error (`fail`) is answered `{ code, message, data }`, its message the fragment's `error.<code>` text, by default the schema's `description`. Anything else is `internal` (`error.internal`), the details logged and never sent. The result is checked against `output`, and a mismatch is `internal`. A nested command's failure keeps its code only if the outer command declares it with a schema its data fits. `entry` answers a failure with 400, 422 or 500, its message and `failure`. The runtime's texts are in namespace `runtime`, English by default. core.sdk's `command()` no longer checks the input itself, so no server part bundles the validator. Commands of the old API (no `output`, no `errors`) keep their own thrown errors until they migrate.

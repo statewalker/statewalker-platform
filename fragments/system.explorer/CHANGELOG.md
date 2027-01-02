@@ -1,0 +1,390 @@
+# @statewalker/system.explorer
+
+## 0.1.0
+
+### Minor Changes
+
+- c9b8dbc: Files and folders dragged from the computer onto the explorer or a file panel are uploaded there, and dragging a selected row takes the whole selection.
+  
+  - `core.shell.browser`: `useDrop` takes files of the computer with `onFiles`; `droppedFiles` reads a drop with its folders. A page refuses such files where no view takes them, so the browser no longer opens one in its place.
+  - `system.files`: `Upload` takes files in folders (`photos/a.jpg`), empty `folders` and `onClash`. Uploading onto a name that is taken now asks whether to replace it, keep both or skip it, where it was written over before; without a page and without `onClash` it is refused (`unavailable`). `PlaceFiles` settles the names of files before they are sent.
+  - A file whose name holds `#`, `?` or `%` opens, copies and moves under its whole name: `list`, the tree and the file commands give its address escaped.
+- c290766: Fragments tell the explorer what they know about files, by providing `FileProgress`, `FileStatus`, `FileFields`, `FilePreview` and `FileActions` of `@statewalker/system.files/api`. The tree and the panels show a badge and a progress bar, File Properties shows everything, and the context menu adds the actions offered on the selection. The commands `system.files/info` and `system.files/actions-for` give the same to a page or an agent, as the caller. `useContextMenu` takes the items to ask for when its menu opens.
+- 4eb4072: A file panel shows its files as thumbnails: "Thumbnails" in its "…" menu. A client half draws small pictures of the files of a MIME type a browser has no image of with `renderer.thumbnail(mime, draw)`; `pageThumbnails` of `@statewalker/core.shell.browser` finds them.
+- aae07d5: First release of the platform's packages on npm (statewalker/statewalker-root#952): the core packages (`core.sdk`, `core.host` and its three hosts, `core.shell.browser`, `core.ui.view-shadcn`), the application builder for Node (`devkit.app.node`) and the `system.*` fragments, enough for an application to build and boot from npm.
+- 7e09c25: Two folders kept the same, on any storages (`@statewalker/fragment.folder-sync`).
+  
+  - Synchronize With… in a folder's menu pairs it with a folder of any storage. Changes are copied both ways as they are made, and both folders are checked whole every 15 minutes (a setting).
+  - A file changed in both folders is left as it is until a person chooses a version. Many files deleted at once wait for a yes.
+  - Both folders have an icon in the explorer that opens a box with the other folder's path. A run shows its progress, and the Synchronized Folders view lists every pair.
+  - The engine alone, `openSync` of `./engine`, works on any three `FilesApi`.
+  - `system.files`: `FileMarks`, a kind of file information for lasting properties of a file (an icon, lines, buttons), answered by `info` as `marks`. The explorer draws them in its rows and in File Properties.
+  - `core.ui.view-shadcn`: `Popover`, and the icon `arrow-left-right`.
+- eba26b0: The files panels show what a version control knows of the files (statewalker-platform#806).
+  
+  - `system.files`: a status may have a `sign` (one to three characters shown instead of its word) and a `tone` (`added`, `modified`, `conflict`, `ignored`), a mark a `text` beside its icon (`ok`: green), and an offered action a `submenu`.
+  - `system.files`: `FileBaseline` and the command `system.files/baseline` give a file's base version; `createCodeEditor` takes a `baseline` (`baselineOf`) and marks the added, changed and removed lines, and `rebase()` asks for it again. `./baseline` has what an editor's view type needs for that.
+  - `system.explorer`: the names take the tone's colour, and a row shows the sign and the mark's text.
+  - `core.shell.browser`: an offered context menu item may be under a submenu. `usePanelTools` gives the page the tools of a panel at the side: the toolbox and the menu bar show them while it is in front, then the document's again.
+  - `core.ui.view-shadcn`: icons `git-merge`, `git-commit`, `eye-off`, `plus`, `minus` and `history`.
+- 07cf1a6: A version of a git repository opens as a read-only folder beside the repository's own.
+  
+  - `org.statewalker.git/open-version` mounts a commit, a branch or a tag next to the project (`doc-ab34eh1` beside `doc`), read from git's objects without a copy; `close-version` takes it away, and one unused for a day goes by itself. An opened commit in the Git panel has the button, and its history lists older commits on request.
+  - A mount may show folders of other mounts (`shows`): read-only, readable by those who may read these folders, in no profile and no export. `workspace.storages()` lists the mounts without them.
+  - A kind of storage may serve its files itself (`StorageType.open`).
+- 6b517ba: Fragments contribute help.
+  
+  - `HelpSource` (`@statewalker/system.workbench/api`): any number of fragments provide it on the workspace, each giving pages, groups of the contents and terms with synonyms, translated by the fragment's own messages under `help.*`. An application shows them with the `system.help` fragment.
+  - The menu bar's Help menu has a declared group, `help`.
+  - A menu item's `page: "view"` passes the id of the view in front to its command, and its key works while typing.
+  - The explorer contributes its pages. The icon `circle-help` is new.
+  - A floating window that shows no file no longer takes the toolbox, the document's menus and the Outline from the document beside it.
+- ea96f00: When an application's layout puts several views in one place, the first is in front and the others are tabs behind it, and the columns keep the widths they asked for. `EXPLORER_TYPE` is in `@statewalker/system.explorer/api`, for layouts that put a view beside the explorer.
+- c77dda1: Menus have named groups, in one declared order, with titles and submenus.
+  
+  - `menuGroup({ menu, id, title, submenu, order })` (`@statewalker/core.sdk`) declares a group of a menu; an item names it in `group` and its place there in `order`. An id is a dotted path: "open.storage" is inside "open". A group no one declares comes after the others.
+  - The workbench declares the groups of File, Edit and View; the explorer those of its "…" menu and its rows' context menu.
+  - A menu item in the menu `commands` shows only in the list of every command (Ctrl+P). Refresh and Collapse All moved there from File and View; Settings moved from View to File.
+  - `L10n.menuGroups` translates the titles (`menuGroups.<menu>.<id>`).
+  - `PointMenuEntry` has `heading` and `items` (a submenu).
+- 8917071: The files panels show the names first, the rest as there is place for it (statewalker-platform#806).
+  
+  - `system.explorer`: sizes, dates, types and marks appear as the names leave place for them. File Info (`FileInfo`, in the context menu, in place of Properties) shows everything about a file over the files. File Properties stays in the View menu.
+  - `system.files`: a status or a mark may be a `detail`: told where all there is to know of a file is, not in a list's row.
+  - `core.sdk`, `core.host`: the change `SettingChanged`, published when a setting is set, for what keeps something made with it.
+  - `core.shell.browser`: `useContextMenu` takes a third argument, to do an item in the page.
+- f0bbe19: The fragments of an application follow the same rules.
+  
+  - `offerUndo(ctx, said, command, args)` of `@statewalker/system.workbench/undo` tells a member what they removed, with a button that brings it back.
+  - A fragment tells the search and the list of Ctrl+P about what it keeps that is no file with the adapter `Findable`; `FindThings` asks them all. Ctrl+P finds files too.
+  - `missingModel`, `modelMoves` and `noModel` of `@statewalker/system.agents/no-model`, and the page's `MissingNote`, say in one way that no model answers, with the button that mends it. A declared error's data may hold `actions`, which its notification shows as buttons.
+  - An action offered on files names the `group` of the menu it stands in: `FileAction.group` is required in TypeScript.
+  - A dialog's main button says what it does: Create, Rename, Open as Project.
+  - A key pressed right after a click acts on what was clicked.
+  - New icons, among them `activity`, `folder-sync`, `gauge`, `package`, `plug` and `rocket`.
+  - `serverInstance` of `@statewalker/core.host/testing` keeps the alarm a server part sets (`alarm()`).
+- b25ab29: The page has one bar of icons at its start for the views around the documents, one view at a time on each side, and a new place under the documents (`zone: "below"`). What an application's layout opens at the end and below starts closed. The tools of a document are in its own tab, those without room in a "…" menu. A file's tab has its name alone unless two are alike. Close Tab closes the view in front, and the code editor has a context menu (`EditorTool.context`). The page uses the application's accent as its one accent. A job that is done is told in the bell's list alone, unless its setting says else.
+- 7443506: The explorer shows one tree of folders, and a storage is mounted, configured and connected again from any folder of it.
+  
+  - Storages stand in the tree at their mount points, also inside each other's folders. File panels go up to the top of the tree.
+  - Every folder has a Mount button that lists the kinds of storage. Every storage has Reconnect and Configure, also where it says why it does not answer.
+  - Settings › Files › Mounts lists the storages with the same buttons and forms. The S3 page left the settings, as its form is there.
+  - An S3 bucket is a kind of storage (`s3`): `AddConnection` and `EditConnection` ask with the common form.
+  - File › Storage › Mount Storage… replaces Mount a Local Folder…, Mount Browser Storage, Add S3 Storage… and Grant Folder Access Again.
+  - A menu item's `page` can be `reconnect`: the page asks for access to a picked folder before the command runs.
+  - `MountStorage` takes the mount's own `name`, and `ask` to show the form filled with the given values.
+  - The page's kit draws the icon `memory-stick`.
+- d330079: `@statewalker/system.explorer/drop-files` gives `sendFiles`, which puts files of the computer into a folder, to the client halves of other fragments.
+- 5962306: The smaller things people met as they carried out the use cases in the kitchen sink application.
+  
+  - `AccessApi.writer` and `ProjectChanges.writer` answer who made the last change of a file: `Writer`, a member and, when an agent wrote for them, the agent.
+  - `./addresses` of `system.files` has what an editor needs to offer files and headings: `best`, `slugsOf`, `isPicture`, `SHOWN`.
+  - New File… completes a name without an ending to a page (`.md`) and says so; Rename asks once more before a file loses its ending. Dialogs and notices say a file's name and folder, never its address.
+  - Enter in a one-line field of a view presses the only main button of its row.
+  - New File… (Alt+N) and the other keys of Alt and a letter work while a text is written.
+  - `system.agents` explains in Help how to choose a model and give its key.
+  - A supervised runtime whose code changes closes its connections before its facet is aborted, so that open pages connect to the new code.
+  - A slot's filling is asked for again each time the shown view's data has a new `outdated`.
+  - A job done within five seconds, which waited for nothing, is not told to its starter.
+  - A folder clicked in a project makes it the project its member works in.
+  - Settings shows a person's own options first, and says for whom each value is.
+- b9169a8: A deleted file goes to the trash of its storage and comes back with Undo, or from the new Trash view, for 30 days. `Delete` of `@statewalker/system.files` still asks first, and its question now offers "Delete" (to the trash), "Delete for Good" and "Cancel"; its answer names what went there in `trashed`. New commands: `DeleteForGood`, `ListTrash`, `RestoreFromTrash`, `EmptyTrash` and `ShowTrash`. `ProjectFiles` leaves the trash (`.statewalker-trash`) out of its listings. `@statewalker/system.workbench/undo` has `confirmed`, the question before something that can't come back; `ClearProviderKey` of `@statewalker/system.agents` asks it.
+- 52e8000: Two file panes, side by side in the centre (`ShowPanes`, View › Two File Panes): a file opened from one shows over the list of the other, by the mouse or the keys, and Escape brings the list back. F5 and F6 copy and move to the opposite folder. Each page keeps its own folders in them. A client half makes such a pair of its own views with `opposite` in `SurfaceInfo`, and `openOpposite` of the shell. An entry of an application's `layout` may give a `place`, as a view type does: beside another view, floating, with a size.
+- 3ffedd4: What people met as they carried out the use cases (`docs/use-cases.md`) in the kitchen sink application.
+  
+  - Each member has a main explorer and File Properties of their own: `isMainExplorer`, `isExplorerId` and `isProperties` tell their views, whose ids are `explorer` and `properties` for the owner, `explorer:<name>` and `properties:<name>` for another member. `AccessApi.who` answers the caller's user and level.
+  - Somebody who only reads opens files and folders, in editors that say so (`InstanceContext.reading`). Once they may write, their page starts again, so that nothing they type is refused.
+  - `Workbench.onActive` tells whose page brought a view to the front.
+  - The model's key is set in Settings beside the model; `configured` says whether both are there, `needs` which is missing. A setting with `scope: "user"` is offered for its user alone.
+  - Deleting several files goes on after one that fails and answers it in `failed`. A fragment that provides `FileDeletes` has the question say which other files go too.
+  - Edit's Cut, Copy, Paste and Delete act on the text while one is edited.
+  - An application built for a supervised host has its storage backends: `buildRuntimeRelease({ setup })`. S3 says `no-s3` where a host has none.
+  - A refused argument is named as it was written, with its slashes.
+- fd25a92: Fixes from an audit of the views in all the applications.
+  
+  - A dialog, and the settings, show on the page whose command asked, not on every page of everyone. A call with no page asks on every page, as before. Views' data: `onPages` beside `dialog`; `on` in the settings.
+  - `ShowSettings` takes a `group` to open at. PeerShare and the chat link to theirs.
+  - The chat says before a message is sent why no agent answers.
+  - The preview follows projects made and removed. The Problems view also lists the errors of the files open in editors.
+  - Views opened at the end share one column instead of one each, and the tab on show at a side says its title.
+  - File panels keep the names in a narrow column. Properties shows its buttons only for something selected. A page of the settings shows the groups that belong to it.
+  - An editor names its file to a screen reader and no longer repeats its title above the text (`editorHead` of core.sdk's A2UI views).
+  - Forms of File sync, Search and Sandbox take a path as it is shown (`/notes/docs`; `typedUri` and `shownPath` in core.sdk). A process's fields read as words.
+  - The text colour of secondary texts has more contrast, and an application without a favicon has one of its accent and its first letter.
+
+### Patch Changes
+
+- e0d9777: A click in the explorer shows at once, and waits for no storage.
+  
+  - The page marks the clicked row (or the next one, with the arrow keys) before the runtime confirms it, and the selection is no longer part of the rows: a click sends its selection alone.
+  - A folder whose storage is slow to list shows "Loading…", or its entries as last read, and the rest of the explorer answers meanwhile.
+  - A file of up to 128 KB comes with the answer to its opening: one call instead of three (`readsAhead`, `quickReads`, `@statewalker/core.sdk/files`).
+  - Opening a file reads its text while its editor is found.
+- 9206612: Every command has one category and its tags, from one list of words.
+  
+  - Seven categories in place of 28: Files, Notes, Assistant, Development, Sharing, Activity and Workspace.
+  - A command that does something has one capability as its tag, `<subject>.<read|write|run|share|manage>`, with more detail or none (`git.write.branches`). One that only opens a view has its subject alone (`git`).
+  - **Changed:** tags made by other rules have new names: `files.organize` is `files.write.organize`, `git.inspect` is `git.read`. `docs/reference/command-tags.md` lists them all.
+  - `isCapability` and `CAPABILITY_ACTIONS` of `@statewalker/core.sdk` tell a capability from a tag for finding, for placing a view, or for the code (`agents.ask-first`).
+  - The assistant is told the subjects of each category beside the number of its commands.
+- 0da8aea: The explorer's cursor, moved by the keys right after a click on a file, stays there when that file's tab comes to the front.
+- b889a2d: Settings › Mounts says which storage does not answer and why, and the tree and the file panels say it in the words its kind has for it.
+  
+  A dialog (`DialogContent`, `AlertDialogContent`) taller than the window stays inside it and scrolls, so its title and its buttons are in reach on a low window or a phone. The buttons of `DialogFooter` keep a gap when they are stacked.
+- f5c1200: The parts of a panel are drawn without frames, as development environments draw them: `Section` (a title with its actions, its content, a thin line from the part before) in place of cards, and editors that reach their panel's edges. A view asks for that with the class `sw-flush`.
+- 459adc1: Folders with thousands of files open in about a second, and clicks no longer wait for them.
+  
+  - A storage's listing goes in pages of up to 2 000 entries, and the folder is read once for all of them (`pagedList`, `@statewalker/core.sdk/files`).
+  - A folder kept by the browser asks for its files' sizes and dates 64 at a time (`DirectoryFiles`, `@statewalker/core.host.browser`).
+  - The explorer, its breadcrumb and the file panels list a folder again only after a change in it, not after any change in the workspace.
+  - `Resource.memo` no longer keeps a promise that failed: a file read while its storage was away opens once the storage is back.
+- 4be2752: A large upload no longer ends the server: files over 8 MB travel as bytes to the content route, one
+  of more than 100 MB is refused by name while the others arrive, and the edge answers 413 to a body
+  over 32 MB of JSON or 100 MB of bytes.
+- 8188b94: A large folder of a slow disk shows its names at once, and the sizes and dates when the disk has told them.
+  
+  - `ProjectFiles.entries(path)` lists a folder soon, a file's size and date left out where the storage takes long to tell them (`namesFirst`, `@statewalker/core.sdk/files`). The explorer shows it, then lists the folder whole.
+  - A folder the browser holds gives its entries as they are known, and a page of a listing is answered after 5 s at the latest: a listing that took more than 30 s failed.
+  - A file somebody asks for goes before the sizes of a listing.
+- 2d4ec67: Files picked quickly with Ctrl+click in a file panel are all selected: a click made before the page heard of the one before it no longer replaces it.
+- b60b78b: Perspectives: an installed application brings its own places, and each person chooses between them.
+  
+  - A place takes views by the tags of the commands that open them (`takes`), and so does a group of the View menu. A view installed later finds its place by itself, and is marked as new.
+  - A fragment's `application` may have `places`, a `title` and an `icon`. With two sets of places or more, the page has a switch; `ChoosePerspective` keeps the choice of each member.
+  - `VIEW_TAGS`, `STANDARD_PLACES` and `VIEW_GROUPS` (`@statewalker/core.sdk`) are the broad tags, the usual places and the views read as tabs.
+  - View has Choose a Perspective… and Reset Layout. Views that no place of the perspective names are under Other Views.
+  - New fragments: `org.statewalker.household`, `org.statewalker.research`, `org.statewalker.development`.
+- f0bbe19: An application groups its views in places.
+  
+  - `Application.places` names them, each with a title, an icon and the commands of its views; `describe()` tells them. The page shows one at a time: the open files stay, and each place comes back as it was left. Without `places` nothing changes.
+  - Views that belong together (`tabs`) share one button and open as tabs.
+  - S3 Storages, Fragments and Model Usage are pages of the settings, which Ctrl+P finds too; Two File Panes is in the File menu.
+- 734a0fa: The peer range of `react` and `react-dom` is `^19.0.0`, which these packages need. It said `>=18`, but an install with React 18 failed.
+- a4f8e7a: What the agents' review of the kitchen sink found, mended. Undo keeps one's own words while others write in the page; Escape leaves a table's cells, and a closed dialog gives the keys back; a server that runs no scripts says so in the page, the schedule and the deployment; notices of processes say how a run ended (`JobInfo.outcome`) and go once their request is over; members who only read are asked in dialogs too, and tick no tasks; a chart follows its table; a live cell says that it can't ask the network; the view of deployments has the visitors' address to open and copy.
+- 4e42a10: Showing a view that is already open behind another tab brings it to the front: from the menus, their keys, the status and activity bars, a notification's button, the explorer's context menu and the Jobs list. Only the page that asked moves, except for the commands that already brought their view forward on every page (opening an editor, a chat or a process view). `Workbench.focus(surfaceId, { user, page })` brings a view to the front on one page of one member, and `Workbench.focusOutput` does it for a command's output.
+- 42c7c32: A file or a folder whose name holds `#`, `?` or `%` is the same file for every fragment: `Resource.uri`, `ResourceView.uri`, the change stream and a project's `uri` are addresses with these characters escaped, so each leads back to its file. Builds, git's status, versions of documents, wikis, the search, sites and TypeScript follow such files, and projects in such folders.
+  
+  `core.sdk`: `childUri` escapes the name (or path) it is given and `nameOf` gives the name as it is; new `pathIn` (the path of a URI in a folder), `uriPath` and `plainUri`. Code that cut a `uri` into a path by its length, or joined one with a path, uses `pathIn` and `childUri`.
+- Updated dependencies [e22d5d6]
+- Updated dependencies [05f29ce]
+- Updated dependencies [7215222]
+- Updated dependencies [73f0dc1]
+- Updated dependencies [2eaa9b2]
+- Updated dependencies [0e19564]
+- Updated dependencies [52b2457]
+- Updated dependencies [3c1419c]
+- Updated dependencies [6f04cf7]
+- Updated dependencies [44428c1]
+- Updated dependencies [f9644c8]
+- Updated dependencies [27bc444]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [3a3acfd]
+- Updated dependencies [bf939c8]
+- Updated dependencies [05f29ce]
+- Updated dependencies [62d7171]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [5787f03]
+- Updated dependencies [b050ada]
+- Updated dependencies [b4bc121]
+- Updated dependencies [e0d9777]
+- Updated dependencies [93d0245]
+- Updated dependencies [406e42d]
+- Updated dependencies [bdc3bec]
+- Updated dependencies [ea96f00]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [296702b]
+- Updated dependencies [79d4a8a]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [eb67f01]
+- Updated dependencies [b62e99d]
+- Updated dependencies [9206612]
+- Updated dependencies [da76325]
+- Updated dependencies [c91ec6a]
+- Updated dependencies [e4fc714]
+- Updated dependencies [d9eca5b]
+- Updated dependencies [f9644c8]
+- Updated dependencies [c807eae]
+- Updated dependencies [b889a2d]
+- Updated dependencies [31cd7c7]
+- Updated dependencies [c9b8dbc]
+- Updated dependencies [ccfe8f2]
+- Updated dependencies [88afe55]
+- Updated dependencies [d051be3]
+- Updated dependencies [296702b]
+- Updated dependencies [9e99dc2]
+- Updated dependencies [a392c9d]
+- Updated dependencies [c96eb1e]
+- Updated dependencies [bf939c8]
+- Updated dependencies [fb0c1e0]
+- Updated dependencies [0cc333f]
+- Updated dependencies [ef524ae]
+- Updated dependencies [27db73a]
+- Updated dependencies [c290766]
+- Updated dependencies [4eb4072]
+- Updated dependencies [5506334]
+- Updated dependencies [fabaffa]
+- Updated dependencies [63f03d8]
+- Updated dependencies [2644e21]
+- Updated dependencies [aae07d5]
+- Updated dependencies [f29a7e5]
+- Updated dependencies [f5c1200]
+- Updated dependencies [7e09c25]
+- Updated dependencies [4ccd747]
+- Updated dependencies [2dd2c9a]
+- Updated dependencies [8531dbc]
+- Updated dependencies [c9df45d]
+- Updated dependencies [e6c6550]
+- Updated dependencies [ac7dfa5]
+- Updated dependencies [eba26b0]
+- Updated dependencies [07cf1a6]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b517ba]
+- Updated dependencies [a21c2b1]
+- Updated dependencies [05f29ce]
+- Updated dependencies [3a39de4]
+- Updated dependencies [2d3f975]
+- Updated dependencies [377ed2e]
+- Updated dependencies [27db73a]
+- Updated dependencies [b5dad27]
+- Updated dependencies [31333fe]
+- Updated dependencies [459adc1]
+- Updated dependencies [4be2752]
+- Updated dependencies [ea96f00]
+- Updated dependencies [297444f]
+- Updated dependencies [8e05b9f]
+- Updated dependencies [db53c49]
+- Updated dependencies [70cf1f6]
+- Updated dependencies [c77dda1]
+- Updated dependencies [a895ff7]
+- Updated dependencies [3568a7d]
+- Updated dependencies [de123af]
+- Updated dependencies [44428c1]
+- Updated dependencies [3a23980]
+- Updated dependencies [d330079]
+- Updated dependencies [020efa4]
+- Updated dependencies [9996514]
+- Updated dependencies [8188b94]
+- Updated dependencies [8917071]
+- Updated dependencies [a8e8031]
+- Updated dependencies [54c136f]
+- Updated dependencies [0ac8fc1]
+- Updated dependencies [e47e504]
+- Updated dependencies [e983617]
+- Updated dependencies [d7fb7b5]
+- Updated dependencies [fabaffa]
+- Updated dependencies [dc68878]
+- Updated dependencies [03f21ff]
+- Updated dependencies [2046585]
+- Updated dependencies [ba3dac1]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [b25ab29]
+- Updated dependencies [3d6d5c4]
+- Updated dependencies [7443506]
+- Updated dependencies [41c9fb1]
+- Updated dependencies [47bf645]
+- Updated dependencies [78b2326]
+- Updated dependencies [85aad98]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4a4eee4]
+- Updated dependencies [0c50753]
+- Updated dependencies [e6e2aea]
+- Updated dependencies [2d4ec67]
+- Updated dependencies [44428c1]
+- Updated dependencies [586f4df]
+- Updated dependencies [69eb9e6]
+- Updated dependencies [e4abce8]
+- Updated dependencies [3a70700]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [f6bfffb]
+- Updated dependencies [b60b78b]
+- Updated dependencies [4b222ad]
+- Updated dependencies [5711ea3]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [315dd96]
+- Updated dependencies [d2ff063]
+- Updated dependencies [734a0fa]
+- Updated dependencies [7a4afd1]
+- Updated dependencies [dbd1eea]
+- Updated dependencies [5290d7e]
+- Updated dependencies [6342ebe]
+- Updated dependencies [db53c49]
+- Updated dependencies [36505e5]
+- Updated dependencies [2974a32]
+- Updated dependencies [a4f8e7a]
+- Updated dependencies [e7b63ca]
+- Updated dependencies [ea96f00]
+- Updated dependencies [56dd0c8]
+- Updated dependencies [6af4e94]
+- Updated dependencies [447ada6]
+- Updated dependencies [d0271e4]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [1701963]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [30320ac]
+- Updated dependencies [5df17aa]
+- Updated dependencies [b7e63d5]
+- Updated dependencies [5a414ad]
+- Updated dependencies [c7bb8ab]
+- Updated dependencies [e15d370]
+- Updated dependencies [f53d52a]
+- Updated dependencies [b15a678]
+- Updated dependencies [4e42a10]
+- Updated dependencies [05f29ce]
+- Updated dependencies [0322780]
+- Updated dependencies [98a342a]
+- Updated dependencies [9b8d106]
+- Updated dependencies [f9644c8]
+- Updated dependencies [6519ab0]
+- Updated dependencies [5962306]
+- Updated dependencies [520a2d7]
+- Updated dependencies [bb5c07f]
+- Updated dependencies [ded7ce3]
+- Updated dependencies [80eb730]
+- Updated dependencies [8188b94]
+- Updated dependencies [f9644c8]
+- Updated dependencies [0714178]
+- Updated dependencies [44428c1]
+- Updated dependencies [b41ed73]
+- Updated dependencies [297444f]
+- Updated dependencies [e76cd4f]
+- Updated dependencies [dfb2347]
+- Updated dependencies [458e78a]
+- Updated dependencies [458e78a]
+- Updated dependencies [458e78a]
+- Updated dependencies [b9169a8]
+- Updated dependencies [52e8000]
+- Updated dependencies [c807eae]
+- Updated dependencies [06b3ece]
+- Updated dependencies [3b95c06]
+- Updated dependencies [24191dc]
+- Updated dependencies [37c79b5]
+- Updated dependencies [ef524ae]
+- Updated dependencies [0ec70ff]
+- Updated dependencies [f7c3e4e]
+- Updated dependencies [40181f0]
+- Updated dependencies [8e4602b]
+- Updated dependencies [42c7c32]
+- Updated dependencies [3ffedd4]
+- Updated dependencies [fd25a92]
+- Updated dependencies [07209f0]
+- Updated dependencies [447d8b1]
+- Updated dependencies [6b199ad]
+- Updated dependencies [5afe9d9]
+- Updated dependencies [1034e1d]
+- Updated dependencies [89a7782]
+- Updated dependencies [07209f0]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b9901d]
+- Updated dependencies [98a342a]
+- Updated dependencies [51df3a4]
+- Updated dependencies [ff959f3]
+- Updated dependencies [7f1f769]
+  - @statewalker/core.sdk@0.1.0
+  - @statewalker/system.files@0.1.0
+  - @statewalker/system.workbench@0.1.0
+  - @statewalker/core.shell.browser@0.1.0
+  - @statewalker/core.ui.view-shadcn@0.1.0
+  - @statewalker/system.l10n@0.1.0

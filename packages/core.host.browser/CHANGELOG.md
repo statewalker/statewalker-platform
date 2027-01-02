@@ -1,0 +1,206 @@
+# @statewalker/core.host.browser
+
+## 0.1.0
+
+### Minor Changes
+
+- 5723ec7: They run on CellB 0.31.2, which closes a host while its objects write with no error, so the platform's patch of CellB 0.30 is gone.
+  
+  - Data a host kept with CellB 0.30 opens as before and stays in its storage format; CellB logs one warning that this format is deprecated. New data is kept in workerd's format.
+  - There is no way back in place: CellB 0.30 fails on data that 0.31 opened once. Keep a copy of a server's data before updating it.
+  - A Worker's modules see workerd's `import.meta`: before the compatibility date 2026-11-17 it has no `url`.
+  - An application's own server, and the browser host, reach models and services on this machine and its network, as before: CellB 0.31 allows public addresses only by default.
+  - A Worker in a browser finds the origin's private file system through `core.host.browser`: its `navigator` is workerd's now, which has no `storage`.
+- 27db73a: A command that fails says why.
+  
+  - `core.sdk`: `StorageError` is a storage's refusal in words for the person; the runtime's code `storage-refused` carries it. The adapter `FailedCommands` has the commands a member ran that failed lately, which the Problems view lists.
+  - `core.host`: an unexpected error (`internal`) names its command and a reference to the log, and tells a person who administers the runtime its first line, without paths, credentials and keys.
+  - `core.host.browser`: `DirectoryFiles` says so when the browser forbids a write in a `.git` of a picked folder; its `mkdir` made nothing and told nothing.
+- aae07d5: First release of the platform's packages on npm (statewalker/statewalker-root#952): the core packages (`core.sdk`, `core.host` and its three hosts, `core.shell.browser`, `core.ui.view-shadcn`), the application builder for Node (`devkit.app.node`) and the `system.*` fragments, enough for an application to build and boot from npm.
+- 27db73a: Git works in a folder of the person's computer, where the browser allows no `.git`: the workspace keeps the history.
+  
+  - `system.files`: the `.git`s made in a picked folder are kept in the workspace and found in their folders by every operation; `ProjectFiles.keepsGit` says so of a Mount, and a runtime's export carries them. Unmounting the folder says that its history stays; one picked by a browser that forgot it is offered the histories whose files it has (`mount-storage`, `configure-mount`).
+  - `core.host.browser`: `folderHandles.keep(folder)` answers the key a picked folder has, the same when it is picked again.
+  - `core.host.browser`: a folder of the computer moves whole or not at all. One with a `.git` made by git there lost it in a rename, a move or a deletion to the trash.
+  - `core.shell.browser`: picking a folder that was picked before keeps its key, so what the workspace keeps about it is found.
+- 459adc1: Folders with thousands of files open in about a second, and clicks no longer wait for them.
+  
+  - A storage's listing goes in pages of up to 2 000 entries, and the folder is read once for all of them (`pagedList`, `@statewalker/core.sdk/files`).
+  - A folder kept by the browser asks for its files' sizes and dates 64 at a time (`DirectoryFiles`, `@statewalker/core.host.browser`).
+  - The explorer, its breadcrumb and the file panels list a folder again only after a change in it, not after any change in the workspace.
+  - `Resource.memo` no longer keeps a promise that failed: a file read while its storage was away opens once the storage is back.
+- 44428c1: An application that runs in a browser tab moves to a server while it runs: File > Move to… stops it in the tab and opens it on the server, with its files, its search and its jobs half done. It goes on there when the browser is closed. The server's keeper says who may bring applications (`AUTH_ARRIVALS` in `settings.env`), and nobody may until then.
+- 8188b94: A large folder of a slow disk shows its names at once, and the sizes and dates when the disk has told them.
+  
+  - `ProjectFiles.entries(path)` lists a folder soon, a file's size and date left out where the storage takes long to tell them (`namesFirst`, `@statewalker/core.sdk/files`). The explorer shows it, then lists the folder whole.
+  - A folder the browser holds gives its entries as they are known, and a page of a listing is answered after 5 s at the latest: a listing that took more than 30 s failed.
+  - A file somebody asks for goes before the sizes of a listing.
+- 54c136f: A platform in the browser tab needs no login, and a deployment has no development sign-in.
+  
+  - The tab's worker signs its own page in (`POST /auth/local`, answered by `serveBrowserHost` and never by the application's Worker). It no longer sets `AUTH_DEV`.
+  - `buildWorkerd()` and `buildCloudflare()` leave `POST /auth/dev-login` out of the Worker, so `AUTH_DEV` opens nothing there. `{ devLogin: true }` keeps it: `runOnHost` and `serve` build with it. A deployment that relied on `AUTH_DEV` gets invite links instead (`statewalker-invite`).
+- 44428c1: An application that runs in a browser tab opens without a network: its page and code are kept in the browser, a new version is used once no other page of it is open, and the person is told when the browser may clear what it keeps.
+- f53d52a: An application can ship files for a fragment's server part, such as a model's tables: they are in its folder `shipped/<fragment id>/`, the builds take them to every host, and a fragment that declares `bindings: { shipped: true }` reads its own with `ctx.shipped.read(file, range?)`.
+- 80eb730: Whoever opens a page without an account can press Start in This Browser: the application runs there alone, also without a network, under a name made from the browser's key, and the menu of applications lists those in the browser beside those on the server. Visitors may move one to the server later, where `AUTH_ARRIVALS` lets them and they have room, and take it back. In Settings > People a keeper finds everybody's applications, keys and storage, deletes applications, keys and accounts, sets limits, and cleans up visitors who did nothing for a while, once or every night
+- 44428c1: An application that runs on a server can be taken offline: Settings > Where it runs > Take Offline moves it, running, into the browser, and Bring Back returns it with what was done there. Meanwhile the server's page says who has it and since when, and can take its own copy back; the browser then keeps its work as an application of its own.
+
+### Patch Changes
+
+- ef524ae: A page stays connected when a fragment is installed into an application that runs in its own tab: the worker tells the page that its connection ended, and the page connects again.
+- 3a39de4: A page draws the views of fragments installed at run time, without having been built with them.
+  
+  - `appBuilder` has the option `installedClients`, off by default. With it, `buildWeb` writes the modules the page shares with installed client halves, and the page runs them for the runtime's owner. They run with the owner's session: see "Views of installed fragments" in `docs/reference/run-time-loading.md` before you turn it on.
+  - `clientModules()` and `attach()` give an installed archive's client half as `archives/<id>/<hash>.js`, with its `hash`. The new public method `clientHalf(id, hash)` gives its code. `clientModules()` returns a promise inside a runtime.
+  - An archive's client half bundles its libraries, except those in `PAGE_SPECIFIERS`. Build archives with a client half again.
+  - A client half that does not run no longer stops the page: its views say why.
+  - In a browser tab, the page can connect to a supervised runtime.
+- 69eb9e6: A page open for longer than its session (an hour) keeps working (statewalker-platform#599): it signs in again ten minutes before the session ends, or when a call is refused for its token after the computer slept, and its views' connection moves to the new session once what runs on it is answered. The links it narrowed (a sandbox's) follow. A person the host does not know any more is told that they have no access, instead of a server that does not answer. A tab that runs the platform itself gets a token that lasts as long as the tab. `SESSION_TTL` (core.sdk) says how long a session holds.
+- 711d63a: In a browser tab, a Worker that a fragment loads runs in a Dedicated Worker of its own (CellB's isolate worker, which `buildWeb` puts beside the host worker as `cellb-isolate.js`): one that never yields can be ended, and stops nothing else. The platform's own loaded code stays in the host's realm, with what it stored (statewalker-platform#820).
+- Updated dependencies [e22d5d6]
+- Updated dependencies [05f29ce]
+- Updated dependencies [7215222]
+- Updated dependencies [73f0dc1]
+- Updated dependencies [2eaa9b2]
+- Updated dependencies [0e19564]
+- Updated dependencies [3c1419c]
+- Updated dependencies [6f04cf7]
+- Updated dependencies [44428c1]
+- Updated dependencies [f9644c8]
+- Updated dependencies [1c1019d]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [62d7171]
+- Updated dependencies [5787f03]
+- Updated dependencies [b050ada]
+- Updated dependencies [e0d9777]
+- Updated dependencies [406e42d]
+- Updated dependencies [79d4a8a]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b62e99d]
+- Updated dependencies [9206612]
+- Updated dependencies [da76325]
+- Updated dependencies [e4fc714]
+- Updated dependencies [d9eca5b]
+- Updated dependencies [f9644c8]
+- Updated dependencies [c9b8dbc]
+- Updated dependencies [9e99dc2]
+- Updated dependencies [a392c9d]
+- Updated dependencies [fb0c1e0]
+- Updated dependencies [ef524ae]
+- Updated dependencies [27db73a]
+- Updated dependencies [4eb4072]
+- Updated dependencies [63f03d8]
+- Updated dependencies [2644e21]
+- Updated dependencies [aae07d5]
+- Updated dependencies [f29a7e5]
+- Updated dependencies [4ccd747]
+- Updated dependencies [8531dbc]
+- Updated dependencies [ec68aa4]
+- Updated dependencies [c9df45d]
+- Updated dependencies [e6c6550]
+- Updated dependencies [ac7dfa5]
+- Updated dependencies [75919ce]
+- Updated dependencies [e48e682]
+- Updated dependencies [07cf1a6]
+- Updated dependencies [6b517ba]
+- Updated dependencies [9b8d106]
+- Updated dependencies [a21c2b1]
+- Updated dependencies [3a39de4]
+- Updated dependencies [2d3f975]
+- Updated dependencies [377ed2e]
+- Updated dependencies [27db73a]
+- Updated dependencies [b5dad27]
+- Updated dependencies [459adc1]
+- Updated dependencies [4be2752]
+- Updated dependencies [297444f]
+- Updated dependencies [8e05b9f]
+- Updated dependencies [70cf1f6]
+- Updated dependencies [c77dda1]
+- Updated dependencies [a895ff7]
+- Updated dependencies [3568a7d]
+- Updated dependencies [615636d]
+- Updated dependencies [de123af]
+- Updated dependencies [44428c1]
+- Updated dependencies [020efa4]
+- Updated dependencies [9996514]
+- Updated dependencies [8188b94]
+- Updated dependencies [8917071]
+- Updated dependencies [54c136f]
+- Updated dependencies [2046585]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [b25ab29]
+- Updated dependencies [7443506]
+- Updated dependencies [41c9fb1]
+- Updated dependencies [47bf645]
+- Updated dependencies [78b2326]
+- Updated dependencies [85aad98]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4a4eee4]
+- Updated dependencies [0c50753]
+- Updated dependencies [69eb9e6]
+- Updated dependencies [3a70700]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b60b78b]
+- Updated dependencies [4b222ad]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [315dd96]
+- Updated dependencies [d2ff063]
+- Updated dependencies [46455e2]
+- Updated dependencies [7a4afd1]
+- Updated dependencies [5290d7e]
+- Updated dependencies [6342ebe]
+- Updated dependencies [36505e5]
+- Updated dependencies [2974a32]
+- Updated dependencies [a4f8e7a]
+- Updated dependencies [ea96f00]
+- Updated dependencies [56dd0c8]
+- Updated dependencies [6af4e94]
+- Updated dependencies [9fdb4af]
+- Updated dependencies [447ada6]
+- Updated dependencies [d0271e4]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [30320ac]
+- Updated dependencies [5df17aa]
+- Updated dependencies [5a414ad]
+- Updated dependencies [c7bb8ab]
+- Updated dependencies [f53d52a]
+- Updated dependencies [b15a678]
+- Updated dependencies [0322780]
+- Updated dependencies [9b8d106]
+- Updated dependencies [f9644c8]
+- Updated dependencies [5962306]
+- Updated dependencies [ded7ce3]
+- Updated dependencies [80eb730]
+- Updated dependencies [8188b94]
+- Updated dependencies [f9644c8]
+- Updated dependencies [44428c1]
+- Updated dependencies [b41ed73]
+- Updated dependencies [297444f]
+- Updated dependencies [e76cd4f]
+- Updated dependencies [dfb2347]
+- Updated dependencies [458e78a]
+- Updated dependencies [52e8000]
+- Updated dependencies [c807eae]
+- Updated dependencies [06b3ece]
+- Updated dependencies [42c7c32]
+- Updated dependencies [3ffedd4]
+- Updated dependencies [fd25a92]
+- Updated dependencies [fbf0c3b]
+- Updated dependencies [3e69c3e]
+- Updated dependencies [447d8b1]
+- Updated dependencies [6b199ad]
+- Updated dependencies [5afe9d9]
+- Updated dependencies [1034e1d]
+- Updated dependencies [4e210d4]
+- Updated dependencies [89a7782]
+- Updated dependencies [07209f0]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b9901d]
+- Updated dependencies [f29f334]
+- Updated dependencies [ff959f3]
+- Updated dependencies [7f1f769]
+  - @statewalker/core.sdk@0.1.0
+  - @statewalker/core.host@0.1.0

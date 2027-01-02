@@ -1,6 +1,6 @@
 {
   "name": "@statewalker/core.shell.browser",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "type": "module",
   "description": "The platform's shell in a browser page: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui; and, without React, how a page reaches its app runtime and serves its storages (`./connection`) and the vault's client half (`./vault`). An application's page entry calls `startPage`.",

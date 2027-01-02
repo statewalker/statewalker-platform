@@ -1,0 +1,292 @@
+# @statewalker/system.jobs
+
+## 0.1.0
+
+### Minor Changes
+
+- 1372063: The Jobs view opens in the column at the end, and a job under the list of jobs when it is open, so neither covers the view being worked in. An application's layout and the person's own choice still go first.
+- aae07d5: First release of the platform's packages on npm (statewalker/statewalker-root#952): the core packages (`core.sdk`, `core.host` and its three hosts, `core.shell.browser`, `core.ui.view-shadcn`), the application builder for Node (`devkit.app.node`) and the `system.*` fragments, enough for an application to build and boot from npm.
+- 2d3f975: A job may name the files and folders it works on: `ctx.jobs.start(Flow, { title, params, resources })`. The explorer shows its progress on them, through the jobs fragment. Whoever may read a file sees that something works on it; the job's title and the button that opens it are for those who see the job.
+- b25ab29: The page has one bar of icons at its start for the views around the documents, one view at a time on each side, and a new place under the documents (`zone: "below"`). What an application's layout opens at the end and below starts closed. The tools of a document are in its own tab, those without room in a "…" menu. A file's tab has its name alone unless two are alike. Close Tab closes the view in front, and the code editor has a context menu (`EditorTool.context`). The page uses the application's accent as its one accent. A job that is done is told in the bell's list alone, unless its setting says else.
+- 5962306: The smaller things people met as they carried out the use cases in the kitchen sink application.
+  
+  - `AccessApi.writer` and `ProjectChanges.writer` answer who made the last change of a file: `Writer`, a member and, when an agent wrote for them, the agent.
+  - `./addresses` of `system.files` has what an editor needs to offer files and headings: `best`, `slugsOf`, `isPicture`, `SHOWN`.
+  - New File… completes a name without an ending to a page (`.md`) and says so; Rename asks once more before a file loses its ending. Dialogs and notices say a file's name and folder, never its address.
+  - Enter in a one-line field of a view presses the only main button of its row.
+  - New File… (Alt+N) and the other keys of Alt and a letter work while a text is written.
+  - `system.agents` explains in Help how to choose a model and give its key.
+  - A supervised runtime whose code changes closes its connections before its facet is aborted, so that open pages connect to the new code.
+  - A slot's filling is asked for again each time the shown view's data has a new `outdated`.
+  - A job done within five seconds, which waited for nothing, is not told to its starter.
+  - A folder clicked in a project makes it the project its member works in.
+  - Settings shows a person's own options first, and says for whom each value is.
+
+### Patch Changes
+
+- 7215222: An agent can be held to chosen files: `withinFiles(token, files)` (`@statewalker/core.sdk/access/tokens`) narrows a token so that every other file is hidden from it, in commands, searches, the agent's file tools and shell, and the jobs it starts. `principal().agent` then also names the files; `agentOf` (`@statewalker/core.sdk/access`) gives the agent's name, and `heldToPart` says whether an agent is held to a part of a folder only, and `notHeldToPart(scope, projects)` leaves those projects out, for what runs the whole folder as the runtime's own work (`holdsAll` is the same of a list of masks). What a build wrote in the folder is files as others: who holds an agent to a part leaves the output folder out, as the chat does. `WITHOUT_COLLECTIONS` leaves out the files that say what an agent is held to, and makes no part of a folder. Two conversations of one member that run at once keep each its own files. A scope made for a narrowed caller within another's (`withCaller`) says who that one is, and changes mounts as that one. A held agent sees the jobs it started under the same files, and no others.
+- 9206612: Every command has one category and its tags, from one list of words.
+  
+  - Seven categories in place of 28: Files, Notes, Assistant, Development, Sharing, Activity and Workspace.
+  - A command that does something has one capability as its tag, `<subject>.<read|write|run|share|manage>`, with more detail or none (`git.write.branches`). One that only opens a view has its subject alone (`git`).
+  - **Changed:** tags made by other rules have new names: `files.organize` is `files.write.organize`, `git.inspect` is `git.read`. `docs/reference/command-tags.md` lists them all.
+  - `isCapability` and `CAPABILITY_ACTIONS` of `@statewalker/core.sdk` tell a capability from a tag for finding, for placing a view, or for the code (`agents.ask-first`).
+  - The assistant is told the subjects of each category beside the number of its commands.
+- f5c1200: The parts of a panel are drawn without frames, as development environments draw them: `Section` (a title with its actions, its content, a thin line from the part before) in place of cards, and editors that reach their panel's edges. A view asks for that with the class `sw-flush`.
+- c77dda1: Menus have named groups, in one declared order, with titles and submenus.
+  
+  - `menuGroup({ menu, id, title, submenu, order })` (`@statewalker/core.sdk`) declares a group of a menu; an item names it in `group` and its place there in `order`. An id is a dotted path: "open.storage" is inside "open". A group no one declares comes after the others.
+  - The workbench declares the groups of File, Edit and View; the explorer those of its "…" menu and its rows' context menu.
+  - A menu item in the menu `commands` shows only in the list of every command (Ctrl+P). Refresh and Collapse All moved there from File and View; Settings moved from View to File.
+  - `L10n.menuGroups` translates the titles (`menuGroups.<menu>.<id>`).
+  - `PointMenuEntry` has `heading` and `items` (a submenu).
+- f0bbe19: The fragments of an application follow the same rules.
+  
+  - `offerUndo(ctx, said, command, args)` of `@statewalker/system.workbench/undo` tells a member what they removed, with a button that brings it back.
+  - A fragment tells the search and the list of Ctrl+P about what it keeps that is no file with the adapter `Findable`; `FindThings` asks them all. Ctrl+P finds files too.
+  - `missingModel`, `modelMoves` and `noModel` of `@statewalker/system.agents/no-model`, and the page's `MissingNote`, say in one way that no model answers, with the button that mends it. A declared error's data may hold `actions`, which its notification shows as buttons.
+  - An action offered on files names the `group` of the menu it stands in: `FileAction.group` is required in TypeScript.
+  - A dialog's main button says what it does: Create, Rename, Open as Project.
+  - A key pressed right after a click acts on what was clicked.
+  - New icons, among them `activity`, `folder-sync`, `gauge`, `package`, `plug` and `rocket`.
+  - `serverInstance` of `@statewalker/core.host/testing` keeps the alarm a server part sets (`alarm()`).
+- b60b78b: Perspectives: an installed application brings its own places, and each person chooses between them.
+  
+  - A place takes views by the tags of the commands that open them (`takes`), and so does a group of the View menu. A view installed later finds its place by itself, and is marked as new.
+  - A fragment's `application` may have `places`, a `title` and an `icon`. With two sets of places or more, the page has a switch; `ChoosePerspective` keeps the choice of each member.
+  - `VIEW_TAGS`, `STANDARD_PLACES` and `VIEW_GROUPS` (`@statewalker/core.sdk`) are the broad tags, the usual places and the views read as tabs.
+  - View has Choose a Perspective… and Reset Layout. Views that no place of the perspective names are under Other Views.
+  - New fragments: `org.statewalker.household`, `org.statewalker.research`, `org.statewalker.development`.
+- 734a0fa: The peer range of `react` and `react-dom` is `^19.0.0`, which these packages need. It said `>=18`, but an install with React 18 failed.
+- a4f8e7a: What the agents' review of the kitchen sink found, mended. Undo keeps one's own words while others write in the page; Escape leaves a table's cells, and a closed dialog gives the keys back; a server that runs no scripts says so in the page, the schedule and the deployment; notices of processes say how a run ended (`JobInfo.outcome`) and go once their request is over; members who only read are asked in dialogs too, and tick no tasks; a chart follows its table; a live cell says that it can't ask the network; the view of deployments has the visitors' address to open and copy.
+- 4e42a10: Showing a view that is already open behind another tab brings it to the front: from the menus, their keys, the status and activity bars, a notification's button, the explorer's context menu and the Jobs list. Only the page that asked moves, except for the commands that already brought their view forward on every page (opening an editor, a chat or a process view). `Workbench.focus(surfaceId, { user, page })` brings a view to the front on one page of one member, and `Workbench.focusOutput` does it for a command's output.
+- 5afe9d9: A view can hold what other commands show.
+  
+  - A view type declares `slots`, drawn with the `slot(id, name)` builder. `ctx.runtime.run(Command, args, { target: { slot, in: viewId } })` shows the command's view there, as a copy of its own; the command needs no change when it opens its view with `ctx.get(Views).open` and returns the id that gives. A target may also be a place on the page.
+  - The runtime records what is in what: the same call or view is not shown inside itself, views go 3 slots deep, and an outermost view holds 20. A link stands for what is not shown.
+  - `CommandScope` has `target` and `within`; `ViewsApi.open` takes the call's place, and `ViewsApi.admit` is new and optional.
+  - `ViewsApi.update(id, fields, { copies: true })` reaches a view's copies in slots too. Within a call with a target, `ctx.get(Views)` takes the id the call gave its view for the copy's: a subscription that outlives the call uses `workspace.require(Views)`.
+  - The commands that open Git, Problems, Comparison, Preview, Versions, Sync and Jobs views answer with the id of the view they opened, in a slot too.
+- Updated dependencies [e22d5d6]
+- Updated dependencies [05f29ce]
+- Updated dependencies [7215222]
+- Updated dependencies [73f0dc1]
+- Updated dependencies [2eaa9b2]
+- Updated dependencies [0e19564]
+- Updated dependencies [52b2457]
+- Updated dependencies [3c1419c]
+- Updated dependencies [6f04cf7]
+- Updated dependencies [44428c1]
+- Updated dependencies [f9644c8]
+- Updated dependencies [27bc444]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [3a3acfd]
+- Updated dependencies [bf939c8]
+- Updated dependencies [05f29ce]
+- Updated dependencies [62d7171]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [5787f03]
+- Updated dependencies [b050ada]
+- Updated dependencies [b4bc121]
+- Updated dependencies [e0d9777]
+- Updated dependencies [93d0245]
+- Updated dependencies [406e42d]
+- Updated dependencies [bdc3bec]
+- Updated dependencies [ea96f00]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [296702b]
+- Updated dependencies [79d4a8a]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [eb67f01]
+- Updated dependencies [b62e99d]
+- Updated dependencies [9206612]
+- Updated dependencies [da76325]
+- Updated dependencies [c91ec6a]
+- Updated dependencies [e4fc714]
+- Updated dependencies [d9eca5b]
+- Updated dependencies [f9644c8]
+- Updated dependencies [c807eae]
+- Updated dependencies [b889a2d]
+- Updated dependencies [31cd7c7]
+- Updated dependencies [c9b8dbc]
+- Updated dependencies [ccfe8f2]
+- Updated dependencies [88afe55]
+- Updated dependencies [d051be3]
+- Updated dependencies [296702b]
+- Updated dependencies [9e99dc2]
+- Updated dependencies [a392c9d]
+- Updated dependencies [c96eb1e]
+- Updated dependencies [bf939c8]
+- Updated dependencies [fb0c1e0]
+- Updated dependencies [0cc333f]
+- Updated dependencies [ef524ae]
+- Updated dependencies [27db73a]
+- Updated dependencies [c290766]
+- Updated dependencies [4eb4072]
+- Updated dependencies [5506334]
+- Updated dependencies [fabaffa]
+- Updated dependencies [63f03d8]
+- Updated dependencies [2644e21]
+- Updated dependencies [aae07d5]
+- Updated dependencies [f29a7e5]
+- Updated dependencies [f5c1200]
+- Updated dependencies [7e09c25]
+- Updated dependencies [4ccd747]
+- Updated dependencies [2dd2c9a]
+- Updated dependencies [8531dbc]
+- Updated dependencies [c9df45d]
+- Updated dependencies [e6c6550]
+- Updated dependencies [ac7dfa5]
+- Updated dependencies [eba26b0]
+- Updated dependencies [07cf1a6]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b517ba]
+- Updated dependencies [a21c2b1]
+- Updated dependencies [05f29ce]
+- Updated dependencies [3a39de4]
+- Updated dependencies [2d3f975]
+- Updated dependencies [377ed2e]
+- Updated dependencies [27db73a]
+- Updated dependencies [b5dad27]
+- Updated dependencies [31333fe]
+- Updated dependencies [459adc1]
+- Updated dependencies [4be2752]
+- Updated dependencies [ea96f00]
+- Updated dependencies [297444f]
+- Updated dependencies [8e05b9f]
+- Updated dependencies [db53c49]
+- Updated dependencies [70cf1f6]
+- Updated dependencies [c77dda1]
+- Updated dependencies [a895ff7]
+- Updated dependencies [3568a7d]
+- Updated dependencies [de123af]
+- Updated dependencies [44428c1]
+- Updated dependencies [3a23980]
+- Updated dependencies [d330079]
+- Updated dependencies [020efa4]
+- Updated dependencies [9996514]
+- Updated dependencies [8188b94]
+- Updated dependencies [8917071]
+- Updated dependencies [a8e8031]
+- Updated dependencies [54c136f]
+- Updated dependencies [0ac8fc1]
+- Updated dependencies [e47e504]
+- Updated dependencies [e983617]
+- Updated dependencies [d7fb7b5]
+- Updated dependencies [fabaffa]
+- Updated dependencies [dc68878]
+- Updated dependencies [03f21ff]
+- Updated dependencies [2046585]
+- Updated dependencies [ba3dac1]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [b25ab29]
+- Updated dependencies [3d6d5c4]
+- Updated dependencies [7443506]
+- Updated dependencies [41c9fb1]
+- Updated dependencies [47bf645]
+- Updated dependencies [78b2326]
+- Updated dependencies [85aad98]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4a4eee4]
+- Updated dependencies [0c50753]
+- Updated dependencies [e6e2aea]
+- Updated dependencies [2d4ec67]
+- Updated dependencies [44428c1]
+- Updated dependencies [586f4df]
+- Updated dependencies [69eb9e6]
+- Updated dependencies [e4abce8]
+- Updated dependencies [3a70700]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [f6bfffb]
+- Updated dependencies [b60b78b]
+- Updated dependencies [4b222ad]
+- Updated dependencies [5711ea3]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [315dd96]
+- Updated dependencies [d2ff063]
+- Updated dependencies [734a0fa]
+- Updated dependencies [7a4afd1]
+- Updated dependencies [dbd1eea]
+- Updated dependencies [5290d7e]
+- Updated dependencies [6342ebe]
+- Updated dependencies [db53c49]
+- Updated dependencies [36505e5]
+- Updated dependencies [2974a32]
+- Updated dependencies [a4f8e7a]
+- Updated dependencies [e7b63ca]
+- Updated dependencies [ea96f00]
+- Updated dependencies [56dd0c8]
+- Updated dependencies [6af4e94]
+- Updated dependencies [447ada6]
+- Updated dependencies [d0271e4]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [1701963]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [30320ac]
+- Updated dependencies [5df17aa]
+- Updated dependencies [b7e63d5]
+- Updated dependencies [5a414ad]
+- Updated dependencies [c7bb8ab]
+- Updated dependencies [e15d370]
+- Updated dependencies [f53d52a]
+- Updated dependencies [b15a678]
+- Updated dependencies [4e42a10]
+- Updated dependencies [05f29ce]
+- Updated dependencies [0322780]
+- Updated dependencies [98a342a]
+- Updated dependencies [9b8d106]
+- Updated dependencies [f9644c8]
+- Updated dependencies [6519ab0]
+- Updated dependencies [5962306]
+- Updated dependencies [520a2d7]
+- Updated dependencies [bb5c07f]
+- Updated dependencies [ded7ce3]
+- Updated dependencies [80eb730]
+- Updated dependencies [8188b94]
+- Updated dependencies [f9644c8]
+- Updated dependencies [0714178]
+- Updated dependencies [44428c1]
+- Updated dependencies [b41ed73]
+- Updated dependencies [297444f]
+- Updated dependencies [e76cd4f]
+- Updated dependencies [dfb2347]
+- Updated dependencies [458e78a]
+- Updated dependencies [458e78a]
+- Updated dependencies [458e78a]
+- Updated dependencies [b9169a8]
+- Updated dependencies [52e8000]
+- Updated dependencies [c807eae]
+- Updated dependencies [06b3ece]
+- Updated dependencies [3b95c06]
+- Updated dependencies [24191dc]
+- Updated dependencies [37c79b5]
+- Updated dependencies [ef524ae]
+- Updated dependencies [0ec70ff]
+- Updated dependencies [f7c3e4e]
+- Updated dependencies [40181f0]
+- Updated dependencies [8e4602b]
+- Updated dependencies [42c7c32]
+- Updated dependencies [3ffedd4]
+- Updated dependencies [fd25a92]
+- Updated dependencies [07209f0]
+- Updated dependencies [447d8b1]
+- Updated dependencies [6b199ad]
+- Updated dependencies [5afe9d9]
+- Updated dependencies [1034e1d]
+- Updated dependencies [89a7782]
+- Updated dependencies [07209f0]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b9901d]
+- Updated dependencies [98a342a]
+- Updated dependencies [51df3a4]
+- Updated dependencies [ff959f3]
+- Updated dependencies [7f1f769]
+  - @statewalker/core.sdk@0.1.0
+  - @statewalker/system.files@0.1.0
+  - @statewalker/system.workbench@0.1.0
+  - @statewalker/core.shell.browser@0.1.0
+  - @statewalker/core.ui.view-shadcn@0.1.0
+  - @statewalker/system.l10n@0.1.0

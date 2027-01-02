@@ -1,6 +1,6 @@
 {
   "name": "@statewalker/core.sdk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "type": "module",
   "description": "What fragments are written against, free of any host: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API; how a fragment describes its views (`./a2ui`) and the contract of its client half (`./client`); who may do what (`./access`) and the storages a host can open (`./files`).",

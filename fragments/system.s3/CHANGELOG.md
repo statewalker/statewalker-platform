@@ -1,0 +1,242 @@
+# @statewalker/system.s3
+
+## 0.1.0
+
+### Minor Changes
+
+- aae07d5: First release of the platform's packages on npm (statewalker/statewalker-root#952): the core packages (`core.sdk`, `core.host` and its three hosts, `core.shell.browser`, `core.ui.view-shadcn`), the application builder for Node (`devkit.app.node`) and the `system.*` fragments, enough for an application to build and boot from npm.
+- c77dda1: Menus have named groups, in one declared order, with titles and submenus.
+  
+  - `menuGroup({ menu, id, title, submenu, order })` (`@statewalker/core.sdk`) declares a group of a menu; an item names it in `group` and its place there in `order`. An id is a dotted path: "open.storage" is inside "open". A group no one declares comes after the others.
+  - The workbench declares the groups of File, Edit and View; the explorer those of its "…" menu and its rows' context menu.
+  - A menu item in the menu `commands` shows only in the list of every command (Ctrl+P). Refresh and Collapse All moved there from File and View; Settings moved from View to File.
+  - `L10n.menuGroups` translates the titles (`menuGroups.<menu>.<id>`).
+  - `PointMenuEntry` has `heading` and `items` (a submenu).
+- 7443506: The explorer shows one tree of folders, and a storage is mounted, configured and connected again from any folder of it.
+  
+  - Storages stand in the tree at their mount points, also inside each other's folders. File panels go up to the top of the tree.
+  - Every folder has a Mount button that lists the kinds of storage. Every storage has Reconnect and Configure, also where it says why it does not answer.
+  - Settings › Files › Mounts lists the storages with the same buttons and forms. The S3 page left the settings, as its form is there.
+  - An S3 bucket is a kind of storage (`s3`): `AddConnection` and `EditConnection` ask with the common form.
+  - File › Storage › Mount Storage… replaces Mount a Local Folder…, Mount Browser Storage, Add S3 Storage… and Grant Folder Access Again.
+  - A menu item's `page` can be `reconnect`: the page asks for access to a picked folder before the command runs.
+  - `MountStorage` takes the mount's own `name`, and `ask` to show the form filled with the given values.
+  - The page's kit draws the icon `memory-stick`.
+- ee315e2: A storage that does not answer says why in plain words, with what to change, in its notifications and on the S3 Storages page; what S3 said is shown beneath it there.
+- 3ffedd4: What people met as they carried out the use cases (`docs/use-cases.md`) in the kitchen sink application.
+  
+  - Each member has a main explorer and File Properties of their own: `isMainExplorer`, `isExplorerId` and `isProperties` tell their views, whose ids are `explorer` and `properties` for the owner, `explorer:<name>` and `properties:<name>` for another member. `AccessApi.who` answers the caller's user and level.
+  - Somebody who only reads opens files and folders, in editors that say so (`InstanceContext.reading`). Once they may write, their page starts again, so that nothing they type is refused.
+  - `Workbench.onActive` tells whose page brought a view to the front.
+  - The model's key is set in Settings beside the model; `configured` says whether both are there, `needs` which is missing. A setting with `scope: "user"` is offered for its user alone.
+  - Deleting several files goes on after one that fails and answers it in `failed`. A fragment that provides `FileDeletes` has the question say which other files go too.
+  - Edit's Cut, Copy, Paste and Delete act on the text while one is edited.
+  - An application built for a supervised host has its storage backends: `buildRuntimeRelease({ setup })`. S3 says `no-s3` where a host has none.
+  - A refused argument is named as it was written, with its slashes.
+
+### Patch Changes
+
+- 9206612: Every command has one category and its tags, from one list of words.
+  
+  - Seven categories in place of 28: Files, Notes, Assistant, Development, Sharing, Activity and Workspace.
+  - A command that does something has one capability as its tag, `<subject>.<read|write|run|share|manage>`, with more detail or none (`git.write.branches`). One that only opens a view has its subject alone (`git`).
+  - **Changed:** tags made by other rules have new names: `files.organize` is `files.write.organize`, `git.inspect` is `git.read`. `docs/reference/command-tags.md` lists them all.
+  - `isCapability` and `CAPABILITY_ACTIONS` of `@statewalker/core.sdk` tell a capability from a tag for finding, for placing a view, or for the code (`agents.ask-first`).
+  - The assistant is told the subjects of each category beside the number of its commands.
+- f5c1200: The parts of a panel are drawn without frames, as development environments draw them: `Section` (a title with its actions, its content, a thin line from the part before) in place of cards, and editors that reach their panel's edges. A view asks for that with the class `sw-flush`.
+- fabaffa: The bell says a repeated notice in one line, with how often it came. The help has the CORS rule a bucket needs, to copy.
+- f0bbe19: The fragments of an application follow the same rules.
+  
+  - `offerUndo(ctx, said, command, args)` of `@statewalker/system.workbench/undo` tells a member what they removed, with a button that brings it back.
+  - A fragment tells the search and the list of Ctrl+P about what it keeps that is no file with the adapter `Findable`; `FindThings` asks them all. Ctrl+P finds files too.
+  - `missingModel`, `modelMoves` and `noModel` of `@statewalker/system.agents/no-model`, and the page's `MissingNote`, say in one way that no model answers, with the button that mends it. A declared error's data may hold `actions`, which its notification shows as buttons.
+  - An action offered on files names the `group` of the menu it stands in: `FileAction.group` is required in TypeScript.
+  - A dialog's main button says what it does: Create, Rename, Open as Project.
+  - A key pressed right after a click acts on what was clicked.
+  - New icons, among them `activity`, `folder-sync`, `gauge`, `package`, `plug` and `rocket`.
+  - `serverInstance` of `@statewalker/core.host/testing` keeps the alarm a server part sets (`alarm()`).
+- f0bbe19: An application groups its views in places.
+  
+  - `Application.places` names them, each with a title, an icon and the commands of its views; `describe()` tells them. The page shows one at a time: the open files stay, and each place comes back as it was left. Without `places` nothing changes.
+  - Views that belong together (`tabs`) share one button and open as tabs.
+  - S3 Storages, Fragments and Model Usage are pages of the settings, which Ctrl+P finds too; Two File Panes is in the File menu.
+- Updated dependencies [e22d5d6]
+- Updated dependencies [05f29ce]
+- Updated dependencies [7215222]
+- Updated dependencies [73f0dc1]
+- Updated dependencies [2eaa9b2]
+- Updated dependencies [0e19564]
+- Updated dependencies [52b2457]
+- Updated dependencies [3c1419c]
+- Updated dependencies [6f04cf7]
+- Updated dependencies [44428c1]
+- Updated dependencies [f9644c8]
+- Updated dependencies [27bc444]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [bf939c8]
+- Updated dependencies [05f29ce]
+- Updated dependencies [62d7171]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [5787f03]
+- Updated dependencies [b050ada]
+- Updated dependencies [e0d9777]
+- Updated dependencies [406e42d]
+- Updated dependencies [bdc3bec]
+- Updated dependencies [ea96f00]
+- Updated dependencies [9f71cb7]
+- Updated dependencies [296702b]
+- Updated dependencies [79d4a8a]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b62e99d]
+- Updated dependencies [9206612]
+- Updated dependencies [da76325]
+- Updated dependencies [c91ec6a]
+- Updated dependencies [0da8aea]
+- Updated dependencies [e4fc714]
+- Updated dependencies [d9eca5b]
+- Updated dependencies [f9644c8]
+- Updated dependencies [c807eae]
+- Updated dependencies [b889a2d]
+- Updated dependencies [31cd7c7]
+- Updated dependencies [c9b8dbc]
+- Updated dependencies [ccfe8f2]
+- Updated dependencies [88afe55]
+- Updated dependencies [d051be3]
+- Updated dependencies [9e99dc2]
+- Updated dependencies [a392c9d]
+- Updated dependencies [fb0c1e0]
+- Updated dependencies [ef524ae]
+- Updated dependencies [27db73a]
+- Updated dependencies [c290766]
+- Updated dependencies [4eb4072]
+- Updated dependencies [5506334]
+- Updated dependencies [fabaffa]
+- Updated dependencies [63f03d8]
+- Updated dependencies [2644e21]
+- Updated dependencies [aae07d5]
+- Updated dependencies [f29a7e5]
+- Updated dependencies [f5c1200]
+- Updated dependencies [7e09c25]
+- Updated dependencies [4ccd747]
+- Updated dependencies [2dd2c9a]
+- Updated dependencies [8531dbc]
+- Updated dependencies [c9df45d]
+- Updated dependencies [e6c6550]
+- Updated dependencies [ac7dfa5]
+- Updated dependencies [eba26b0]
+- Updated dependencies [07cf1a6]
+- Updated dependencies [6b517ba]
+- Updated dependencies [a21c2b1]
+- Updated dependencies [3a39de4]
+- Updated dependencies [2d3f975]
+- Updated dependencies [377ed2e]
+- Updated dependencies [27db73a]
+- Updated dependencies [b5dad27]
+- Updated dependencies [31333fe]
+- Updated dependencies [459adc1]
+- Updated dependencies [4be2752]
+- Updated dependencies [ea96f00]
+- Updated dependencies [297444f]
+- Updated dependencies [8e05b9f]
+- Updated dependencies [db53c49]
+- Updated dependencies [70cf1f6]
+- Updated dependencies [c77dda1]
+- Updated dependencies [a895ff7]
+- Updated dependencies [3568a7d]
+- Updated dependencies [de123af]
+- Updated dependencies [44428c1]
+- Updated dependencies [3a23980]
+- Updated dependencies [d330079]
+- Updated dependencies [020efa4]
+- Updated dependencies [9996514]
+- Updated dependencies [8188b94]
+- Updated dependencies [8917071]
+- Updated dependencies [a8e8031]
+- Updated dependencies [0ac8fc1]
+- Updated dependencies [e47e504]
+- Updated dependencies [03f21ff]
+- Updated dependencies [2046585]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [b25ab29]
+- Updated dependencies [7443506]
+- Updated dependencies [41c9fb1]
+- Updated dependencies [47bf645]
+- Updated dependencies [78b2326]
+- Updated dependencies [85aad98]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4a4eee4]
+- Updated dependencies [0c50753]
+- Updated dependencies [69eb9e6]
+- Updated dependencies [e4abce8]
+- Updated dependencies [3a70700]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [2d4ec67]
+- Updated dependencies [b60b78b]
+- Updated dependencies [4b222ad]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [315dd96]
+- Updated dependencies [d2ff063]
+- Updated dependencies [734a0fa]
+- Updated dependencies [7a4afd1]
+- Updated dependencies [dbd1eea]
+- Updated dependencies [5290d7e]
+- Updated dependencies [6342ebe]
+- Updated dependencies [db53c49]
+- Updated dependencies [36505e5]
+- Updated dependencies [2974a32]
+- Updated dependencies [a4f8e7a]
+- Updated dependencies [ea96f00]
+- Updated dependencies [56dd0c8]
+- Updated dependencies [6af4e94]
+- Updated dependencies [447ada6]
+- Updated dependencies [d0271e4]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [30320ac]
+- Updated dependencies [d330079]
+- Updated dependencies [5df17aa]
+- Updated dependencies [b7e63d5]
+- Updated dependencies [5a414ad]
+- Updated dependencies [f53d52a]
+- Updated dependencies [b15a678]
+- Updated dependencies [4e42a10]
+- Updated dependencies [0322780]
+- Updated dependencies [9b8d106]
+- Updated dependencies [f9644c8]
+- Updated dependencies [5962306]
+- Updated dependencies [520a2d7]
+- Updated dependencies [bb5c07f]
+- Updated dependencies [ded7ce3]
+- Updated dependencies [80eb730]
+- Updated dependencies [f9644c8]
+- Updated dependencies [44428c1]
+- Updated dependencies [b41ed73]
+- Updated dependencies [297444f]
+- Updated dependencies [e76cd4f]
+- Updated dependencies [dfb2347]
+- Updated dependencies [458e78a]
+- Updated dependencies [b9169a8]
+- Updated dependencies [52e8000]
+- Updated dependencies [c807eae]
+- Updated dependencies [06b3ece]
+- Updated dependencies [42c7c32]
+- Updated dependencies [3ffedd4]
+- Updated dependencies [fd25a92]
+- Updated dependencies [447d8b1]
+- Updated dependencies [6b199ad]
+- Updated dependencies [5afe9d9]
+- Updated dependencies [1034e1d]
+- Updated dependencies [89a7782]
+- Updated dependencies [07209f0]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b9901d]
+- Updated dependencies [ff959f3]
+- Updated dependencies [7f1f769]
+  - @statewalker/core.sdk@0.1.0
+  - @statewalker/system.files@0.1.0
+  - @statewalker/system.workbench@0.1.0
+  - @statewalker/system.explorer@0.1.0
+  - @statewalker/system.l10n@0.1.0

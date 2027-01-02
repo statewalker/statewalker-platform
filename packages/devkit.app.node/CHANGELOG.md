@@ -1,0 +1,331 @@
+# @statewalker/devkit.app.node
+
+## 0.1.0
+
+### Minor Changes
+
+- f9644c8: Each application has an ID and a name. The host lists those a person may open (`GET /applications`), the page writes the ID into its address (`#app=<id>`) and opens from it, and a menu beside the brand switches between them, makes another and renames one.
+- 1c1019d: The archive store and repository versions (statewalker-root#980). `ArchiveStoreCell` (one `STORE` object per host) keeps fragment archives by id and content hash, checks each half's hash on upload, and refuses to remove an archive an app runtime has installed, naming the runtimes. The runtime configuration gains a host-written `resolved` section, an optional field of format 2 (the previous release ignores it), whose set is the runtime's repository version (`describe().repository`). The store has a scope per owner until the publish policy is decided. `install` resolves a fragment from the store, `upgradeFragment` moves it to another archive, and `remove` releases it. The runtime answers `archives`, `uploadArchive` and `removeArchive`. `runtimeWorker` gives `ArchiveStoreDO` (`ARCHIVE_STORE_OBJECT`), the in-process host binds it, and the devkit's workerd host binds what an application's `wrangler.jsonc` binds. `install` is now async.
+- 4bd9aa4: Every host has a store for files too big for a fragment's instance (R2, or workerd's and CellB's own): a fragment that declares `bindings: { bigFiles: true }` reaches its files as `ctx.bigFiles` and `this.env.bigFiles`. `@statewalker/core.sdk/big-files` has a Workflow that downloads a file of the web into it, part by part, and goes on after a broken connection or a restart.
+  
+  A job whose step fails at once and is tried again hears before each try that it was cancelled, not only once the tries are used up.
+- 5723ec7: They run on CellB 0.31.2, which closes a host while its objects write with no error, so the platform's patch of CellB 0.30 is gone.
+  
+  - Data a host kept with CellB 0.30 opens as before and stays in its storage format; CellB logs one warning that this format is deprecated. New data is kept in workerd's format.
+  - There is no way back in place: CellB 0.30 fails on data that 0.31 opened once. Keep a copy of a server's data before updating it.
+  - A Worker's modules see workerd's `import.meta`: before the compatibility date 2026-11-17 it has no `url`.
+  - An application's own server, and the browser host, reach models and services on this machine and its network, as before: CellB 0.31 allows public addresses only by default.
+  - A Worker in a browser finds the origin's private file system through `core.host.browser`: its `navigator` is workerd's now, which has no `storage`.
+- a4fe4fa: `serverCommand(app, args)` installs an application on a server, on CellB on Node: `init`, `start`, `invite`, `backup` and `restore`, each on one folder. `cellbHost` starts an application's built Worker for `servePage`.
+- 79d4a8a: An application ships with installing on (statewalker-root#966), as the Code studio now does.
+  
+  - On a server where loaded code is not kept apart (CellB on Node or Bun), nothing is installed until its operator sets `STATEWALKER_INSTALLS=on`. `Fragments.installs` is `on`, `off` or `none`, no longer a boolean.
+  - The Fragments view says when an install brings views that run in the owner's page, where the application allows them, and a development build that has them for the first time needs the owner's consent.
+  - A runtime made before its application had `runtimeSupervisor` keeps what it stored.
+  - Of two development builds made in a row, the last one runs, also when the first was still to start.
+  - A share, a rule or any other change made while an install waits for its code stays: starting the code took it back before.
+  - A build that does not load, made after others that still waited, leaves what ran before them.
+  - `buildRuntimeRelease` leaves out the server parts of the catalog's fragments: 3 MB instead of 25 MB for the Code studio. `runtimeRelease.servers` writes the modules that installed server parts get. `serve(app, "workerd")` serves an application's page with workerd.
+- fb0c1e0: A server may let people in without an invite (`AUTH_OPEN`): whoever opens its page presses Start, the browser makes a key, and the host gives it a name. Until a keeper trusts such a visitor in Settings > People, no code that people write or choose runs for them on the host. A fragment that loads only the code it ships declares `bindings: { loader: "own" }`, which runs for everybody
+  
+  Folders of the server's own machine open in applications of its keepers only. Anybody else's that were mounted before no longer open: make that person a keeper, or mount the folder in an application of a keeper and share it. On a server with `STATEWALKER_SCRIPTS=off`, tests, Astro sites and fragments of projects no longer run or build either, as scripts already did not.
+- ef524ae: A fragment that declares the Worker Loader runs the Durable Object classes of the code it loads: `ctx.facets` starts each in a facet of the fragment's instance, with a SQLite storage of its own, and the loaded Worker's `getDurableObjectClass(name, { props })` gives the class. A facet is erased with its instance. `fragmentConfig(url, { archive: false })` leaves out the run on the built archive, whose instance has no facets (statewalker-platform#381).
+- aae07d5: First release of the platform's packages on npm (statewalker/statewalker-root#952): the core packages (`core.sdk`, `core.host` and its three hosts, `core.shell.browser`, `core.ui.view-shadcn`), the application builder for Node (`devkit.app.node`) and the `system.*` fragments, enough for an application to build and boot from npm.
+- f29a7e5: A new server is set up on its page: its first visitor takes a name and a passkey and becomes its keeper (`AUTH_SETUP`, which `init` writes). Keepers see the people of the server in Settings > People, invite them, give a new link to somebody who lost their key, and block. `invite --keeper` names a keeper on a server that has people
+- 93eaf6a: Fragment archives (statewalker-root#979): `buildFragmentArchive` builds one fragment alone into `fragment.json` plus a module per half (runtime, server, client) with content hashes. Platform modules (`@statewalker/core.*` and fragments' `/api` entries) stay imports that the host's shared-modules map must provide; other libraries are bundled. `buildSharedModules` builds that map with each module's imports, and `modulesFor` gives one code id only the modules it reaches. `buildRepositoryArchives` builds a set of fragments against one map; `pnpm run archives` runs it over `fragments/`.
+- ec68aa4: A fragment's code for Workers has a limit (statewalker-root#1119): 1 MB for its runtime half, which runs in the application's own object (`RUNTIME_CODE_LIMIT`), and 16 MB for its server half, a Worker of its own (`SERVER_CODE_LIMIT`), uncompressed. `buildFragmentArchive` fails over it and the archive store refuses the upload, each saying what to do. The archive store keeps an archive's code in several rows, so that a large half fits, and gives the halves asked for alone (`get`). Archives are now minified, with class names kept.
+- e6c6550: Fragment archives have stable file names and a manifest of version 1 (statewalker-root#1138).
+  
+  - `fragment.json` says what the fragment requires, its commands with their access levels, its permissions, hosts, data version and source commit, and the SHA-256 of each file. Its schema is `@statewalker/core.sdk/fragment.schema.json`. The author's fields are in `package.json`, under `statewalker`.
+  - An archive carries the styles of its client half, `client.css`, which the page applies in that fragment's views alone. `@statewalker/core.ui.view-shadcn` exports the Tailwind theme as `./theme.css`.
+  - A host provides the core packages and the `/api` of the `system.*` fragments; an archive carries every other fragment's `/api` that it uses.
+  - `buildFragmentArchive` has the option `release`, and `checkFragmentRelease` builds a release again and compares. `buildFragmentArchive` returns `FragmentManifest`; `archiveHalf` and `archiveManifest` are replaced by `archiveFile` and `fragmentManifest`.
+  - Stores still take and run archives of the earlier form.
+- 75919ce: The fragment supervisor on workerd (statewalker-root#981). `runtimeWorker(catalog, { shared })`, given the host release's shared modules, makes `FragmentDO` a supervisor: an instance whose app runtime installed its fragment from the archive store loads one dynamic worker, code id `<fragment id>@<server hash>`, and runs the server half in a facet that holds the fragment's storage, restarted on the new code at an upgrade with its storage kept, deleted by a purge. The supervisor keeps the envelope and access checks, the alarm, the key registry and the purge (`FragmentCell`'s new `loaded` port; `ServerFacetCell` and the `./facet` entries of core.host and core.host.workerd run the facet's side). The facet's env holds only the `LOADER` forwarding stub (`LoaderForward`) for a fragment whose archive declares `bindings.loader`, which `buildFragmentArchive` now writes. The runtime answers `resolvedOf` to its instances. The devkit's workerd host passes the variables of an application's `wrangler.jsonc`.
+- e48e682: `@statewalker/devkit.app.node/vitest` gives `fragmentConfig(import.meta.url, { workerd: true })`: a fragment's test files run on Node, inside workerd, and on the fragment's built archive (statewalker-root#1103). `@statewalker/core.host.node/testing` gains `upgradeKeeps`, which fails when an upgrade loses a fragment's data, and `testHost`, the project a test runs in.
+- 3a39de4: A page draws the views of fragments installed at run time, without having been built with them.
+  
+  - `appBuilder` has the option `installedClients`, off by default. With it, `buildWeb` writes the modules the page shares with installed client halves, and the page runs them for the runtime's owner. They run with the owner's session: see "Views of installed fragments" in `docs/reference/run-time-loading.md` before you turn it on.
+  - `clientModules()` and `attach()` give an installed archive's client half as `archives/<id>/<hash>.js`, with its `hash`. The new public method `clientHalf(id, hash)` gives its code. `clientModules()` returns a promise inside a runtime.
+  - An archive's client half bundles its libraries, except those in `PAGE_SPECIFIERS`. Build archives with a client half again.
+  - A client half that does not run no longer stops the page: its views say why.
+  - In a browser tab, the page can connect to a supervised runtime.
+- 62e4132: Each Worker that the Worker Loader loads has a memory limit on workerd, 512 MiB by default (`LOADED_WORKER_MEMORY_MB`), so one fragment that uses too much memory ends alone and not the whole process. `workerdConfig` takes another one as `loader: { memoryMb }` (0: none), and the devkit reads it from `limits.memory_mb` of the application's `worker_loaders`, as CellB 0.32 does. It needs workerd 1.20261217 or later.
+- 44428c1: An application that runs in a browser tab moves to a server while it runs: File > Move to… stops it in the tab and opens it on the server, with its files, its search and its jobs half done. It goes on there when the browser is closed. The server's keeper says who may bring applications (`AUTH_ARRIVALS` in `settings.env`), and nobody may until then.
+- 9996514: An application's brand may start from a named style: `branding: { title, style: "mono" }`, one of `paper`, `mono`, `ember` and `aurora`, each with its colours for light and dark, its fonts and its shapes. The brand's own accent, tokens, fonts and the new `shape` win over it. The page's bars draw their content in the bars' own colours, so they may be dark beside white documents. The build copies the style's fonts, and the node page server serves `.woff2` with its type. New utilities: `rounded-control`, `rounded-row`, `rounded-message`, `bg-message`.
+- 54c136f: A platform in the browser tab needs no login, and a deployment has no development sign-in.
+  
+  - The tab's worker signs its own page in (`POST /auth/local`, answered by `serveBrowserHost` and never by the application's Worker). It no longer sets `AUTH_DEV`.
+  - `buildWorkerd()` and `buildCloudflare()` leave `POST /auth/dev-login` out of the Worker, so `AUTH_DEV` opens nothing there. `{ devLogin: true }` keeps it: `runOnHost` and `serve` build with it. A deployment that relied on `AUTH_DEV` gets invite links instead (`statewalker-invite`).
+- 2046585: A fragment's Durable Objects ask its app runtime (statewalker-root#942): the runtime half answers with `f.answer((op, args) => …)`, the server half asks with `ctx.ask(op, args)`, and the objects reach the runtime's internal `objectCall` (also over `RUNTIME_SERVICE` on Cloudflare). `FragmentLink.answer` and `ServerContext.ask` are new and required, so a hand-made link or context in a test needs them. Cloudflare's `cloudflareConfig` declares a fragment's object classes in its own Worker (bindings, a migration per class, `nodejs_compat`), and `fragmentWorker` binds them as `ctx.objects`; the devkit's workerd and Cloudflare builds put an imported `.wasm` beside the Worker as a module, workerd's configuration binds the catalog's objects, and the browser's wrangler configuration declares them.
+- 431fa2f: The theme can follow the system's (`system.workbench/theme`: `light`, `dark` or `system`), and it is each person's own: theirs goes before the workspace's. The owner's choice is in their profile, on every workspace of theirs; any other member's is kept in the workspace, and nobody else sees it. Who only reads may switch the theme too. With `branding.personal: { styles, accent }` an application lets a person choose a named style and an accent colour in the settings (Appearance), for every device of theirs. An accent that would make text unreadable is drawn darker or lighter, and the settings say so. The views shown inside the settings no longer stay as tabs once the settings close. A workspace setting that holds something of each member (`OF_MEMBERS`: its key starts with `members.`) is left out of a runtime's export.
+- a466cbb: The page's build writes the workers and the WebAssembly modules a bundled package names by `new URL("…", import.meta.url)` beside its chunks, and points the package's URLs at them. A client half may now import such a package directly; `vendor` stays for files a page loads by a path of its own.
+- 0c20a3d: The page's build also copies the fonts and stylesheets a package names with `new URL("…", import.meta.url)`, beside the module or by the package's name, as it does WebAssembly modules, and `serve-page` serves fonts with their type.
+- 44428c1: An application that runs in a browser tab opens without a network: its page and code are kept in the browser, a new version is used once no other page of it is open, and the person is told when the browser may clear what it keeps.
+- 586f4df: A page shows its application's name and a turning ring from its first bytes, in its own HTML (`[data-opening]` in `web/index.html`, apps/template has it), until the application is drawn, and says when it takes long or could not be loaded. The fragments' client halves are loaded at once instead of one after the other, and the page server lets the browser keep the build: chunks for good, any other file while it is the same.
+- d2ff063: Public addresses: what a fragment opens to visitors who have no account has a host name of its own, `https://<name>.sites.example.org`, where nothing of the platform answers. The host's `PUBLIC_ORIGIN` names them and the binding `ADDRESSES` (`AddressesDO`) keeps whose each is. A fragment takes one with `PublicAddresses` and answers there with `provide(Visited, …)`. The devkit serves them at `http://<name>.sites.localhost`.
+- 9fdb4af: The app runtime's supervisor (statewalker-root#982): `runtimeSupervisor(release)` in core.host.workerd's `./worker` loads one dynamic worker per repository version (`runtime@<repository version>`) and runs the app runtime in a facet, so a fragment found only in the archive store installs into a running runtime, upgrades and leaves without a host restart. `RuntimeCell` takes a `RepositoryPort` (its fifth argument; `WorkerOptions.repository`), applies a change that needs new code with `settle`, takes a list of ids in `install`, and fails a removed fragment's command as `contribution-removed`. The devkit builds the host release's runtime modules (`buildRuntimeRelease`, `RELEASE_SPECIFIERS`, `appBuilder`'s `runtimeRelease`).
+- d0271e4: Passkeys, and keys that are harder to lose.
+  
+  - A person adds a passkey in Settings > You and signs in with it on a new browser, without an invite or another device. The browser gets a key of its own, which the passkey vouches for once (`/auth/passkeys/add`, `/remove`, `/open`; `@statewalker/core.sdk/access/passkey`).
+  - The page asks the browser to keep its data once it holds a person's key, and says once when that browser is the only way into the name.
+  - **Changed:** an invite made with `--recover` (`issueInvite` with `recover`) keeps what others shared with the person. To give a name to somebody else, who gets nothing shared with the person before, use the new `--reassign` (`reassign`).
+  - **Changed:** a key is the person of one name only, also once it is lost: `POST /auth/enroll` answers 422 for another name, and the page then makes a new key. Of two names that had the same key already, the first to sign in keeps it. The other needs a recovery link. For a name made before, the rule holds from its next sign-in: if its person has lost their browser, recover the name before inviting anybody new.
+  - `POST /auth/devices` answers with `passkeys` beside `devices`. `person.devices()` of the page is now `person.ways()`.
+- 1701963: Scripts in a project. `HostApp.publicOnly` runs an application's scenario with the network its hosts give by default, public addresses alone. On Cloudflare, `src/hosts/<fragment id>.ts` gives one fragment's Worker what its server part needs of the host, and the main Worker's WebAssembly is uploaded beside it. A fragment's workerd test can import a WebAssembly module (`*.wasm?module`). A new icon, `square-terminal`.
+- 452e52b: An application on a server starts sooner: `serverCommand`'s `prepare` makes the Worker's bundle that CellB loads once, after the build, and each start takes it from there. A start that finds none makes it. `cellbHost` takes the folder as its last argument.
+- e5d12f4: An installation on a server (`serverCommand`) can show projects' own pages: `SESSION_ZONE` in its settings names a domain whose every name leads to it. Its settings also turn on scripts and installs (`STATEWALKER_SCRIPTS`, `STATEWALKER_INSTALLS`), and `start --listen <address>` serves it to other machines, or out of a container.
+- f53d52a: An application can ship files for a fragment's server part, such as a model's tables: they are in its folder `shipped/<fragment id>/`, the builds take them to every host, and a fragment that declares `bindings: { shipped: true }` reads its own with `ctx.shipped.read(file, range?)`.
+- 0322780: People sign in to a host with a key of their own, without a password.
+  
+  - The host's keeper makes a one-time invite link for a name (`statewalker-invite`, in devkit.app.node). The person's browser makes a key pair, takes the name with it, and signs in by itself from then on. A link made with `--recover` replaces a lost key.
+  - A deployment names its address in `AUTH_HOST` (`app.example.org`). Without it, people sign in only on the host's own machine.
+  - The edge answers `POST /auth/challenge`, `/auth/enroll` and `/auth/sign-in`. `/.well-known/host.json` names the sign-in as `auth.signIn`.
+  - `@statewalker/core.sdk/access/sign-in` has the person's side (`proofOf`, `inviteLink`, `inviteIn`), and `access/tokens` the host's (`issueInvite`, `readInvite`, `issueChallenge`, `readChallenge`).
+  - The page shows a sign-in screen on a host without the development login. Its runtime is the signed-in person's, unless the address names another.
+  - A runtime is created only under the name of the person who creates it, or of one of their teams. Before, any signed-in user could take an address under somebody else's name.
+- 9b8d106: Many sessions at once on one server.
+  
+  - `core.sdk`: a token's signature is checked once and remembered (the last 1000 tokens), not on every call at the edge and in the runtime. Its expiry, its revocation and its rights are still checked on each call. `verifyToken` answers `isRevoked(ids)` in place of the `verified` token. With 100 sessions at once, a server on CellB answers more than twice as fast.
+  - `devkit.app.node`: a scenario's `connect(runtime, kind, token)` takes a session token, so it connects as any member and not only as the runtime's owner.
+- ded7ce3: Standard Schema is the validation API (statewalker-root#1031, ADR fragment-declaration-api, amendment of 2026-12-21): every check calls the schema's own `~standard.validate`. `validate(schema, value)` asks the schema (plain JSON Schema with no `~standard` as `s.json`) and throws for an async one, which `validateAsync` awaits. A command token keeps each schema's `~standard` beside its JSON (non-enumerable, so the published JSON is unchanged), and the runtime checks a command's input, output and declared errors' data with it, awaiting an async schema. Stored state checks each `put` with its key's own schema, so a key may be declared with a Valibot schema (its `default` read for a key never written); `defineServer` refuses an async state schema, and a `put` whose `validate` answers a Promise throws and stores nothing. `openState(kv, declaration)` takes no validator: no host or cell installs one, so a fragment's Worker carries the checkers its own schemas need. `s.*` is unchanged; its `validate` calls `@cfworker/json-schema` directly. The devkit adds `schemaVendorsOf(fragment)` and `checkersIn(bundle)`, the checkers a fragment's schemas need and those a bundle carries.
+- 431fa2f: `styleShots(runtime, act)` gives `pageScreenshots` the pictures of an application's page in every named style, light and dark, on a desktop and a phone. The template application shows a whole customer brand, and the guide has a page on giving an application its look.
+- 0714178: An application's page, and a fragment's archive, can use a package whose modules import a stylesheet (Observable's inputs): the build leaves the stylesheet out instead of failing. The page's styles have those of a live cell in a note.
+- 44428c1: An application that runs on a server can be taken offline: Settings > Where it runs > Take Offline moves it, running, into the browser, and Bring Back returns it with what was done there. Meanwhile the server's page says who has it and since when, and can take its own copy back; the browser then keeps its work as an application of its own.
+- 3ffedd4: What people met as they carried out the use cases (`docs/use-cases.md`) in the kitchen sink application.
+  
+  - Each member has a main explorer and File Properties of their own: `isMainExplorer`, `isExplorerId` and `isProperties` tell their views, whose ids are `explorer` and `properties` for the owner, `explorer:<name>` and `properties:<name>` for another member. `AccessApi.who` answers the caller's user and level.
+  - Somebody who only reads opens files and folders, in editors that say so (`InstanceContext.reading`). Once they may write, their page starts again, so that nothing they type is refused.
+  - `Workbench.onActive` tells whose page brought a view to the front.
+  - The model's key is set in Settings beside the model; `configured` says whether both are there, `needs` which is missing. A setting with `scope: "user"` is offered for its user alone.
+  - Deleting several files goes on after one that fails and answers it in `failed`. A fragment that provides `FileDeletes` has the question say which other files go too.
+  - Edit's Cut, Copy, Paste and Delete act on the text while one is edited.
+  - An application built for a supervised host has its storage backends: `buildRuntimeRelease({ setup })`. S3 says `no-s3` where a host has none.
+  - A refused argument is named as it was written, with its slashes.
+- 4e210d4: A visitor of a public address can't write where they come from: with no web server in front, `X-Forwarded-For` and the like are dropped and hold the address of the connection (`tellVisitor` of `@statewalker/core.host`; `servePage` and the CellB server use it, workerd tells it to the edge). What a server in front says is believed when it is on this machine or its private network, or named in `TRUSTED_PROXIES` (addresses and networks): a server that Cloudflare connects to with nothing between needs Cloudflare's networks there, or its visitors count as few. So the limit of model tokens that each visitor of a page has holds without a proxy too.
+- 7f1f769: An owner can invite people to their workspace, where the host's keeper allows it (`AUTH_INVITES=1`). View > Team makes a link for one person, with a role and a time limit; the Invitations view tells what became of each and cancels one.
+  
+  - `POST /auth/invite`, `/auth/invited` and `/auth/decline`. The host signs the link and gives it to the owner's own page only: an agent, or the code of a runtime, cannot make one. The runtime keeps a record without the link. Taking the link gives the person the role it was made for.
+  - `Members.invites` and `Members.cancelInvite` (`@statewalker/core.sdk`), for fragments; the runtime methods `invites` and `cancelInvite`.
+  - The page of an invited person says who invites them and to what, with Join and Decline.
+  - The page of a workspace opens for the people it is shared with. Before, it started for its owner only.
+  - A refusal with status 409 or 410 now has the code `conflict` or `gone`.
+
+### Patch Changes
+
+- 44428c1: A runtime says what it is made of (`parts`: its objects, keyed instances, Workflow instances, versions, storages and size), and a host whether it can take it (`canTake`: yes, or every reason why not). A host entry names its free space with `registerHostRoom`.
+- 8531dbc: `@statewalker/core.sdk/archive`: what a fragment's archive holds and the recipe that makes it, whatever bundles its modules. The devkit's `buildFragmentArchive` and the platform's own builder, `org.statewalker.build-fragment`, both follow it (statewalker-root#1102).
+- d233ecb: A scenario's connection on the browser host ends with the page it was opened in: a frame sent after a restart is lost, as on a closed socket, and no longer ends the run.
+- 4be2752: A large upload no longer ends the server: files over 8 MB travel as bytes to the content route, one
+  of more than 100 MB is refused by name while the others arrive, and the edge answers 413 to a body
+  over 32 MB of JSON or 100 MB of bytes.
+- 020efa4: A member can leave a workspace from View > Team, and Settings > You says who this browser signs in as and signs it out.
+  
+  - `Members.leave` (`@statewalker/core.sdk`): a member gives up their own access. Refused to the owner, to an agent, and to somebody who is here through a team.
+  - Signing out deletes this browser's key, the only one that opens the name: it asks first.
+  - A page whose person has no access any more says so, and offers their own workspace. Before, it said that the server was not answering, and kept trying.
+  - The local server (`pnpm serve`) closes a page's connections when the runtime ends them, as the deployed host does.
+- 0714178: The page's server answers the origins untrusted code runs on (`sbx-<id>.localhost`) with files only, under a policy that allows no network, frames or workers: the API, the login and the runtimes' connections are not there.
+- 6768434: The browser build sets `nodejs_compat_do_not_populate_process_env` beside `nodejs_compat`, so CellB keeps the Worker's variables out of `process.env`.
+- 6342ebe: The deprecated declaration API is gone (statewalker-root#1014, ADR fragment-declaration-api): every fragment and application already uses the recommended forms.
+  - `commandToken<A, R>(id, meta)` without schemas and without a title no longer compiles: a token's types come from its `input`/`output` schemas, and it has a `title`.
+  - `command(token, run, "Title")` is gone: the title is the token's, or `{ title }`.
+  - `contributes` is an array only; the function form and the link's `server`, `for`, `instance`, `setting` and `answer` are gone. A start hook gets `(scope: Ctx, f)` with `f.id` and `f.on`, and reaches its server part through its adapter, `scope.get(Token)`.
+  - A fragment's `version` comes from its package (`withServer(…, { version })`); hand-written `bindings.workflows` and `reloadOn` are gone: Workflows are the server part's (`defineServer(…, { workflows })`).
+  - An undeclared throw in a command always answers `internal` ("Something went wrong"); the `declaresContract` exception is gone.
+  - `workspace.require` of a fragment's gateway throws: reach it as a caller with `ctx.get(Token)` (or `requireFor(token, caller)` in the runtime).
+- e4fc714: A server that a scenario starts gets a port the system does not hand out by itself. `wrangler dev` could be given that very port for one of its own listeners, and the run failed with "Address already in use".
+- 963907d: An archive imports `@statewalker/system.files/content`, `/embeds` and `/embedded-calls` from the host's shared modules instead of carrying a copy.
+- 2888a98: A fragment's tests inside workerd import a `.wasm` file as a Worker does: a compiled module (statewalker-root#1104).
+- 6b9901d: Typed results and error envelopes on every wire (statewalker-root#1006, ADR fragment-declaration-api, point 10). The JSON API, a command's routes and the edge answer every failure `{ error: { code, message, data? } }` (it was `{ error: <message> }`): a command's failure with its code and status (`invalid-input` 400 with `data.problems`, a declared code 422, `internal` 500), a refusal with the code of its status (`bad-request`, `unauthenticated`, `forbidden`, `not-found`, `method-not-allowed`). The OpenAPI document gives each http-exposed command its `200` (its output), `400`, `422` (`oneOf` its declared errors' envelopes), `500` and `403`. MCP tools carry their `title`, an `outputSchema` (a non-object output wrapped as `{ result }`) and their declared codes in the description; a result is `structuredContent`, a failure `isError` with `structuredContent: { code, data }`. core.sdk's `failureOf(body, status)` turns a failed reply into a `CommandFailure`; `testApplication`, the devkit's clients and the page throw it, with `code`, `data` and `status`.
+- 7215222: `wrangler dev` no longer ends on the first error thrown in a Worker that holds a compiler or a bundler: the built Worker says itself, on its last line, that it has no source map.
+- Updated dependencies [e22d5d6]
+- Updated dependencies [05f29ce]
+- Updated dependencies [7215222]
+- Updated dependencies [73f0dc1]
+- Updated dependencies [2eaa9b2]
+- Updated dependencies [0e19564]
+- Updated dependencies [4fab289]
+- Updated dependencies [3c1419c]
+- Updated dependencies [6f04cf7]
+- Updated dependencies [44428c1]
+- Updated dependencies [f9644c8]
+- Updated dependencies [1c1019d]
+- Updated dependencies [431fa2f]
+- Updated dependencies [03313e0]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [4bd9aa4]
+- Updated dependencies [62d7171]
+- Updated dependencies [5723ec7]
+- Updated dependencies [5787f03]
+- Updated dependencies [b050ada]
+- Updated dependencies [b4bc121]
+- Updated dependencies [e0d9777]
+- Updated dependencies [406e42d]
+- Updated dependencies [79d4a8a]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b62e99d]
+- Updated dependencies [9206612]
+- Updated dependencies [da76325]
+- Updated dependencies [c91ec6a]
+- Updated dependencies [e4fc714]
+- Updated dependencies [d9eca5b]
+- Updated dependencies [f9644c8]
+- Updated dependencies [c807eae]
+- Updated dependencies [b889a2d]
+- Updated dependencies [31cd7c7]
+- Updated dependencies [c9b8dbc]
+- Updated dependencies [296702b]
+- Updated dependencies [9e99dc2]
+- Updated dependencies [a392c9d]
+- Updated dependencies [fb0c1e0]
+- Updated dependencies [0cc333f]
+- Updated dependencies [ef524ae]
+- Updated dependencies [27db73a]
+- Updated dependencies [4eb4072]
+- Updated dependencies [63f03d8]
+- Updated dependencies [2644e21]
+- Updated dependencies [aae07d5]
+- Updated dependencies [f29a7e5]
+- Updated dependencies [f5c1200]
+- Updated dependencies [7e09c25]
+- Updated dependencies [4ccd747]
+- Updated dependencies [8531dbc]
+- Updated dependencies [ec68aa4]
+- Updated dependencies [c9df45d]
+- Updated dependencies [e6c6550]
+- Updated dependencies [ac7dfa5]
+- Updated dependencies [75919ce]
+- Updated dependencies [e48e682]
+- Updated dependencies [eba26b0]
+- Updated dependencies [07cf1a6]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b517ba]
+- Updated dependencies [9b8d106]
+- Updated dependencies [a21c2b1]
+- Updated dependencies [05f29ce]
+- Updated dependencies [3a39de4]
+- Updated dependencies [7c63dad]
+- Updated dependencies [2d3f975]
+- Updated dependencies [377ed2e]
+- Updated dependencies [27db73a]
+- Updated dependencies [b5dad27]
+- Updated dependencies [459adc1]
+- Updated dependencies [4be2752]
+- Updated dependencies [297444f]
+- Updated dependencies [8e05b9f]
+- Updated dependencies [62e4132]
+- Updated dependencies [70cf1f6]
+- Updated dependencies [c77dda1]
+- Updated dependencies [a895ff7]
+- Updated dependencies [3568a7d]
+- Updated dependencies [615636d]
+- Updated dependencies [de123af]
+- Updated dependencies [44428c1]
+- Updated dependencies [020efa4]
+- Updated dependencies [9996514]
+- Updated dependencies [8188b94]
+- Updated dependencies [8917071]
+- Updated dependencies [54c136f]
+- Updated dependencies [e983617]
+- Updated dependencies [dc68878]
+- Updated dependencies [2046585]
+- Updated dependencies [ba3dac1]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [b25ab29]
+- Updated dependencies [7443506]
+- Updated dependencies [41c9fb1]
+- Updated dependencies [47bf645]
+- Updated dependencies [78b2326]
+- Updated dependencies [85aad98]
+- Updated dependencies [431fa2f]
+- Updated dependencies [4a4eee4]
+- Updated dependencies [0c50753]
+- Updated dependencies [69eb9e6]
+- Updated dependencies [e4abce8]
+- Updated dependencies [3a70700]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [b60b78b]
+- Updated dependencies [4b222ad]
+- Updated dependencies [f0bbe19]
+- Updated dependencies [e20ed3f]
+- Updated dependencies [315dd96]
+- Updated dependencies [d2ff063]
+- Updated dependencies [46455e2]
+- Updated dependencies [734a0fa]
+- Updated dependencies [7a4afd1]
+- Updated dependencies [5290d7e]
+- Updated dependencies [6342ebe]
+- Updated dependencies [36505e5]
+- Updated dependencies [2974a32]
+- Updated dependencies [a4f8e7a]
+- Updated dependencies [ea96f00]
+- Updated dependencies [56dd0c8]
+- Updated dependencies [6af4e94]
+- Updated dependencies [5c37bd1]
+- Updated dependencies [9fdb4af]
+- Updated dependencies [6768434]
+- Updated dependencies [447ada6]
+- Updated dependencies [d0271e4]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [1701963]
+- Updated dependencies [a4b5a59]
+- Updated dependencies [30320ac]
+- Updated dependencies [5df17aa]
+- Updated dependencies [5a414ad]
+- Updated dependencies [c7bb8ab]
+- Updated dependencies [f53d52a]
+- Updated dependencies [b15a678]
+- Updated dependencies [0322780]
+- Updated dependencies [98a342a]
+- Updated dependencies [9b8d106]
+- Updated dependencies [f9644c8]
+- Updated dependencies [6519ab0]
+- Updated dependencies [5962306]
+- Updated dependencies [ded7ce3]
+- Updated dependencies [80eb730]
+- Updated dependencies [8188b94]
+- Updated dependencies [f9644c8]
+- Updated dependencies [44428c1]
+- Updated dependencies [95d10f0]
+- Updated dependencies [ef524ae]
+- Updated dependencies [b41ed73]
+- Updated dependencies [297444f]
+- Updated dependencies [e76cd4f]
+- Updated dependencies [dfb2347]
+- Updated dependencies [458e78a]
+- Updated dependencies [458e78a]
+- Updated dependencies [52e8000]
+- Updated dependencies [c807eae]
+- Updated dependencies [06b3ece]
+- Updated dependencies [3b95c06]
+- Updated dependencies [24191dc]
+- Updated dependencies [37c79b5]
+- Updated dependencies [ef524ae]
+- Updated dependencies [0ec70ff]
+- Updated dependencies [f7c3e4e]
+- Updated dependencies [40181f0]
+- Updated dependencies [8e4602b]
+- Updated dependencies [42c7c32]
+- Updated dependencies [3ffedd4]
+- Updated dependencies [fd25a92]
+- Updated dependencies [fbf0c3b]
+- Updated dependencies [3e69c3e]
+- Updated dependencies [447d8b1]
+- Updated dependencies [6b199ad]
+- Updated dependencies [5afe9d9]
+- Updated dependencies [1034e1d]
+- Updated dependencies [4e210d4]
+- Updated dependencies [89a7782]
+- Updated dependencies [07209f0]
+- Updated dependencies [07209f0]
+- Updated dependencies [6b9901d]
+- Updated dependencies [51df3a4]
+- Updated dependencies [f29f334]
+- Updated dependencies [ff959f3]
+- Updated dependencies [7f1f769]
+  - @statewalker/core.sdk@0.1.0
+  - @statewalker/core.host@0.1.0
+  - @statewalker/core.host.workerd@0.1.0
+  - @statewalker/core.host.node@0.1.0
+  - @statewalker/core.ui.view-shadcn@0.1.0
