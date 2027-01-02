@@ -1,6 +1,6 @@
 // The menu of the person's applications: which one is open, switching, a new one, a new name.
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ListedApplication } from "../../src/connection/index.js";
 import { ApplicationsMenu, type ApplicationsOfPage } from "../../src/shell/applications-menu.js";
@@ -137,4 +137,18 @@ it("those deleted before are restored, or deleted for good after a second click"
   fireEvent.click(screen.getByRole("button", { name: "Delete “Old Mill” for Good" }));
   await screen.findByText("None any more.");
   expect(applications.deleteForGood).toHaveBeenCalledWith(OLD);
+});
+
+it("says once what signing in added", async () => {
+  const added = vi.fn((): string | undefined => "silent-lake-1234");
+  const theirs = one("lake", "Silent Lake", { runtime: "silent-lake-1234/lake" });
+  const applications = { ...show(), added, list: async () => all([HARBOUR, theirs]) };
+  cleanup();
+  render(<ApplicationsMenu applications={applications} />);
+  const dialog = await screen.findByRole("dialog", { name: "You are signed in" });
+  expect(dialog.textContent).toContain("Silent Lake");
+  expect(dialog.textContent).not.toContain("Quiet Harbour");
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0] as HTMLElement);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(added).toHaveBeenLastCalledWith(true);
 });

@@ -123,6 +123,41 @@ export function LeaveApplication({
   );
 }
 
+/** What signing in added to the person's applications: those made in this browser before. */
+export function AddedApplications({ names, close }: { names: string[]; close(): void }) {
+  const t = useT();
+  return (
+    <Dialog
+      title={t("apps.addedTitle", "You are signed in")}
+      description={
+        names.length
+          ? t(
+              "apps.addedText",
+              "The applications made in this browser before are yours now, and open on all your devices. If one isn't yours, delete it from the menu of applications.",
+            )
+          : t("apps.addedNone", "Your applications are in the menu at the top.")
+      }
+      onEscape={close}
+      footer={
+        <Button data-first onClick={close}>
+          {t("apps.close", "Close")}
+        </Button>
+      }
+    >
+      {names.length ? (
+        <ul className="grid max-h-[40vh] list-disc gap-1 overflow-y-auto ps-5 text-sm">
+          {names.map((name, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two may have one name, and none moves
+            <li key={i} dir="auto">
+              {name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Dialog>
+  );
+}
+
 /** Those the person deleted: each can be restored until its day, or deleted for good. */
 export function DeletedApplications({
   deleted,

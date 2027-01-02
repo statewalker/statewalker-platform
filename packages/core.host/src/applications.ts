@@ -32,6 +32,8 @@ export interface ApplicationFacts {
 export interface ApplicationName {
   id: string;
   name: string;
+  /** Who owns it, as others see them. */
+  owner?: string;
 }
 
 /** An application in somebody's list. */
@@ -146,16 +148,17 @@ export class Applications {
   }
 
   /** The applications that somebody may open, the last used first, and after them those of their own
-   * that were deleted and can be restored. `who`: their name, and the key and the teams their token
-   * names. */
-  of(who: string[], now = Date.now()): ListedApplication[] {
-    const marks = who.map(() => "?").join(", ");
+   * that were deleted and can be restored. `names`: their name and the teams their token names, which
+   * may own one; `who`: what the access lists call them (`principalsOf`). */
+  of(names: string[], who = names, now = Date.now()): ListedApplication[] {
+    const marks = (all: string[]) => all.map(() => "?").join(", ");
     const rows = this.#all(
       `SELECT a.*, m.level, (SELECT count(*) FROM application_members o WHERE o.application = a.id) AS members
        FROM applications a JOIN application_members m ON m.application = a.id
-       WHERE m.who IN (${marks}) AND (a.removed IS NULL OR (a.removed > ? AND a.owner IN (${marks})))
+       WHERE (m.who IN (${marks(who)}) OR (m.who = a.owner AND a.owner IN (${marks(names)})))
+         AND (a.removed IS NULL OR (a.removed > ? AND a.owner IN (${marks(names)})))
        ORDER BY a.removed IS NOT NULL, a.used DESC, a.id`,
-      ...[...who, now, ...who],
+      ...[...who, ...names, now, ...names],
     );
     const order = ["admin", "write", "read"];
     const found = new Map<string, ListedApplication & { level: string }>();
@@ -172,9 +175,9 @@ export class Applications {
         owner: String(row.owner),
         role: roleOf(level as Level),
         level,
-        mine: who.includes(String(row.owner)),
+        mine: names.includes(String(row.owner)),
         others: Number(row.members) - 1,
-        ...(level === "admin" ? { members: this.#others(String(row.id), who) } : {}),
+        ...(level === "admin" ? { members: this.#others(String(row.id), [...names, ...who]) } : {}),
         created: Number(row.created),
         used: Number(row.used),
         ...(row.removed === null ? {} : { removed: Number(row.removed) }),

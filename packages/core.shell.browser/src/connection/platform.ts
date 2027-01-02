@@ -386,15 +386,22 @@ function drop(user: string): void {
 }
 
 let signedName = "";
+/** Every name that is the person's: theirs, and those of the visitors who signed in as them. */
+let names: readonly string[] = [];
+let visiting = false;
+/** Whether the person came by themselves, and nobody knows them yet. */
+export const isVisitor = (): boolean => visiting;
 /** Whether the person of this page owns its runtime. On a host that needs no login every call is
  * the owner's. */
 export const ownsRuntime = async (): Promise<boolean> =>
-  (await needsNoLogin()) || (!!signedName && RUNTIME.split("/")[0] === signedName);
+  (await needsNoLogin()) || names.includes(RUNTIME.split("/")[0] ?? "");
 
 /** The page runs as `signed` from now on: its own runtime is theirs, unless the address names
  * another. */
-export function signedInAs({ name, token, runtime }: SignedIn): void {
+export function signedInAs({ name, token, runtime, also = [], visitor = false }: SignedIn): void {
   signedName = name;
+  names = [name, ...also];
+  visiting = visitor;
   sessions.set(PERSON, { token: Promise.resolve(token), since: Date.now() });
   keepSessions();
   if (runtime) RUNTIME = runtime;

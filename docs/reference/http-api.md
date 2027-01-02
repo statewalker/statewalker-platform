@@ -108,10 +108,21 @@ With `AUTH_OPEN` set to `"1"`, whoever opens the page may start at once: the bro
 | `POST /auth/enter` | `{ person, challenge, signature, label? }`, signed as an enrolment of `ENTER` | `{ name, token, visitor }`; for a key that has a name already, that name. A 403 where the host is not open, a 429 when too many came |
 
 - **A visitor is not trusted** until a keeper says so in Settings > People (`trust`, about their name). Until then no code that people write or choose runs for them on the host: scripts, tests, site builds, Workers and installed fragments. They open no public address, invite nobody to the host, and move no application to it or from it. They own at most three applications, and can be an editor or a viewer of somebody else's, not an owner. All this holds in other people's applications too, where a visitor was given access. A passkey does not change it, since anybody can make one. Code that runs by itself in an application, on a schedule or after a file changed, runs for its owner: who lets somebody change their files lets them change that code.
+- **An application that is moved here** keeps its access list, but an owner in it whose key has no name here yet becomes an editor.
 - **Everybody else is trusted**: a keeper, or somebody a keeper let invite people, brought them in.
 - **Folders of the server** are for its keepers, in applications they own, since such a folder may hold the server's own files and its key. Whoever the keeper gives access to the application reads it there. Nobody else mounts one, trusted or not, and one that somebody else mounted before no longer opens: `storage-refused`, reason `untrusted`. A host with the development sign-in (`AUTH_DEV`) has no keepers and opens them for everybody.
 - **Ten new visitors an hour** may come from one network address (for IPv6, one network of 64 bits), and 500 a day to the host. Those who have a name come back at any time. Behind a web server that is not on this machine or its private network, name it in `TRUSTED_PROXIES`, or all visitors count as one.
 - **The storage of a visitor has no limit yet**, and nobody's applications are removed by themselves. Think of it before you open a small server.
+
+#### A visitor who signs in
+
+A visitor who has a name on the host already signs in with its passkey, from Settings > You. What they made as a visitor, and what others shared with them, is then theirs under that name, on all their devices.
+
+- **The reply** of `/auth/passkeys/open` and of every sign-in has `also`, the visitors' names that are this person's, and once `added`, the one that just was. The page names the applications that came with it.
+- **The visitor's name ends.** It opens nothing and is never given again, and `/auth/enter` refuses its key with a 422. The applications keep their address, which starts with it, and lists show the person as their owner.
+- **Only a visitor with one device and no passkey** is added. Anybody else can come back as who they are, so they stay a person of their own. A person can have 20 such visitors.
+- **What does not come along**: the visitor's saved keys stay in the vault under the name that ended. Code that runs in those applications runs as the person's, but the folders of the server open only in applications a keeper made under their own name. An application with a visitor's address can't be moved to a browser.
+- **To undo it**, delete the applications that are not yours. Signing in on a browser that somebody else used adds what they made there.
 
 ### Inviting people to a runtime
 
@@ -131,12 +142,12 @@ With `AUTH_INVITES` set to `"1"`, whoever owns a runtime can bring new people in
 
 ### Sharing with a person
 
-An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
+An access list and a path rule hold a person's public key, written `key:<public key>`, not their name. `share` and `setRules` accept a name and look the key up, so a page shows names and nobody types a key. They accept a key too, for an editor or a viewer: a signed-in person finds theirs in `/.well-known/host.json`, in `caller.teams`.
 
 - **A name nobody has yet** is refused with a 404. Send the person an invite link first. The name of a team is accepted once somebody in that team has tried to open the runtime.
 - **After a recovery** (`--recover`), nothing changes: the name stands for the same person, with another key. A session of the lost browser lasts until its token ends, one hour at most.
 - **After a name was given to somebody else** (`--reassign`), they have the runtimes under that name. What others shared with it ends: an administrator of each runtime shares with the name again, and the path rules set with `setRules` for that name then apply to the new key.
-- **A key is the person of one name only**, also after it is lost or the name has gone to somebody else. A browser that takes a second name gets a new key for it. Two names that had the same key in an earlier version: the first to sign in keeps it, and the other one needs a recovery link and is then another person. For a name made in an earlier version, this holds from its next sign-in. So when such a person has lost their browser, recover their name before you invite anybody new.
+- **A key is the person of one name only**, also after it is lost or the name has gone to somebody else. A browser that takes a second name gets a new key for it. The one exception is [a visitor who signs in](#a-visitor-who-signs-in): their name ends, and its key opens the applications of the person they are now, until that person removes the device. Two names that had the same key in an earlier version: the first to sign in keeps it, and the other one needs a recovery link and is then another person. For a name made in an earlier version, this holds from its next sign-in. So when such a person has lost their browser, recover their name before you invite anybody new.
 - **A path rule that still has a name**, such as one declared with a project, can only narrow what that person may do.
 
 On a host whose people have no keys (a development host, a page that is its own host), an access list holds user names.

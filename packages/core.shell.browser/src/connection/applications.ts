@@ -90,6 +90,19 @@ export async function chooseApplication(
   return !!found;
 }
 
+/** The visitor of this browser who just became the person signed in here, until the page said what
+ * that added to their applications. */
+const ADDED = "statewalker.added-applications-of";
+export const visitorAdded = (visitor: string | undefined): void => {
+  if (visitor) sessionStorage.setItem(ADDED, visitor);
+};
+/** The name of that visitor; `said`: the page is done with it. */
+export const addedVisitor = (said = false): string | undefined => {
+  const visitor = sessionStorage.getItem(ADDED) ?? undefined;
+  if (said) sessionStorage.removeItem(ADDED);
+  return visitor;
+};
+
 let current: ApplicationName | undefined;
 
 /** The page shows `listed`: its ID goes into the address, unless that holds something else, and is

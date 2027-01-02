@@ -986,7 +986,8 @@ export class RuntimeCell {
     };
     try {
       const its = await this.#host().call("hostApplication", [config.id, facts]);
-      if (its.id !== known?.id || its.name !== known.name) this.kv.put("listed", its);
+      if (its.id !== known?.id || its.name !== known.name || its.owner !== known.owner)
+        this.kv.put("listed", its);
       return its;
     } catch (e) {
       console.warn(`${config.id}: the host's list of applications was not told`, e);
@@ -1004,7 +1005,7 @@ export class RuntimeCell {
     await this.register();
     const its = await this.#host().call("hostRenameApplication", [this.config.id, given]);
     if (!its) throw new Error("The host's list of applications does not answer");
-    this.kv.put("listed", its);
+    this.kv.put("listed", { ...this.kv.get<ApplicationName>("listed"), ...its });
     return its;
   }
 
@@ -2796,6 +2797,10 @@ export class RuntimeCell {
     );
     if (team) throw refuse(`${who.user} is here through the team "${team}"`);
     await this.share(who.user, null);
+    // and what was given to the other keys that are them (people.ts `join`)
+    for (const key of who.teams)
+      if (key.startsWith(KEY_PREFIX) && Object.hasOwn(this.config.access ?? {}, key))
+        await this.share(key, null);
   }
 
   /** Brings a removed runtime back while its window is open. */
@@ -3013,11 +3018,24 @@ export class RuntimeCell {
     };
   }
 
+  /** An open host makes a visitor of a key that comes by itself, and visitors own nothing of others:
+   * the owners of an application that came here whose key has no name yet edit it. */
+  async #strangersEdit() {
+    const { config } = this;
+    if (this.#env.AUTH_OPEN !== "1" || !config.access) return;
+    const access = { ...config.access };
+    for (const [who, level] of Object.entries(access))
+      if (level === "admin" && who.startsWith(KEY_PREFIX))
+        if (!(await this.#env.PROFILE.getByName(who).call("keyOf", []))) access[who] = "write";
+    this.kv.put("config", { ...this.config, access });
+  }
+
   /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
    * archives are in use here. Repeated, it does the same again. Answers its owner. */
   async arrived(): Promise<string> {
     for (const flag of ["indexed", "addressed"]) this.kv.delete(flag);
     this.#indexChecked = false;
+    await this.#strangersEdit();
     await this.#backfillIndex();
     const { id, owner, resolved = {} } = this.config;
     await this.#env.PROFILE.getByName(owner).call("returnRuntime", [id]);
@@ -4237,7 +4255,11 @@ export class RuntimeCell {
         if (o?.caller) this.#callerSubject(o.caller);
         const { owner, access = {}, people = {} } = this.config;
         return [
-          { name: owner, level: "admin" as const, owner: true as const },
+          {
+            name: this.kv.get<ApplicationName>("listed")?.owner ?? owner,
+            level: "admin" as const,
+            owner: true as const,
+          },
           ...Object.entries(access)
             .filter(([name]) => name !== owner)
             .map(([principal, level]) => ({

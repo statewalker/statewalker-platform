@@ -46,7 +46,7 @@ it("gives each application an ID and a name that its owner changes", async () =>
 
   const renamed = await api(ann, "ann/notes", "rename", "  My \n notes ");
   expect(renamed.body.value).toEqual({ id: one.id, name: "My notes" });
-  expect((await api(ann, "ann/notes", "describe")).body.value.listed).toEqual({
+  expect((await api(ann, "ann/notes", "describe")).body.value.listed).toMatchObject({
     id: one.id,
     name: "My notes",
   });

@@ -100,6 +100,7 @@ import {
   APPLICATION,
   type ApplicationName,
   activateInstalled,
+  addedVisitor,
   addStyles,
   BASE,
   BOOT,
@@ -148,6 +149,7 @@ import {
   servePageStorages,
   showInAddress,
   signedInAs,
+  visitorAdded,
 } from "../connection/index.js";
 import { pageVault } from "../vault/index.js";
 import {
@@ -1724,6 +1726,7 @@ function PageApplications({ className }: { className?: string }) {
         leave: leaveApplication,
         restore: restoreApplication,
         deleteForGood,
+        added: addedVisitor,
       }}
     />
   );
@@ -2935,6 +2938,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // a new version of the page starts now, before there is any work
   if (await offline.renewed()) return new Promise<void>(() => {});
   const signed = await signedIn();
+  visitorAdded(signed?.added);
   const gone = async () => !!(await (moving.here ? moving.state() : moving.away()));
   const chosen = await chooseApplication(gone, !!signed?.runtime);
   if (moving.here) {

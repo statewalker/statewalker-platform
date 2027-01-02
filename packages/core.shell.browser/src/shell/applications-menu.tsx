@@ -13,9 +13,10 @@ import {
   DropdownMenuTrigger,
   Icon,
 } from "@statewalker/core.ui.view-shadcn";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ApplicationName, ListedApplication, MyApplications } from "../connection/index.js";
 import {
+  AddedApplications,
   DeleteApplication,
   DeletedApplications,
   LeaveApplication,
@@ -39,6 +40,8 @@ export interface ApplicationsOfPage {
   /** Of those deleted before. */
   restore(application: ListedApplication): Promise<void>;
   deleteForGood(application: ListedApplication): Promise<unknown>;
+  /** The visitor whose applications the person just got, by signing in here; `said`: they know. */
+  added?(said?: boolean): string | undefined;
 }
 
 export function ApplicationsMenu({
@@ -54,6 +57,7 @@ export function ApplicationsMenu({
   const [all, setAll] = useState<MyApplications>();
   const [problem, setProblem] = useState<string>();
   const [asking, setAsking] = useState<"rename" | "delete" | "leave" | "deleted">();
+  const [visitor, setVisitor] = useState(() => applications.added?.());
   const read = async () => {
     setProblem(undefined);
     try {
@@ -66,6 +70,10 @@ export function ApplicationsMenu({
       setProblem(said(e));
     }
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the page starts
+  useEffect(() => {
+    if (visitor) void read();
+  }, []);
   const list = all?.applications;
   const close = () => setAsking(undefined);
   const here = list?.find(({ id }) => id === current.id);
@@ -160,6 +168,15 @@ export function ApplicationsMenu({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {visitor && list ? (
+        <AddedApplications
+          names={list.filter((a) => a.runtime.startsWith(`${visitor}/`)).map((a) => a.name)}
+          close={() => {
+            applications.added?.(true);
+            setVisitor(undefined);
+          }}
+        />
+      ) : null}
       {asking === "rename" ? (
         <RenameApplication
           name={current.name}

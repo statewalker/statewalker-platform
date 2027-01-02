@@ -29,6 +29,9 @@ export interface HostPerson {
   visitor?: true;
   /** Since when they may not come in. */
   blocked?: number;
+  /** A visitor who signed in as somebody: that name. Their own opens nothing any more, and nobody
+   * gets it. What they made and were given is that person's (`join`). */
+  joined?: string;
 }
 
 /** An invite a keeper made, without what opens it. */
@@ -81,6 +84,9 @@ export class People {
   #person(name: string): HostPerson | undefined {
     return this.kv.get<HostPerson>(`people/person/${name}`);
   }
+
+  /** Who `name` is now: a visitor who signed in as somebody is that person. */
+  #now = (name: string) => this.#person(name)?.joined ?? name;
 
   #keep(person: HostPerson) {
     this.kv.put(`people/person/${person.name}`, person);
@@ -168,26 +174,46 @@ export class People {
     const name = who.startsWith(KEY_PREFIX)
       ? this.kv.get<string>(`people/visitor/${who.slice(KEY_PREFIX.length)}`)
       : who;
-    return name === undefined || !this.#person(name)?.visitor;
+    return name === undefined || !this.#person(this.#now(name))?.visitor;
   }
 
-  /** Whether `name` keeps the host now. */
+  /** What others see `name` as. */
+  nameOf = (name: string): string => this.#now(name);
+
+  /** The visitor of the key `person` signed in as `into`: their name, which is `into`'s from now on;
+   * undefined when the key is no visitor's, or theirs is not to be had: they keep the host, are
+   * blocked, are somebody else's, or others are theirs. */
+  join(person: string, into: string): string | undefined {
+    const name = this.kv.get<string>(`people/visitor/${person}`);
+    const visitor = name === undefined ? undefined : this.#person(name);
+    if (!visitor || visitor.name === into) return undefined;
+    if (visitor.joined) return visitor.joined === into ? visitor.name : undefined;
+    if (visitor.keeper || visitor.blocked || this.#person(into)?.joined) return undefined;
+    if (this.#all().some((p) => p.joined === visitor.name)) return undefined;
+    this.#keep({ ...visitor, joined: into });
+    return visitor.name;
+  }
+
+  /** Whether `name` keeps the host now. Not the name of a visitor who is a keeper now: what they
+   * made before anybody knew them opens no folder of the machine. */
   keeps(name: string): boolean {
     const person = this.#person(name);
     return !!person?.keeper && !person.blocked;
   }
 
-  /** What `name` is here: "unknown" only where the list is whole. */
+  /** What `name` is here: "unknown" only where the list is whole, and for the name of a visitor who
+   * is somebody else now. */
   standing(name: string): "ok" | "blocked" | "unknown" {
     const person = this.#person(name);
-    if (person?.blocked) return "blocked";
+    if (person?.blocked || this.#person(this.#now(name))?.blocked) return "blocked";
+    if (person?.joined) return "unknown";
     return person || !this.kv.get("people/claim") ? "ok" : "unknown";
   }
 
   /** `name` signs in now: who they are here; undefined when they may not. */
   seen(name: string, now = Date.now()): HostPerson | undefined {
     const person = { ...(this.#person(name) ?? { name, added: now }), seen: now };
-    if (person.blocked) return undefined;
+    if (person.blocked || person.joined) return undefined;
     this.#keep(person);
     return person;
   }
@@ -197,7 +223,8 @@ export class People {
   mayJoin(name: string, id: string): boolean {
     if (this.kv.get(`people/ended/${id}`) !== undefined && !this.kv.get(`people/taken/${id}`))
       return false;
-    return !this.#person(name)?.blocked;
+    const person = this.#person(name);
+    return !person?.blocked && !person?.joined;
   }
 
   /** `name` took an invite. What it gives beside the name, it gives once. */
@@ -225,13 +252,14 @@ export class People {
     const keepers = this.#all().filter((p) => p.keeper && !p.blocked);
     if (!keepers.some((p) => p.name === by)) return "forbidden";
     if (act.do === "invite") {
+      if (this.#person(act.invite.name)?.joined) return "unknown";
       // a new link to a name takes the place of the one before
       this.#end((i) => i.name === act.invite.name, now);
       this.kv.put(`people/invite/${act.invite.id}`, { ...act.invite, by });
     } else if (act.do === "cancel") this.#end((i) => i.id === act.id, now);
     else if (act.do !== "list") {
       const person = this.#person(act.name);
-      if (!person) return "unknown";
+      if (!person || person.joined) return "unknown";
       const leaves = act.do === "keeper" ? !act.yes : act.do === "block" && act.yes;
       if (leaves && keepers.length === 1 && keepers[0]?.name === act.name) return "last";
       const { keeper, blocked, visitor, ...known } = person;
@@ -255,7 +283,9 @@ export class People {
       }
     }
     return {
-      people: this.#all().sort((a, b) => a.name.localeCompare(b.name)),
+      people: this.#all()
+        .filter((p) => !p.joined)
+        .sort((a, b) => a.name.localeCompare(b.name)),
       invites: this.#invites(now).sort((a, b) => a.expires - b.expires),
     };
   }

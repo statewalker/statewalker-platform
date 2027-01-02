@@ -21,6 +21,28 @@ const ready = async (page: Page) => {
 };
 const menu = (page: Page) => page.getByRole("button", { name: /^Application / });
 
+/** Chromium's virtual authenticator, in place of the person's phone. */
+async function authenticator(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  type Credential = Parameters<typeof cdp.send<"WebAuthn.addCredential">>[1];
+  return {
+    held: async () => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials,
+    add: (credential: NonNullable<Credential>["credential"]) =>
+      cdp.send("WebAuthn.addCredential", { authenticatorId, credential }),
+  };
+}
+
 export async function applicationsCheck(browser: Browser) {
   console.log("\nA person's applications, by their ID in the address (statewalker-root#1360)");
   const h = localHost(catalog, {
@@ -117,6 +139,33 @@ export async function applicationsCheck(browser: Browser) {
     await page.waitForURL((url) => !!ID.exec(url.hash) && !url.hash.endsWith(first));
     await ready(page);
     console.log("   deleted, restored, deleted for good; and another one opens in its place");
+
+    // the visitor turns out to be ann on another browser: a passkey of hers says so
+    await page.bringToFront(); // a browser asks for a passkey in front only
+    await page.keyboard.press("Escape");
+    const made = await authenticator(page);
+    await page.keyboard.press("Control+,");
+    await page.getByRole("button", { name: "You", exact: true }).first().click();
+    await page.getByRole("button", { name: "Add a Passkey…" }).click();
+    await page.getByText(/^Added in /).waitFor();
+    await page.keyboard.press("Escape");
+    const theirs = await menu(other).innerText();
+    const phone = await authenticator(other);
+    for (const credential of await made.held()) await phone.add(credential);
+    await other.keyboard.press("Control+,");
+    await other.getByRole("button", { name: "You", exact: true }).first().click();
+    const signIn = other.getByRole("button", { name: "Sign In with a Passkey" });
+    await signIn.waitFor();
+    await shot(other, "visitor");
+    await signIn.click();
+    const added = other.getByRole("dialog", { name: "You are signed in" });
+    await added.getByText(theirs.trim()).waitFor();
+    await shot(other, "added");
+    await added.getByRole("button", { name: "Close" }).first().click();
+    await menu(other).click();
+    assert.equal(await other.locator("[data-application]").count(), 2);
+    await other.keyboard.press("Escape");
+    console.log("   a visitor who signs in as her brings their application");
   } finally {
     await ann.close();
     await bob.close();

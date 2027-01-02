@@ -6,7 +6,7 @@
 //
 // A runtime that the list has not heard of yet, made before there was one, is asked to tell it first.
 
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, principalsOf } from "@statewalker/core.sdk/access";
 import { authorized, verifyToken } from "@statewalker/core.sdk/access/tokens";
 import type { Env, ListedApplication } from "../index.js";
 import { PEOPLE } from "../index.js";
@@ -17,10 +17,11 @@ export const APPLICATIONS_ROUTE = "/applications";
  * to that runtime tells of no other. */
 export async function applicationsOf(env: Env, token: string): Promise<ListedApplication[]> {
   const { user, teams } = verifyToken(token, env.AUTH_PUBLIC_KEY);
-  const who = [...new Set([user, ...teams])];
+  const names = [...new Set([user, ...teams])];
+  const who = principalsOf({ user, teams });
   const host = env.PROFILE.getByName(PEOPLE);
   const reached = await Promise.all(
-    who.map((name) => env.PROFILE.getByName(name).call("runtimes", [])),
+    names.map((name) => env.PROFILE.getByName(name).call("runtimes", [])),
   );
   const untold = await host.call("hostUnknownApplications", [[...new Set(reached.flat())]]);
   await Promise.all(
@@ -29,7 +30,7 @@ export async function applicationsOf(env: Env, token: string): Promise<ListedApp
       Promise.resolve(env.RUNTIME.getByName(runtime).call("register", [])).catch(() => undefined),
     ),
   );
-  const all = (await host.call("hostApplications", [who])) as ListedApplication[];
+  const all = (await host.call("hostApplications", [names, who])) as ListedApplication[];
   return all.filter(({ runtime, owner, role }) => {
     try {
       authorized(token, env.AUTH_PUBLIC_KEY, {
@@ -37,7 +38,7 @@ export async function applicationsOf(env: Env, token: string): Promise<ListedApp
         owner,
         operation: "describe",
         needs: "read",
-        rights: { [user]: role },
+        rights: { [who[0] ?? user]: role },
       });
       return true;
     } catch (e) {

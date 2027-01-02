@@ -62,6 +62,26 @@ async function between(
 }
 const stepOf = (r: Request) => new URL(r.url).pathname.split("/").at(-1);
 
+test("on an open host, an owner whose key has no name there edits what was moved", async () => {
+  const [from, to] = [host(), host({ AUTH_OPEN: "1" })];
+  await create(from);
+  for (const [name, h] of [
+    ["bob", from],
+    ["cleo", from],
+    ["cleo", to],
+  ] as const) {
+    const invite = { id: `invite-${name}`, expires: Date.now() + 60_000, recover: false };
+    await h.api("profile", name, "enroll", `key-of-${name}`, invite);
+    await h.api("profile", `key:key-of-${name}`, "keepKeyOf", name);
+  }
+  await from.api("runtime", ID, "share", "bob", "owner");
+  await from.api("runtime", ID, "share", "cleo", "owner");
+  const ends = await between(from, to);
+  expect(await ends.move(ends.request)).toMatchObject({ ok: true });
+  const { access } = (await to.api("runtime", ID, "describe")) as { access: object };
+  expect(access).toMatchObject({ "key:key-of-bob": "write", "key:key-of-cleo": "admin" });
+});
+
 test("a running application moves with its job, which goes on where it slept", async () => {
   const [from, to] = [host(), host()];
   await create(from);
