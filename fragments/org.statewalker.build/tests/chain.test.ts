@@ -719,6 +719,22 @@ test("asked again, the files are looked at now; by force, every step runs on the
   expect(ran.slice(0, 2)).toEqual(["words a/one.md", "words b.md"]);
 });
 
+test("a step turned on again while its being off is taken up runs again", async () => {
+  const a = await site({ "a.md": "# A\n" });
+  await ready(a);
+  ran.length = 0;
+  const asked = new Promise<void>((done) => Object.assign(gate, { asked: done }));
+  let answer = () => {};
+  Object.assign(gate, { off: true, answers: new Promise<void>((done) => (answer = done)) });
+  await a.ok(a.alice, Refresh, {});
+  await asked;
+  gate.off = false;
+  await a.ok(a.alice, Refresh, {});
+  answer();
+  await until(async () => ran.includes("letters a.md"));
+  expect(ran).toEqual(["letters a.md"]);
+});
+
 test("a step's new version, or a step turned off and on, is taken up while the runtime runs", async () => {
   const a = await site({ "a.md": "# A\n" });
   await ready(a);
