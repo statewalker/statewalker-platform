@@ -6,7 +6,9 @@ import "./files-backends.js";
 
 export * from "./applications.js";
 export * from "./fragment-cell.js";
+export * from "./host-keys.js";
 export * from "./installs-switch.js";
+export * from "./keeping.js";
 export * from "./kv.js";
 export * from "./limits.js";
 export * from "./page-files.js";

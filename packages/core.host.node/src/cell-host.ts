@@ -238,7 +238,10 @@ export function cellHost(
 
   class ProfileDO extends Cell {
     kind = "profile" as const;
-    cell = new ProfileCell((this.ctx as unknown as Ctx).storage);
+    cell = new ProfileCell((this.ctx as unknown as Ctx).storage, {
+      alarms: alarmsOf("profile", this.ctx as unknown as Ctx),
+      env: this.env,
+    });
   }
 
   /** The host's archive store, one object named "host" (statewalker-root#980). */

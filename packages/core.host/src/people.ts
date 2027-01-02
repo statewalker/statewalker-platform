@@ -49,6 +49,8 @@ export interface HostInvite {
 export interface HostPeople {
   people: HostPerson[];
   invites: HostInvite[];
+  /** Visitors who were not here for so many days are removed every night. */
+  cleanAfter?: number;
   /** What a keeper set; of who is not in it, the host's own (`LIMITS`), where anybody may come. */
   limits?: HostLimits;
 }
@@ -60,7 +62,8 @@ export type KeeperAct =
   | { do: "cancel"; id: string }
   | { do: "keeper" | "block"; name: string; yes: boolean }
   | { do: "trust"; name: string }
-  | { do: "limits"; limits: HostLimits };
+  | { do: "limits"; limits: HostLimits }
+  | { do: "clean-nightly"; days: number | undefined };
 
 /** What an invite of the host says of who takes it. */
 export interface Joining {
@@ -108,6 +111,8 @@ export const LIMITS = {
   visitor: { applications: 3, storage: 200 * MB },
   person: { applications: 20, storage: 2048 * MB },
 } satisfies HostLimits;
+
+const CLEAN_AFTER = "people/clean-after";
 
 export class People {
   constructor(private readonly kv: Kv) {}
@@ -288,6 +293,37 @@ export class People {
     this.#keep({ ...its, ...(keeper ? { keeper } : visitor && { visitor }) });
   }
 
+  get cleanAfter(): number | undefined {
+    return this.kv.get<number>(CLEAN_AFTER);
+  }
+
+  /** Whether `name` keeps the host now, or may be deleted: not its only keeper, nor a name that is
+   * somebody else's now. */
+  mayForget(name: string): "yes" | "unknown" | "last" {
+    const person = this.#person(name);
+    if (!person || person.joined) return "unknown";
+    const others = this.#all().some((p) => p.keeper && !p.blocked && p.name !== name);
+    return person.keeper && !person.blocked && !others ? "last" : "yes";
+  }
+
+  /** `name`, and the visitors who signed in as them, are nobody's any more: the invites they made
+   * end, and their keys come as new ones. */
+  forget(name: string, now = Date.now()): void {
+    if (this.mayForget(name) !== "yes") return;
+    const names = this.namesOf(name);
+    this.#end((i) => names.includes(i.by) || names.includes(i.name), now);
+    for (const [k, of] of this.kv.list("people/visitor/"))
+      if (names.includes(String(of))) this.kv.delete(k);
+    for (const each of names) this.kv.delete(`people/person/${each}`);
+  }
+
+  /** The visitors whom no keeper trusts and who are nobody else, with when they signed in last. */
+  visitors(): { name: string; seen: number }[] {
+    return this.#all()
+      .filter((p) => p.visitor && !p.keeper && !p.joined)
+      .map(({ name, seen, added }) => ({ name, seen: seen ?? added }));
+  }
+
   /** An invite a keeper made that waits; undefined for any other. */
   inviteOf(id: string, now = Date.now()): HostInvite | undefined {
     return this.#invites(now).find((i) => i.id === id);
@@ -305,6 +341,9 @@ export class People {
       this.kv.put(`people/invite/${act.invite.id}`, { ...act.invite, by });
     } else if (act.do === "cancel") this.#end((i) => i.id === act.id, now);
     else if (act.do === "limits") this.kv.put("people/limits", act.limits);
+    else if (act.do === "clean-nightly")
+      if (act.days === undefined) this.kv.delete(CLEAN_AFTER);
+      else this.kv.put(CLEAN_AFTER, act.days);
     else if (act.do !== "list") {
       const person = this.#person(act.name);
       if (!person || person.joined) return "unknown";
@@ -337,6 +376,7 @@ export class People {
         .sort((a, b) => a.name.localeCompare(b.name)),
       invites: this.#invites(now).sort((a, b) => a.expires - b.expires),
       ...(limits ? { limits } : {}),
+      ...(this.cleanAfter ? { cleanAfter: this.cleanAfter } : {}),
     };
   }
 }

@@ -15,8 +15,12 @@ import type { Passkey } from "@statewalker/core.sdk/access/passkey";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { type ApplicationFacts, Applications, type MonthOfUse } from "./applications.js";
+import type { Env } from "./env.js";
+import { type HostKey, HostKeys } from "./host-keys.js";
+import { cleanUp, type Idle } from "./keeping.js";
 import { sqlKv } from "./kv.js";
 import { type Joining, type KeeperAct, People } from "./people.js";
+import type { AlarmPort } from "./runtime-cell.js";
 import type { Counts } from "./use.js";
 
 /** A browser that opens a name, by the public key it made and keeps. */
@@ -93,9 +97,16 @@ export class ProfileCell {
   readonly kv: Kv;
   readonly #host: People;
   readonly #applications: Applications;
+  readonly #keys: HostKeys;
 
-  constructor(storage: DoSqlStorage) {
+  /** `host`: the host's timer for this object, and its other objects: what the one of the host's
+   * people cleans up with (keeping.ts). */
+  constructor(
+    storage: DoSqlStorage,
+    private readonly host: { alarms?: AlarmPort; env?: Pick<Env, "RUNTIME" | "PROFILE"> } = {},
+  ) {
     this.kv = sqlKv(storage.sql);
+    this.#keys = new HostKeys(storage.sql);
     this.#host = new People(this.kv);
     this.#applications = new Applications(storage.sql);
   }
@@ -243,6 +254,35 @@ export class ProfileCell {
   passkeys(): KeptPasskey[] {
     const kept = this.kv.list("identity/passkey/").map(([, p]) => p as KeptPasskey);
     return kept.sort((a, b) => a.added - b.added);
+  }
+
+  /** All that opens this name, as the host's list has it (host-keys.ts). */
+  hostKeysNow(): HostKey[] {
+    return [
+      ...this.devices().map(({ key, label, added, seen }) => ({
+        ...{ key, kind: "device" as const, label },
+        ...(added ? { added } : {}),
+        ...(seen ? { used: seen } : {}),
+      })),
+      ...this.passkeys().map(({ id, label, added, used }) => ({
+        ...{ key: id, kind: "passkey" as const, label, added },
+        ...(used ? { used } : {}),
+      })),
+    ];
+  }
+
+  /** The browsers' keys that are this person: what access lists may name. */
+  keysOnce(): string[] {
+    const person = this.person();
+    const also = this.also().flatMap(({ key }) => key ?? []);
+    return [
+      ...new Set([...this.devices().map(({ key }) => key), ...(person ? [person] : []), ...also]),
+    ];
+  }
+
+  /** Forgets everything of this name: what opens it, its settings, its vault. */
+  forget(): void {
+    for (const [k] of this.kv.list("")) this.kv.delete(k);
   }
 
   /** One of them, by its id. */
@@ -445,7 +485,74 @@ export class ProfileCell {
     };
   };
   hostInviteOf = (id: string) => this.#host.inviteOf(id);
-  hostAct = (by: string, act: KeeperAct) => this.#host.act(by, act);
+  /** What the keeper `by` asks, and who is here then, with what they have. */
+  hostAct = (by: string, act: KeeperAct) => {
+    const done = this.#host.act(by, act);
+    if (typeof done === "string") return done;
+    if (act.do === "clean-nightly") this.#nightly();
+    const owners = this.#applications.byOwner();
+    const keys = this.#keys.byPerson();
+    return {
+      ...done,
+      people: done.people.map((person) => {
+        const its = this.#host.namesOf(person.name).flatMap((n) => owners.get(n) ?? []);
+        return {
+          ...person,
+          applications: its.reduce((n, o) => n + o.applications, 0),
+          bytes: its.reduce((n, o) => n + o.bytes, 0),
+          used: Math.max(person.seen ?? person.added, ...its.map((o) => o.used)),
+          keys: keys.get(person.name) ?? [],
+        };
+      }),
+    };
+  };
+  // and what a keeper deletes (keeping.ts)
+  hostKeys = (name: string, keys: HostKey[]) => this.#keys.tell(name, keys);
+  hostFind = (search: string, from: number) => this.#applications.search(search, from);
+  hostRuntimeOf = (id: string) => this.#applications.runtimeOf(id);
+  hostMayForget = (name: string) => this.#host.mayForget(name);
+  hostOwned = (name: string) => {
+    const names = this.#host.namesOf(name);
+    return {
+      names,
+      runtimes: this.#applications.ownedBy(names),
+      shared: this.#applications.sharedWith(names),
+    };
+  };
+  hostForget = (name: string) => {
+    for (const each of this.#host.namesOf(name)) this.#keys.tell(each, []);
+    this.#host.forget(name);
+  };
+  hostIdle = (before: number): Idle[] => {
+    const owners = this.#applications.byOwner();
+    const keys = this.#keys.byPerson();
+    return this.#host.visitors().flatMap(({ name, seen }) => {
+      const its = owners.get(name);
+      const used = Math.max(seen, its?.used ?? 0);
+      return used >= before || keys.get(name)?.some((k) => k.kind === "passkey")
+        ? []
+        : [{ name, used, applications: its?.applications ?? 0, bytes: its?.bytes ?? 0 }];
+    });
+  };
+
+  /** The next clean-up, at three in the night (UTC), where a keeper asked for it. */
+  #nightly(now = Date.now()) {
+    if (!this.#host.cleanAfter) return this.host.alarms?.delete();
+    const at = new Date(now);
+    at.setUTCHours(3, 0, 0, 0);
+    if (at.getTime() <= now) at.setUTCDate(at.getUTCDate() + 1);
+    this.host.alarms?.set(at.getTime());
+  }
+
+  /** The host's alarm: the clean-up of the night. */
+  async alarm(): Promise<void> {
+    const days = this.#host.cleanAfter;
+    const { env } = this.host;
+    if (!days || !env) return;
+    this.#nightly();
+    const gone = await cleanUp(env, days);
+    if (gone.length) console.info(`The clean-up removed ${gone.length} visitors`);
+  }
 
   /** Gives this name to whoever has `key`, once per `invite`. A name already taken stays with its
    * person, unless the invite recovers it: then `key` opens it in place of every device and passkey
