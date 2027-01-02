@@ -735,7 +735,7 @@ export function turnHost(
       const unnamed = await restricted.unnamed(c, args);
       if (unnamed) return { output: unnamed, isError: true };
       const from = await outside.of(c);
-      await restricted.call(c, args);
+      await restricted.names(c, args);
       if ((await decides(c)) === "review") return await review(c, args);
       // the mark may have come after the call was let through: only one that was asked about runs
       const wasAsked = outAsked(scope).delete(outKey(c, args));
@@ -764,13 +764,13 @@ export function turnHost(
       calls.add(now);
       const as = await acting();
       // what is outside reaches no files, and an agent held to files has nothing outside
-      const result = await (isOutside(c) ? as : await restricted.hold(c, as)).runtime
+      const result = await (isOutside(c) ? as : await restricted.hold(as)).runtime
         .run(
           commandToken(c.id, { title: "Command", input: s.json<object>({ type: "object" }) }),
           args,
         )
         .finally(() => calls.delete(now));
-      await restricted.call(c, args, { from, result });
+      await restricted.answered(from);
       kept.call(c, args, result, from);
       return { output: JSON.stringify(result ?? null) };
     } catch (e) {
@@ -958,6 +958,7 @@ export function turnHost(
         (await restricted.by())
           ? "This conversation has read restricted data. What may send something outside (a web page, a push, an outside service) asks the person first, each time: make such a call only when the request needs it."
           : undefined,
+        await restricted.told(),
         ...(await plugins()),
         (await decided)?.text,
         (await isDrafting()) ? (isPlanning(scope) ? DRAFT_READ : DRAFTED) : "",

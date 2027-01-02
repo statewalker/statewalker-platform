@@ -6,12 +6,11 @@
 import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import {
   Access,
-  adapter,
+  childUri,
   command,
   commandToken,
   defineFragment,
   fail,
-  Projects,
   provide,
   SENDS_OUT,
   withServer,
@@ -22,7 +21,6 @@ import { s } from "@statewalker/core.sdk/schema";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
-import { FileSelection } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { CallPreview, CallStop, SetSetting } from "@statewalker/system.workbench/api";
@@ -60,11 +58,6 @@ const Read = token("read", { access: "read" });
 const Share = token("share", { tags: [SENDS_OUT] });
 /** One that sends something out and shows what it would change. */
 const Publish = token("publish", { tags: [SENDS_OUT] });
-/** One that acts on what is selected when it is given nothing, and answers where the copy is. */
-const Duplicate = token("duplicate", {
-  tags: ["files.write.organize"],
-  input: s.strict({ uri: s.optional(s.string()) }),
-});
 /** One that finds a project when it is given none. */
 /** It answers what a file of `hr/pay` says, where its caller may read it: as one that looks by itself. */
 const Status = token("status", {
@@ -83,7 +76,6 @@ interface Line {
 async function setUp(policy: string | undefined = "review") {
   const lines: Line[] = [];
   let shown = "before";
-  let selected: string[] = [];
   const slow = new Map<string, () => void>();
   let workspace: unknown;
   const example = defineFragment({
@@ -113,31 +105,18 @@ async function setUp(policy: string | undefined = "review") {
         level: "workspace",
         create: () => ({ command: Publish.id, changes: async () => shown }),
       }),
-      command(Duplicate, async () => {
-        selected = ["resource://copy"];
-        return { uri: "resource://copy" };
-      }),
       ...[Status, Look].map((its) =>
-        command(its, async (ctx) => {
+        command(its, async (ctx, { reads = "hr/pay" }: Json) => {
           try {
-            ctx.get(Access).assert("resource://hr/pay/a.md", "read", ctx);
+            ctx
+              .get(Access)
+              .assert(childUri("resource://hr", `${reads.slice(3)}/a.md`), "read", ctx);
             return { pay: 100 };
           } catch {
             return { problems: 0 };
           }
         }),
       ),
-      provide(Projects, {
-        level: "workspace",
-        create: () =>
-          ({
-            list: async () => [
-              { uri: "resource://shop", name: "Shop" },
-              { uri: "resource://hr/pay", name: "Payroll" },
-            ],
-          }) as never,
-      }),
-      adapter(FileSelection, () => ({ selection: async () => selected }) as never),
       command(Read, async () => ({ lines: lines.length })),
       provide(CallPreview, {
         level: "workspace",
@@ -197,7 +176,6 @@ async function setUp(policy: string | undefined = "review") {
     slow,
     scope: () => ({ workspace }) as never,
     show: (text: string) => (shown = text),
-    select: (...uris: string[]) => (selected = uris),
   };
 }
 const add = (text: string) => [Add, { text }];
@@ -385,66 +363,58 @@ test("a turn that goes on from an approval alone asks before anything goes outsi
   expect(kept).toMatchObject({ isError: true, output: expect.stringContaining("hr/pay") });
 });
 
-test("what a command takes from the selection is known, and a project that is not named is asked for", async () => {
-  const { run, rule, select } = await setUp("allow");
+test("a restricted folder is closed to what a command finds by itself, and open once it is named", async () => {
+  const { run, rule } = await setUp("allow");
   const turn = async (thread: string, ...calls: unknown[]) =>
     (await run(Turn, { calls, thread })).got;
   const share = [Share, { text: "x" }];
-  // nothing is restricted: neither matters
-  expect(await turn("z", [Status, {}])).toMatchObject([{ output: '{"pay":100}' }]);
+  const pay = '{"pay":100}';
+  const none = '{"problems":0}';
+  // nothing is restricted
+  expect(await turn("z", [Status, {}])).toMatchObject([{ output: pay }]);
+
+  // names that an address writes in several ways, too
+  for (const folder of ["hr/pay", "hr/Gehälter 50% #2"]) {
+    await rule("restricted-folders", folder);
+    const its = [Look, { uri: childUri("resource://hr", folder.slice(3)), reads: folder }];
+    const [other, sent] = await turn(`a ${folder}`, its, share);
+    expect([other.output, sent.rule]).toEqual([pay, "ask"]);
+    // a search, a selection, a project's own name: whatever does not name the folder
+    for (const more of [{}, { text: "x" }, { found: "Payroll" }]) {
+      const [closed, goes] = await turn(`b ${folder}`, [Look, { ...more, reads: folder }], share);
+      expect([closed.output, goes.rule]).toEqual([none, "allow"]);
+    }
+  }
 
   await rule("restricted-folders", "hr/pay");
-  const copies: [string, string, string[], object, string][] = [
-    ["the folder", "a", ["resource://hr/pay"], {}, "ask"],
-    ["what holds it", "b", ["resource://x", "resource://hr"], {}, "ask"],
-    ["another", "c", ["resource://hr/plans"], {}, "allow"],
-    ["one that is named", "d", ["resource://hr/pay"], { uri: "resource://hr/plans" }, "allow"],
-  ];
-  for (const [what, thread, uris, args, then] of copies) {
-    select(...uris);
-    const [copied, sent] = await turn(thread, [Duplicate, args], share);
-    expect(copied.output, what).toContain("resource://copy");
-    expect(sent.rule, what).toBe(then);
-  }
-  for (const left of [{}, { project: "" }, { project: "/" }]) {
-    const [unnamed] = await turn("e", [Status, left, true]);
-    expect(unnamed).toMatchObject({ rule: "deny", asks: expect.stringContaining("`project`") });
-  }
-  // by its folder, by what holds it, or by the name it says it has
-  for (const project of ["resource://hr/pay", "hr", "Payroll", "Payroll/"]) {
+  const [unnamed] = await turn("e", [Status, {}, true]);
+  expect(unnamed).toMatchObject({ rule: "deny", asks: expect.stringContaining("`project`") });
+  for (const project of ["resource://hr/pay", "hr"]) {
     const [named, sent] = await turn(`f ${project}`, [Status, { project }], share);
-    expect([project, named.output, sent.rule]).toEqual([project, '{"pay":100}', "ask"]);
+    expect([project, named.output, sent.rule]).toEqual([project, pay, "ask"]);
   }
-  // whatever else a command reads by itself, it finds nothing restricted until the folder is known
-  const [other, sent] = await turn("g", [Status, { project: "Shop" }], share);
-  expect([other.output, sent.rule]).toEqual(['{"problems":0}', "allow"]);
+  for (const project of ["shop", "Payroll", "/"]) {
+    const [named, sent] = await turn("g", [Status, { project }], share);
+    expect([project, named.output, sent.rule]).toEqual([project, none, "allow"]);
+  }
+  // the agent is told which folders are closed, and not once one is open
+  const told = async (thread: string) => (await run(Turn, { thread })).told;
+  expect(await told("g")).toContain('leave them out: "hr/pay"');
+  expect(await told("f hr")).not.toContain("leave them out");
 });
 
-test("a call that waited takes what is selected when it is accepted, and finds nothing restricted by itself", async () => {
-  const { run, rule, select, waiting } = await setUp("review");
+test("a call that waited finds nothing restricted when it is accepted, unless it names it", async () => {
+  const { run, rule, waiting } = await setUp("review");
   await rule("restricted-folders", "hr/pay");
-  await rule("policy-read", "allow");
-  const accept = async () =>
-    run(DecideCalls, { ids: (await waiting("a")).map((c: Json) => c.id), accept: true });
-  const sends = async () =>
-    (await run(Turn, { calls: [[Share, { text: "x" }, true]], thread: "a" })).got[0].asks;
   await rule(commandSetting(Share.id), "allow");
-  select("resource://x");
-  await run(Turn, {
-    calls: [
-      [Duplicate, {}],
-      [Look, { text: "x" }],
-    ],
-    thread: "a",
-  });
-  await accept();
-  const { told } = await run(Turn, { thread: "a" });
-  expect(await sends()).toBeUndefined();
-  expect(told).toContain('{"problems":0}');
-  await run(Turn, { calls: [[Duplicate, {}]], thread: "a" });
-  select("resource://hr/pay");
-  await accept();
-  expect(await sends()).toContain("(hr/pay)");
+  const accepted = async (args: object) => {
+    await run(Turn, { calls: [[Look, args]], thread: "a" });
+    await run(DecideCalls, { ids: (await waiting("a")).map((c: Json) => c.id), accept: true });
+    const { told, got } = await run(Turn, { calls: [[Share, { text: "x" }]], thread: "a" });
+    return [told.match(/answered: (\{.*\})/)?.[1], got[0].rule];
+  };
+  expect(await accepted({ text: "x" })).toEqual(['{"problems":0}', "allow"]);
+  expect(await accepted({ uri: "resource://hr/pay/a.md" })).toEqual(['{"pay":100}', "ask"]);
 });
 
 test("a call that shows what it changes runs once allowed, also where restricted data was read", async () => {
