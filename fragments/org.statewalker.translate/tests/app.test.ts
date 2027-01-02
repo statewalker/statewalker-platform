@@ -253,7 +253,8 @@ test("what can't be translated is said, before any job", async () => {
   await expect(run.translate({ files: [`${AT}/a.md`], to: ["de"] })).rejects.toEqual(
     no("no-model"),
   );
-  expect(JSON.stringify(await offers())).not.toContain("Translate…");
+  // who looks for it learns what is missing, and not that it can't be done here
+  expect(JSON.stringify(await offers())).toContain("Translate…");
   // who only reads writes nothing
   model.ready = true;
   await app.call("share", "bob", "viewer");

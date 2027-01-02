@@ -3,7 +3,12 @@
 import { type Ctx, childUri, parentUri } from "@statewalker/core.sdk";
 import { type Chosen, Refusing } from "@statewalker/fragment.pdf-tools/tools";
 import { type ContentBlock, MarkdownAdapter } from "@statewalker/system.files/api";
-import { blocksToMarkdown, unreadableReason } from "@statewalker/system.files/content";
+import {
+  blocksToMarkdown,
+  markdownDocument,
+  unreadableReason,
+} from "@statewalker/system.files/content";
+import { callIn, isViewBlock } from "@statewalker/system.files/embeds";
 
 const folderOf = (uri: string) => parentUri(uri).replace(/\/+$/, "");
 const decoded = (step: string) => {
@@ -58,15 +63,76 @@ function asChapter(blocks: readonly ContentBlock[], name: string): ContentBlock[
   ];
 }
 
-/** What a document says, its pictures named as a file in `into` names them. */
-export async function textOf(ctx: Ctx, file: Chosen, into: string, chapter = false) {
+/** The most rows of a chart that are written. */
+const MAX_ROWS = 200;
+const isView = (block: ContentBlock) =>
+  block._type === "code" && isViewBlock(block.language as string | undefined);
+/** A value in a cell of a Markdown table. */
+const cell = (value: unknown) =>
+  (value === null || value === undefined
+    ? ""
+    : typeof value === "object"
+      ? JSON.stringify(value)
+      : String(value)
+  )
+    .replace(/[\\`*_[\]<>|~]/g, "\\$&")
+    .replace(/\s+/g, " ");
+
+/** What a `view` block shows, as a text can say it: the rows of a chart as their table, and of
+ * anything else what it is called. It is read as the caller, and nothing opens. */
+async function shownBy(ctx: Ctx, block: ContentBlock, page: string): Promise<string> {
+  const call = callIn(String(block.code ?? ""));
+  const its = call && ctx.workspace.registry.command(call.command);
+  if (!call || !its) return "";
+  const { title, access, embed, embedIn, output } = its;
+  const named = typeof call.args.title === "string" ? call.args.title : "";
+  const name = `*[${cell(named || title)}]*`;
+  const answersRows = (output as { properties?: object } | undefined)?.properties;
+  if (access !== "read" || embed !== "at-once" || !answersRows || !("rows" in answersRows))
+    return name;
+  const args = { ...(embedIn ? { [embedIn]: page } : {}), ...call.args };
+  const answer = (await ctx.runtime
+    .run({ kind: "command", id: its.id }, args)
+    .catch(() => undefined)) as { rows?: unknown } | undefined;
+  const rows = (Array.isArray(answer?.rows) ? answer.rows : []) as Record<string, unknown>[];
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  if (!columns.length || rows.length > MAX_ROWS) return name;
+  const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  return [
+    ...(named ? [`**${cell(named)}**`, ""] : []),
+    line(columns.map(cell)),
+    line(columns.map(() => "---")),
+    ...rows.map((row) => line(columns.map((column) => cell(row[column])))),
+  ].join("\n");
+}
+
+/** `blocks` with what their `view` blocks show in the place of the calls. */
+async function withViews(ctx: Ctx, blocks: readonly ContentBlock[], page: string) {
+  const all: ContentBlock[] = [];
+  for (const block of blocks)
+    if (isView(block)) all.push(...markdownDocument("", await shownBy(ctx, block, page)).blocks());
+    else all.push(block);
+  return all;
+}
+
+/** What a document says, its pictures named as a file in `into` names them. Where the new file can't
+ * show a view (`views` false), it says what the view does. */
+export async function textOf(
+  ctx: Ctx,
+  file: Chosen,
+  into: string,
+  { chapter = false, views = false } = {},
+) {
   try {
     const document = await ctx.workspace.resource(file.uri).get(MarkdownAdapter)?.document();
     if (!document) throw new Refusing("not-readable", { file: file.name });
     const folder = folderOf(file.uri);
     const beside = folder === into.replace(/\/+$/, "");
-    if (beside && !chapter) return document.markdown();
-    const blocks = chapter ? asChapter(document.blocks(), file.stem) : document.blocks();
+    const own = document.blocks();
+    const told = !views && own.some(isView);
+    if (beside && !chapter && !told) return document.markdown();
+    const said = told ? await withViews(ctx, own, file.uri) : own;
+    const blocks = chapter ? asChapter(said, file.stem) : said;
     return blocksToMarkdown(
       beside ? blocks : withPictures(blocks, (src) => pictureAt(folder, src)),
     );

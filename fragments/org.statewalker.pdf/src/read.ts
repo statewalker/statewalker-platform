@@ -24,6 +24,7 @@ interface Piece {
   str: string;
   /** Its matrix: the size and the slant, then x and y from the page's foot. */
   transform: number[];
+  width: number;
   height: number;
   hasEOL: boolean;
 }
@@ -31,26 +32,38 @@ interface Line {
   text: string;
   y: number;
   size: number;
+  /** Where it ends, and that the library says so. */
+  end: number;
+  ended?: boolean;
 }
 
 /** The lines of a page, in the order the PDF draws them. */
 function linesOf(pieces: readonly Piece[], toPage: readonly number[]): Line[] {
   const lines: Line[] = [];
   let line: Line | undefined;
-  for (const { str, transform, height, hasEOL } of pieces) {
+  for (const { str, transform, width, height, hasEOL } of pieces) {
     // upwards on the page as it is shown: a page may be stored turned
     const [, , , , x = 0, up = 0] = transform;
     const y = -((toPage[1] ?? 0) * x + (toPage[3] ?? 1) * up + (toPage[5] ?? 0));
+    const from = (toPage[0] ?? 1) * x + (toPage[2] ?? 0) * up + (toPage[4] ?? 0);
     if (str.trim()) {
-      if (line && Math.abs(line.y - y) > Math.max(line.size, height) / 2) line = undefined;
+      const size = Math.max(line?.size ?? 0, height);
+      // words set one by one, as in recognized text, are said to end a line each: the next one
+      // stands a space further
+      const gap = from - (line?.end ?? 0);
+      const goesOn = !line?.ended || (gap > -size / 4 && gap < size);
+      if (line && (Math.abs(line.y - y) > size / 2 || !goesOn)) line = undefined;
+      if (line?.ended) line.text += " ";
       if (!line) {
-        line = { text: "", y, size: height };
+        line = { text: "", y, size: height, end: from };
         lines.push(line);
       }
       line.size = Math.max(line.size, height);
+      line.end = from + width;
+      line.ended = false;
     }
     if (line) line.text += str;
-    if (hasEOL) line = undefined;
+    if (line && hasEOL) line.ended = true;
   }
   for (const each of lines) each.text = each.text.replace(/\s+/g, " ").trim();
   return lines.filter(({ text }) => text);
@@ -106,6 +119,51 @@ function paragraphsOf(lines: readonly Line[]): PdfParagraph[] {
   }
   close();
   return found;
+}
+
+/** A field on a page, as PDF.js says it. */
+interface Widget {
+  subtype?: string;
+  fieldType?: string;
+  fieldName?: string;
+  /** What a person is told it is. */
+  alternativeText?: string;
+  fieldValue?: unknown;
+  /** What a button stands for when it is pressed. */
+  buttonValue?: unknown;
+  exportValue?: unknown;
+  checkBox?: boolean;
+  radioButton?: boolean;
+  options?: { exportValue?: string; displayValue?: string }[];
+  password?: boolean;
+  hidden?: boolean;
+}
+
+/** What is written in the fields of a page, each after the field's name: no text of the page holds
+ * it. */
+function answersOf(widgets: readonly Widget[]): string[] {
+  const seen = new Set<string>();
+  return widgets.flatMap((its) => {
+    const { fieldType, fieldName = "", fieldValue: value, options = [] } = its;
+    if (its.subtype !== "Widget" || its.hidden || its.password) return [];
+    let said: string[] = [];
+    if (fieldType === "Tx" && typeof value === "string") said = [value];
+    else if (fieldType === "Ch")
+      said = [value].flat().flatMap((one) => {
+        if (typeof one !== "string") return [];
+        return [options.find(({ exportValue }) => exportValue === one)?.displayValue ?? one];
+      });
+    else if (its.checkBox)
+      said = value && value !== "Off" && value === its.exportValue ? ["✓"] : [];
+    else if (its.radioButton && typeof value === "string" && value === its.buttonValue)
+      said = [value];
+    const text = said.join(", ").replace(/\s+/g, " ").trim();
+    // a field may stand on a page several times
+    if (!text || seen.has(fieldName)) return [];
+    seen.add(fieldName);
+    const label = (its.alternativeText || fieldName).replace(/\s+/g, " ").trim();
+    return [label ? `${label}${/[:?]$/.test(label) ? "" : ":"} ${text}` : text];
+  });
 }
 
 /** The title the outline gives each page: its first entry there. */
@@ -196,6 +254,12 @@ export async function pagesOf(stored: RangeFile, limits: Limits): Promise<PdfPag
         const page = await file.guarded(pdf.getPage(n));
         const pieces = await piecesOf(page);
         const found = paragraphsOf(linesOf(pieces, page.getViewport({ scale: 1 }).transform));
+        onTime();
+        for (const text of answersOf((await file.guarded(page.getAnnotations())) as Widget[])) {
+          size += text.length;
+          if (size > MAX_TEXT) throw new Refused("too-large");
+          found.push({ text, size: 0, recognized: true });
+        }
         paragraphs += found.length;
         if (paragraphs > limits.paragraphs) throw new Refused("too-large");
         pages.push(found);

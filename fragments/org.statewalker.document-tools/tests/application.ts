@@ -3,6 +3,7 @@
 import "@statewalker/core.host.node/backends";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { commandsOf, withServer } from "@statewalker/core.sdk";
+import charts from "@statewalker/fragment.charts";
 import markdown from "@statewalker/fragment.markdown";
 import office from "@statewalker/fragment.office";
 import filesRuntime from "@statewalker/system.files";
@@ -41,6 +42,7 @@ export async function application({ loads = true, locale = "", withOffice = true
       workbench,
       withServer(filesRuntime, filesServer),
       markdown,
+      charts,
       ...(withOffice ? [office] : []),
       withServer(tools, server),
       texts,

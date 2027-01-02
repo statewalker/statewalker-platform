@@ -16,7 +16,7 @@ Headings, lists, tables, links, pictures, code and formulas stay where they are,
 
 In a Word or PowerPoint file, bold words, colours, pictures, tables, headers, notes and slides stay as you made them. Look through the pages before you send the file: other languages need more or less room. Comments, alternative texts, and the numbers and names in a chart's data stay in the old language. So do words that somebody deleted with Track Changes on, until the changes are accepted. A signed file isn't translated, because that would break its signature.
 
-The model that the workspace's owner chose translates it, so the words go where your questions to the assistant go, and count for the same monthly limit. The fast model is good enough for most texts. Choose the strong one for a text that others will read closely.
+It needs a model: where none is set up yet, **Translate…** says so and leads to **Settings**, Agents' model. The model that the workspace's owner chose translates, so the words go where your questions to the assistant go, and count for the same monthly limit. The fast model is good enough for most texts. Choose the strong one for a text that others will read closely.
 
 It works in the background. You can go on, and you are told when the new file is there. A part that the model could not translate stays as it was, and you are told how many there are. What was translated is kept: after a change of the document, only the changed parts are asked for again.
 

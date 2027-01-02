@@ -21,6 +21,7 @@ import {
   Refusing,
   selectedOf,
 } from "@statewalker/fragment.pdf-tools/tools";
+import { noModel } from "@statewalker/system.agents/no-model";
 import { StatFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
@@ -141,7 +142,8 @@ const update = command(
   UpdateTranslation,
   answering(UpdateTranslation, async (ctx, { files }: ArgsOf<typeof UpdateTranslation>) => {
     const chosen = await filesAt(ctx, files ?? (await selectedOf(ctx, DOCUMENTS)), DOCUMENTS);
-    if (!(await translates(ctx.workspace))) return fail(UpdateTranslation, "no-model", {});
+    if (!(await translates(ctx.workspace)))
+      return fail(UpdateTranslation, "no-model", await noModel(ctx));
     const store = ctx.workspace.requireFor(Kept, undefined);
     const there = async (uri: string) =>
       readable(ctx.workspace, uri, ctx.caller) &&
@@ -192,7 +194,7 @@ const translate = command(
     const files = await filesAt(ctx, input.files ?? (await selectedOf(ctx, DOCUMENTS)), DOCUMENTS);
     for (const file of files) await folderFor(ctx, file, folder);
     // said before the person chooses
-    if (!(await translates(ctx.workspace))) return fail(Translate, "no-model", {});
+    if (!(await translates(ctx.workspace))) return fail(Translate, "no-model", await noModel(ctx));
     if (!choose) return start(ctx, files, { to, from, use, name, folder, terms });
     let count = 0;
     for (const { uri } of files) count += (await documentOf(ctx.workspace, uri, "")).pieces.length;

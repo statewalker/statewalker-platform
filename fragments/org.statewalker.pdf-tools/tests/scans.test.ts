@@ -95,6 +95,18 @@ test("recognized text is where it stands in the picture, in every script, and ty
   expect((await PDFDocument.load(made)).getPage(1).getRotation().angle).toBe(90);
 });
 
+test("other readers find the text too, and ours reads lines of a few heights as one text", async () => {
+  const lines = ["The keeper reported that", "the lamp had been", "repaired and that"];
+  const high = [12.5, 15.4, 12];
+  const its = lines.map((text, i) => line(text, 30, 300 - i * 20, 200, high[i] as number));
+  const { made } = await laid(await scan(), [[1, its]]);
+  // Poppler takes a font for broken when these are names
+  const all = await inside(made);
+  expect(all).toMatch(/\/Registry \(Adobe\)\s*\/Ordering \(Identity\)/);
+  const heights = (await pieces(made, 1)).map(({ height }) => Math.round(height * 10) / 10);
+  expect(new Set(heights)).toEqual(new Set([12.5]));
+});
+
 test("the text of a full page takes less than 50 KB, and a page without any none", async () => {
   const source = await scan();
   let seed = 7;

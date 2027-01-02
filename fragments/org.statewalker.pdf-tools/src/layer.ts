@@ -1,7 +1,7 @@
 // Recognized text laid over the pictures of its pages, where nobody sees it and every reader finds,
 // marks and copies it.
 
-import { type PDFRef, toHexStringOfMinLength } from "@cantoo/pdf-lib";
+import { type PDFRef, PDFString, toHexStringOfMinLength } from "@cantoo/pdf-lib";
 import type { PlacedLine } from "@statewalker/fragment.ocr/api";
 import { over } from "./forms.js";
 import type { Source } from "./source.js";
@@ -17,7 +17,8 @@ export function layText(source: Source, pages: readonly TextOfPage[]): number {
   const used = new Set<number>();
   const drawn: [page: number, text: string][] = [];
   for (const [page, lines] of pages) {
-    const text = lines.map((line) => written(line, used)).join("");
+    const size = usual(lines);
+    const text = lines.map((line) => written(line, used, size)).join("");
     if (text && page >= 1 && page <= source.pages.length) drawn.push([page - 1, text]);
   }
   if (!drawn.length) return 0;
@@ -32,14 +33,29 @@ export function layText(source: Source, pages: readonly TextOfPage[]): number {
 
 const short = (n: number) => String(Number(n.toFixed(3)));
 
+const highOf = ({ at: [, , c, d] }: PlacedLine) => Math.hypot(c, d);
+/** How high most lines of a page are. */
+const usual = (lines: readonly PlacedLine[]) =>
+  lines
+    .map(highOf)
+    .sort((a, b) => a - b)
+    .at((lines.length - 1) >> 1) ?? 0;
+/** A recognized line is as high as its letters reach, so lines of one text differ: by less than this
+ * they are of one size, and who reads the text takes none of them for a heading. */
+const NEAR = 1.5;
+
 /** A line: each word at its place, as wide as it is in the picture. */
-function written({ at, words }: PlacedLine, used: Set<number>): string {
+function written(line: PlacedLine, used: Set<number>, most: number): string {
+  const { at, words } = line;
   const [a, b, c, d, e, f] = at;
   const wide = Math.hypot(a, b);
-  const tall = Math.hypot(c, d);
-  if (!(wide > 0 && tall > 0) || !at.every(Number.isFinite)) return "";
+  const high = highOf(line);
+  const tall = high < most * NEAR && most < high * NEAR ? most : high;
+  if (!(wide > 0 && high > 0) || !at.every(Number.isFinite)) return "";
   // one is as high as the line, and as much along it
-  const turn = [(a * tall) / wide, (b * tall) / wide, c, d].map(short).join(" ");
+  const turn = [(a * tall) / wide, (b * tall) / wide, (c * tall) / high, (d * tall) / high]
+    .map(short)
+    .join(" ");
   return words
     .map(([word, from, to], i) => {
       // the space between two words belongs to the first
@@ -81,8 +97,9 @@ function fontOf(source: Source, used: ReadonlySet<number>): PDFRef {
     Subtype: "CIDFontType2",
     BaseFont: name,
     CIDSystemInfo: {
-      Registry: context.obj("Adobe"),
-      Ordering: context.obj("Identity"),
+      // strings, as the format wants them: of names, some readers make no text at all
+      Registry: PDFString.of("Adobe"),
+      Ordering: PDFString.of("Identity"),
       Supplement: 0,
     },
     FontDescriptor: context.register(descriptor),

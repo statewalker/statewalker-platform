@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import "@statewalker/core.host.node/backends";
+import { PDFDocument, PDFHexString, PDFName } from "@cantoo/pdf-lib";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { withServer } from "@statewalker/core.sdk";
 import { inMemory } from "@statewalker/fragment.ocr/ranges-worker";
@@ -146,6 +147,60 @@ test("a page stored turned is read as it is shown", async () => {
     page: "/Rotate 90",
   });
   expect((await documentIn(bytes)).markdown()).toBe("The first line of a paragraph.");
+});
+
+test("words set one by one are one line, and cells far from each other are not", async () => {
+  const words = [
+    ["had", 50],
+    ["been", 72],
+    ["repaired", 98],
+    ["far", 400],
+  ] as const;
+  // each of its own width and a little slanted, as on a page that lay askew
+  const drawn = words
+    .map(
+      ([word, x], i) => `BT /F 1 Tf ${10 + i} 0.1 -0.1 10 ${x} ${600 + i / 10} Tm (${word}) Tj ET`,
+    )
+    .join("\n");
+  const { pages } = await pagesOf(inMemory(pdfOf([drawn])), LIMITS);
+  expect(pages[0]?.map((p) => p.text)).toEqual(["had been repaired", "far"]);
+});
+
+test("what is written in the fields of a form is read, after the field's name", async () => {
+  const document = await PDFDocument.create();
+  const page = document.addPage([300, 400]);
+  page.drawText("Order", { x: 20, y: 380, size: 10 });
+  const form = document.getForm();
+  const at = (y: number) => ({ x: 100, y, width: 120, height: 20 });
+  const field = (name: string, y: number, text?: string) => {
+    const its = form.createTextField(name);
+    if (text) its.setText(text);
+    its.addToPage(page, at(y));
+    return its;
+  };
+  field("who", 340, "Weber");
+  const named = field("day", 130, "Monday").acroField.getWidgets()[0];
+  named?.dict.set(PDFName.of("TU"), PDFHexString.fromText("The day you would like"));
+  field("phone", 310);
+  field("secret", 280, "hush").enablePassword();
+  const gift = form.createCheckBox("gift");
+  gift.addToPage(page, at(250));
+  gift.check();
+  const way = form.createRadioGroup("way");
+  way.addOptionToPage("post", page, at(220));
+  way.addOptionToPage("fetch", page, at(190));
+  way.select("fetch");
+  const size = form.createDropdown("size");
+  size.setOptions(["small", "large"]);
+  size.select("large");
+  size.addToPage(page, at(160));
+  const text = (await documentIn(await document.save())).markdown();
+  expect(text).toContain("who: Weber");
+  expect(text).toContain("The day you would like: Monday");
+  expect(text).toContain("gift: ✓");
+  expect(text).toContain("way: fetch");
+  expect(text).toContain("size: large");
+  expect(text).not.toMatch(/phone|hush|#/);
 });
 
 test("many lines and many sizes are put together in time", async () => {

@@ -252,3 +252,18 @@ test("paragraphs that are bound or locked as a whole stay, and a tag keeps what 
   const tagged = p(`${r("In ")}<w:smartTag w:element="City">${own}${r("Oslo", BOLD)}</w:smartTag>`);
   expect(body(tagged)).toBe(tagged.replace("In ", "IN ").replace("Oslo", "OSLO"));
 });
+
+test("a file saved by another editor is the same but for its words, and another look is not", () => {
+  const all = (xml: string) => {
+    const { pieces, steady } = officePieces("a.docx", docx(xml));
+    return steady?.(pieces.map(() => "x"));
+  };
+  const one = all(`${p(r("One", "<w:b w:val='1' />"))}<w:sectPr></w:sectPr>`);
+  expect(all(`${p(r("Eins", '<w:b w:val="1"/>'))}<w:sectPr/>`)).toBe(one);
+  expect(all(`${p(r("One", '<w:b w:val="0"/>'))}<w:sectPr/>`)).not.toBe(one);
+  const declared = (head: string) => {
+    const file = zip({ "word/document.xml": head + wordPart(p(r("One"))) });
+    return officePieces("a.docx", file).steady?.(["x"]);
+  };
+  expect(declared("<?xml version='1.0' encoding='UTF-8'?>\n")).toBe(declared(""));
+});

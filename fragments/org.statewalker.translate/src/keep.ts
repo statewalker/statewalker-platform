@@ -37,7 +37,8 @@ export const short = async (its: string) => (await fingerprint(its)).slice(0, 16
 export const printsOf = (pieces: readonly Piece[]) =>
   Promise.all(pieces.map(({ text, is = [] }) => short(JSON.stringify([text, is]))));
 /** All of a document but the words of its pieces. */
-export const frameOf = (taken: Taken) => fingerprint(taken.write(taken.pieces.map(() => "x")));
+export const frameOf = (taken: Taken) =>
+  fingerprint((taken.steady ?? taken.write)(taken.pieces.map(() => "x")));
 
 /** Which place of `b` each place of `a` has become: the same, or changed between two that are the
  * same. Absent: nobody can tell. */
