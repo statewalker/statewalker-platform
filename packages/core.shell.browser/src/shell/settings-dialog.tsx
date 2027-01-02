@@ -447,7 +447,9 @@ function SettingControl({ s, value, set }: { s: Json; value: unknown; set(value:
     return (
       <Select value={str(value)} onValueChange={(v) => set(v)}>
         <SelectTrigger aria-label={s.title} className="w-56 max-w-full">
-          <SelectValue />
+          <SelectValue
+            placeholder={(s.choices ?? []).find((c: Json) => String(c.value) === "")?.label}
+          />
         </SelectTrigger>
         <SelectContent>
           {(s.choices ?? []).map((c: Json) => (

@@ -185,3 +185,13 @@ it("gives them to nothing in a question that interrupts: a space typed for a mes
   );
   expect(document.activeElement).toBe(screen.getByRole("dialog"));
 });
+
+it("shows the words of a choice whose value is empty", () => {
+  const options = [
+    { value: "", label: "As the policy says" },
+    { value: "ask", label: "Ask" },
+  ];
+  const inputs = [{ name: "reads", label: "Reading", type: "select" as const, value: "", options }];
+  render(<DialogView dialog={{ title: "Connect", inputs }} answer={vi.fn()} />);
+  expect(screen.getByRole("combobox", { name: "Reading" }).textContent).toBe("As the policy says");
+});
