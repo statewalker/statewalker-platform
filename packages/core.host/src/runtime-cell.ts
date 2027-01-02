@@ -1029,13 +1029,14 @@ export class RuntimeCell {
   #reported: Promise<void> = Promise.resolve();
 
   /** This runtime, and the instance `name` of a fragment of its (`<fragment>[:<key>]`), is used: told to the host in a
-   * while. With nobody connected the host may put it to sleep soon, so sooner then. */
+   * while; at once when nobody is connected, or its owner had no room left. */
   #used(name?: string) {
     this.#meter.active();
     if (name) this.#busy.add(name);
     if (this.#reporting !== undefined) return;
-    const soon = !this.#connections.size || (this.#room && this.#room.left <= 0);
-    this.#reporting = setTimeout(() => this.#tell(), soon ? 1_000 : 30_000);
+    // while it waits the host can't put it to sleep: with nobody connected, hardly at all
+    const open = this.#room && this.#room.left <= 0 ? 5_000 : 30_000;
+    this.#reporting = setTimeout(() => this.#tell(), this.#connections.size ? open : 100);
     // (on Node) it keeps no process alive
     (this.#reporting as { unref?: () => void }).unref?.();
   }
