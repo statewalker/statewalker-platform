@@ -126,6 +126,8 @@ export async function definitionAt(
   scope: Scope,
   uri: string,
 ): Promise<ReturnType<typeof readDefinition> | undefined> {
+  // a path that an agent wrote in place of the address is no file, and the command says so
+  if (!uri.startsWith("resource://")) return undefined;
   rightsOf(scope).assert(uri, "read");
   if (!uri.endsWith(SUFFIX)) return undefined;
   const content = scope.workspace.resource(uri).require(FileContent);
