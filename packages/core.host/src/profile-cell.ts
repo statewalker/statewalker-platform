@@ -530,6 +530,8 @@ export class ProfileCell {
   // and what a keeper deletes (keeping.ts)
   hostKeys = (name: string, keys: HostKey[]) => this.#keys.tell(name, keys);
   hostFind = (search: string, from: number) => this.#applications.search(search, from);
+  /** Everybody who owns an application here. */
+  hostOwners = () => [...this.#applications.byOwner().keys()];
   hostRuntimeOf = (id: string) => this.#applications.runtimeOf(id);
   hostMayForget = (name: string) => this.#host.mayForget(name);
   hostOwned = (name: string) => {

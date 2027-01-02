@@ -2,6 +2,7 @@
 // (@statewalker/core.sdk/access/sign-in): the key pair is made here and kept in this browser's
 // IndexedDB, under the page's address; the host learns the public key only.
 
+import { ownNameOf } from "@statewalker/core.host/page";
 import { failureOf } from "@statewalker/core.sdk";
 import { passkeyChallenge, passkeyName } from "@statewalker/core.sdk/access/passkey";
 import {
@@ -21,7 +22,10 @@ export interface KeptPerson {
   name: string;
   key: PersonKey;
   /** Who it was, while the host has not said whether the name is theirs (`enroll`). */
-  before?: Pick<KeptPerson, "name" | "key">;
+  before?: Pick<KeptPerson, "name" | "key" | "alone">;
+  /** The name is the one that its key gives this browser (`ownNameOf`), which no host was asked for:
+   * what runs in this browser without one is under it. */
+  alone?: true;
 }
 
 /** The new device's side of a link not finished yet: its key must outlive the page, since the other
@@ -272,7 +276,7 @@ export function personAt(
   };
   const me = async () => {
     const kept = await store.get();
-    if (!kept) throw new Error("Nobody is signed in in this browser");
+    if (!kept || kept.alone) throw new Error("Nobody is signed in in this browser");
     return kept;
   };
   /** Asks something of the person's devices, as this one. */
@@ -302,7 +306,12 @@ export function personAt(
     take: (key: PersonKey) => Promise<SignedIn>,
   ): Promise<SignedIn> => {
     const kept = await store.get();
-    const before = kept?.before ?? (kept && { name: kept.name, key: kept.key });
+    const was = kept && {
+      name: kept.name,
+      key: kept.key,
+      ...(kept.alone ? { alone: kept.alone } : {}),
+    };
+    const before = kept?.before ?? was;
     let key = kept?.key ?? (await newKey());
     const asked = async () => {
       await store.put({ name, key, ...(before ? { before } : {}) });
@@ -329,13 +338,32 @@ export function personAt(
   };
   return {
     /** The name this browser signs in under; undefined when it has none. */
-    name: async () => (await store.get())?.name,
+    name: async () => {
+      const kept = await store.get();
+      return kept?.alone ? undefined : kept?.name;
+    },
+    /** Who this browser is where no host is asked: the name it signs in under, else the one that its
+     * key gives it, made now if it has none. */
+    async own(): Promise<string> {
+      const kept = await store.get();
+      if (kept?.name) return kept.name;
+      const key = kept?.key ?? (await newKey());
+      const name = await ownNameOf(key.id);
+      // (a host was asked for a name, and has not answered: that stays so)
+      if (!kept) await store.put({ name, key, alone: true });
+      return name;
+    },
+    /** Whether `name` is the one this browser's key gives it. */
+    async isOwn(name: string): Promise<boolean> {
+      const kept = await store.get();
+      return !!kept && (await ownNameOf(kept.key.id)) === name;
+    },
     /** Signs this browser out for good: its key is deleted, and no other copy of it exists, and so is
      * what fragments kept of the person here (`PERSONAL_DATABASE`). The host
      * forgets it too if it can: not the only one, whose name then waits for a recovery. */
     async forget(): Promise<void> {
       const kept = await store.get();
-      if (kept)
+      if (kept && !kept.alone)
         await asDevice(
           "/auth/devices/remove",
           "remove",
@@ -350,10 +378,11 @@ export function personAt(
       await forgetPersonal().catch(() => {});
     },
     /** Signs in with this browser's key; throws when it has none, or the host refuses it. A name it
-     * was taking when the answer was lost is theirs if the host says so now; else it is who it was. */
-    async signIn(): Promise<SignedIn> {
+     * was taking when the answer was lost is theirs if the host says so now; else it is who it was.
+     * `own`: what this browser made under its own name (`own`) is theirs there too. */
+    async signIn({ own = false } = {}): Promise<SignedIn> {
       const { name, key, before } = await me();
-      const body = { name, label: label() };
+      const body = { name, label: label(), ...(own ? { own } : {}) };
       try {
         const signed = (await prove("/auth/sign-in", key, "sign-in", name, body)) as SignedIn;
         if (before) await store.put({ name, key });
@@ -361,7 +390,7 @@ export function personAt(
       } catch (e) {
         if (!before || !refusedBy(e)) throw e;
         await store.put(before);
-        return this.signIn();
+        return this.signIn({ own });
       }
     },
     /** The devices and the passkeys that open the person's name. */

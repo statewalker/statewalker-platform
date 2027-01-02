@@ -16,6 +16,7 @@ import { decode, encode, type FramePort } from "./page-protocol.js";
 
 export { newApplicationId } from "./application-id.js";
 export { type Port, socketPort } from "./page-protocol.js";
+export { PEOPLE } from "./people.js";
 export {
   apiPath,
   connectionPath,

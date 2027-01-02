@@ -1029,7 +1029,11 @@ export class RuntimeCell {
     const soon = !this.#connections.size || (this.#room && this.#room.left <= 0);
     this.#reporting = setTimeout(
       () =>
-        void this.reportUse().catch((e) => console.warn("The host was not told what was used", e)),
+        void this.reportUse().catch((e) => {
+          // it moved or was deleted meanwhile: there is nothing of it to tell
+          if (e?.name !== "ObjectClosedError")
+            console.warn("The host was not told what was used", e);
+        }),
       soon ? 5_000 : 30_000,
     );
     // (on Node) it keeps no process alive

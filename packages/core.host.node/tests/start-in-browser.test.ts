@@ -47,7 +47,6 @@ const Do = commandToken(`${ID}/do`, {
 });
 const store = defineFragment({
   id: ID,
-  version: "1.0.0",
   server,
   contributes: [
     adapter<Remote<typeof server>, typeof server>(Server, (f) => f.server),

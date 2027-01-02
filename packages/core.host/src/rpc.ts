@@ -166,6 +166,7 @@ export const METHODS = {
       "forget",
       "hostKeys",
       "hostFind",
+      "hostOwners",
       "hostIdle",
     ],
     public: [],
