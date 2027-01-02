@@ -34,11 +34,12 @@ import { onEngine, questionOf, whose } from "./files.js";
 import { listDatabases } from "./find.js";
 import { SKILL } from "./guide.js";
 import { sqlHelp } from "./help.js";
+import { viewsFollow } from "./moved.js";
 import { Refused, refusing } from "./refused.js";
 import { queryResult } from "./result.js";
 import { sites } from "./sites.js";
 import { TEXTS } from "./texts.js";
-import { databaseEditor, fileActions, openSql, sqlView } from "./view.js";
+import { databaseEditor, fileActions, openSql, refOf, sqlView } from "./view.js";
 
 export default defineFragment({
   id: ID,
@@ -110,6 +111,7 @@ export default defineFragment({
     command(StopQueries, async (ctx) => ({ stopped: await ctx.get(SqlEngine).stop(whose(ctx)) })),
     listDatabases,
     ...databases,
+    viewsFollow("sql", refOf),
     openSql,
     sqlView,
     queryResult,

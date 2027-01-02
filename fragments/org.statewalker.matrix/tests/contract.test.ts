@@ -56,6 +56,11 @@ test("frameUrl: the client with the homeserver as ?hs=, or as it is; nothing for
   expect(api.frameUrl(" http://localhost:5173/__cellb/client.html ", " ")).toBe(
     "http://localhost:5173/__cellb/client.html",
   );
+  // as a person types them
+  expect(api.frameUrl("chat.cabin.example", "matrix.cabin.example/")).toBe(
+    "https://chat.cabin.example/?hs=https%3A%2F%2Fmatrix.cabin.example",
+  );
+  expect(api.frameUrl("localhost:5173/client.html", "")).toBe("http://localhost:5173/client.html");
   expect(api.frameUrl("javascript:alert(1)", "")).toBeUndefined();
   expect(api.frameUrl("not a url", "")).toBeUndefined();
 });

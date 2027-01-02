@@ -185,7 +185,7 @@ test("a query that fails says so in its place, at its line, and the rest is show
     [6, "No choice or input above this query gives a value for $room."],
     "choice",
     [7, "no options"],
-    [8, "No choice or input above this query gives a value for $year."],
+    // what rests on the choice that failed says nothing more
     [
       8,
       "There is no component “map”: title, text, number, choice, input, pages, form, chart, table and link are.",
@@ -194,6 +194,17 @@ test("a query that fails says so in its place, at its line, and the rest is show
   ]);
   // what lacks a value is not asked
   expect(asked.map(([sql]) => sql)).not.toContain("c $room");
+});
+
+test("a table of another folder is told with what this one has", async () => {
+  const failing = { a: 'Catalog Error: Table with name offers does not exist!\nDid you mean "x"?' };
+  const say = (tables?: string[]) => page("a", failing, tables && { tables });
+  const messages = async (tables?: string[]) =>
+    (await say(tables)).blocks.map((b) => ("message" in b ? b.message : b.type));
+  expect((await messages(["Budget", "Payments"]))[0]).toMatch(
+    /^There is no table “offers” in the folder of this page, which has: Budget, Payments\. .*move/,
+  );
+  expect((await messages())[0]).toMatch(/^There is no table “offers” in the folder of this page\./);
 });
 
 test("what is no query's fault ends the page", async () => {

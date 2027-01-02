@@ -31,6 +31,15 @@ export const START_COMMAND = "pnpm matrix node";
 export const CLIENT_SETTING = "client";
 export const HOMESERVER_SETTING = "homeserver";
 
+/** An address of the web as a person types it: without its "https://" too, and this computer's own
+ * without its "http://". */
+export function webAddress(typed: string): string {
+  const text = typed.trim().replace(/\/+$/, "");
+  const host = /^(localhost|[a-z\d-]+(?:\.[a-z\d-]+)+)(?::\d+)?(?:[/?#]|$)/i.exec(text)?.[1];
+  if (!host) return text;
+  return `${/^(localhost|127(\.\d+){3})$/i.test(host) ? "http" : "https"}://${text}`;
+}
+
 /**
  * The address the view frames: the client page with the homeserver as its `?hs=`, or the
  * client page as it is when no homeserver is set. Undefined for a client address that is not an
@@ -39,12 +48,12 @@ export const HOMESERVER_SETTING = "homeserver";
 export function frameUrl(client: string, homeserver: string): string | undefined {
   let url: URL;
   try {
-    url = new URL(client.trim());
+    url = new URL(webAddress(client));
   } catch {
     return undefined;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-  const hs = homeserver.trim().replace(/\/+$/, "");
+  const hs = webAddress(homeserver);
   if (hs) url.searchParams.set("hs", hs);
   return url.href;
 }

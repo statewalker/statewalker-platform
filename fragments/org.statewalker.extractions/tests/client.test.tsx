@@ -281,6 +281,15 @@ test("rows that can't be read are not asked for again and again", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("that no model answers is said, with the button that leads to one", async () => {
+  const { act, again } = draw({ missing: { why: "None is chosen.", choose: "Choose a model" } });
+  expect(await screen.findByText("None is chosen.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Choose a model" }));
+  expect(act.mock.calls.at(-1)?.[1]).toMatchObject({ name: "choose" });
+  again({ missing: { why: "An owner chooses it.", choose: "" } });
+  expect(screen.queryByRole("button", { name: "Choose a model" })).toBeNull();
+});
+
 test("who only reads gets the rows, and nothing to change", async () => {
   write = false;
   draw();

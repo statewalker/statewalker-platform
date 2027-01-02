@@ -13,24 +13,30 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 | `status` | Tables from Files: Status | read | agent, mcp | `not-found`, `not-a-definition` |
 | `try` | Try a Definition on a Few Files | write | agent, mcp | `not-found`, `not-a-definition`, `nothing`, `no-model` |
 | `suggest` | Suggest Fields for Tables from Files | write | agent, mcp | `nothing`, `no-model`, `no-answer` |
-| `ask` | Fill Tables… | write |  | `out-of-reach` |
+| `ask` | Fill Tables… | write |  | `not-found`, `not-a-definition`, `nothing`, `busy`, `in-the-way`, `out-of-reach`, `held`, `no-meaning`, `nobody-to-ask`, `declined`, `no-database`, `no-model`, `no-files` |
 | `allow` | Allow Automatic Updates of Tables | admin |  | `not-found`, `not-a-definition` |
-| `ask-allow` | Allow Automatic Updates of Tables… | admin |  | `not-a-number` |
+| `ask-allow` | Allow Automatic Updates of Tables… | admin |  | `not-found`, `not-a-definition`, `not-a-number` |
 | `forbid` | Stop Automatic Updates of Tables | admin |  |  |
 | `grid` | Tables from Files: Rows | read |  | `not-found`, `not-a-definition`, `no-table` |
 | `change-column` | Change a Column of Tables from Files | write |  | `not-found`, `not-a-definition`, `no-table`, `no-column`, `no-change`, `nobody-to-ask` |
 | `locate` | Tables from Files: Find a Value's Words | read |  |  |
 | `export` | Export Tables from Files | read |  | `not-found`, `not-a-definition`, `no-table`, `out-of-reach` |
+| `new` | New Table from Files… | write |  |  |
 
 **View types**
 
 `org.statewalker.extractions/definition`
+
+**Menu items and keys**
+
+- File: New Table from Files… (`new`)
 
 **Adapters and resource views**
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `org.statewalker.extractions/store` | workspace | any |  |
+| `system.files/file-actions` | workspace | any |  |
 | `system.files/file-actions` | workspace | any |  |
 | `org.statewalker.extractions/editor` | resource | ..extraction.json | `editor` |
 | `org.statewalker.scripts/rows-from-files` | workspace | any |  |
@@ -49,6 +55,7 @@ Fills typed tables from your files with a language model. A small file, `<name>.
 `system.l10n/api` (adapter), `system.agents/model` (adapter), `org.statewalker.build/products` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
+- **New Table from Files…** (`new`), in the File menu and in the menu of files and folders, asks which files and what to find in each, writes a definition beside them and opens it. The model proposes the columns; without one, each thing named is a column of text.
 - **Fill Tables…**, in the menu of an `.extraction.json` in the files panel (`ask`), tells how many files the model has to read and about how much text that is, and starts on a yes.
 - **`run`** starts at once, as a job of its caller: they can follow and stop it, and it keeps to their token limit. It answers what it will read, and how many files it leaves out.
 - **`status`** asks no model: how each file stands, what a run would read, and which files are left out. **`try`** reads up to 5 files, answers their rows with the words behind them, and keeps nothing.

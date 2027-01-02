@@ -21,6 +21,7 @@ Pages made of queries: a `.sql` file whose queries name components is shown as a
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
 | `system.files/file-actions` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |
 
 **Halves**

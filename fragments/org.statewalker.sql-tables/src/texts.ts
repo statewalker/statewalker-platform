@@ -83,6 +83,7 @@ export const TEXTS = {
   "answer.failed": "It failed",
   "answer.title": "Rows",
   "answer.none": "No rows.",
+  "answer.source": "Double-click a value to read the words it comes from.",
   "answer.count": "Rows: {count}",
   "answer.more": "The first {count} rows; there are more",
   "answer.took": "{time} ms",

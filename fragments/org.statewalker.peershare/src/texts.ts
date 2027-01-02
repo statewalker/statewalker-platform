@@ -24,6 +24,8 @@ export const TEXTS = {
   "sharer.no-relay":
     "Sharing needs a relay: a small server through which two browsers find each other. The help (F1) says more.",
   "sharer.set-relay": "Set a relay",
+  "sharer.bad-relay":
+    "The relay in the settings is not an address of one: {address}. One looks like {example}",
   // the Services
   "services.title": "Services",
   "services.empty": "Share your first service",
@@ -86,6 +88,8 @@ export const TEXTS = {
   "guests.revoke.confirm": "Revoke {name}?",
   "guests.revoke.back": "To let them back in, send a new invite.",
   "guests.invite.needs-name": "Save your name first: the invite tells your guest who it is from.",
+  "guests.invite.needs-relay": "Set a relay first: through it your guest's browser finds this one.",
+  "guests.invite.needs-sharing": "Start sharing first: the invite leads to this page.",
   "guests.invite.needs-service": "Share a service first, so your guest has something to see.",
   "guests.copy": "Copy",
   "guests.copied": "Copied",

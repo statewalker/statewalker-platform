@@ -5,12 +5,14 @@ import { Subscriber } from "@statewalker/core.host/testing";
 import { plainUri } from "@statewalker/core.sdk";
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import { OpenSql } from "@statewalker/fragment.sql-tables/api";
+import { MODEL_SETTINGS } from "@statewalker/system.agents/api";
 import {
   Delete,
   Duplicate,
   FileActionsFor,
   Mount,
   Move,
+  OpenResource,
   ReadFile,
   StatFile,
   WriteFile,
@@ -21,6 +23,7 @@ import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
 import { LIMITS } from "../src/fill.js";
+import { sharedName, tableOf } from "../src/new.js";
 import { BILLS, D, model, N, reset, start, withEngine } from "./app.js";
 
 beforeAll(withEngine);
@@ -375,7 +378,7 @@ test("the menu of a definition offers to fill it, and tells the cost first", asy
     return { message, answer: await answer };
   };
   const { message, answer } = await choose("cancel");
-  expect(message).toContain("2 files: at most about 1,000 tokens");
+  expect(message).toContain("read: 2, at most about 1,000 tokens");
   expect(answer).toEqual({ cancelled: true });
   expect(model.asked).toEqual([]);
   expect((await choose("ok")).answer.job).toBeTruthy();
@@ -484,4 +487,112 @@ test("a file that changes while it is read gives no answer to another with its o
     ["notes/in/7.md", "S7"],
     ["notes/in/8.md", "NEW"],
   ]);
+}, 60_000);
+
+test("what stops the filling is told before it is asked for: no model, no file", async () => {
+  const { app, c, define } = await start();
+  model.ready = false;
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const view = (await app.run(OpenResource, { uri: D })).surfaceId;
+  expect(await c.ask.settle({ definition: D })).toMatchObject({ error: { code: "no-model" } });
+  await tab.until(() => tab.model(view)?.usable);
+  // told once, with the button that leads to the settings of the model
+  expect(tab.model(view).missing).toEqual({
+    why: "No model is chosen",
+    choose: "Choose a model",
+  });
+  await tab.act(view, "fill", {});
+  expect(tab.model(view).status).toBe("");
+  await tab.act(view, "choose", {});
+  await tab.until(() => tab.model("settings")?.at);
+  expect(tab.model("settings").at.group).toBe(MODEL_SETTINGS);
+  await tab.act(view, "folder", {});
+  await tab.until(() => tab.model(view)?.status === "There are no tables yet.");
+  // what was said goes with the definition it was said of
+  await define({ ...BILLS, files: ["in/*", "b.md"] });
+  await tab.until(() => tab.model(view)?.files?.includes("No file matches in/*, b.md."));
+  await tab.until(() => tab.model(view).status === "");
+  expect(await c.ask.settle({ definition: D })).toMatchObject({
+    error: { code: "no-files", message: expect.stringContaining("project's name") },
+  });
+  await define({ files: ["notes/in"] });
+  await tab.until(() => tab.model(view)?.files === '"tables" is missing');
+  await tab.until(() => tab.model(view)?.usable === false);
+}, 60_000);
+
+test("a file that is changed is not read any more, and the open view says so", async () => {
+  const { app, fill, write } = await start();
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const view = (await app.run(OpenResource, { uri: D })).surfaceId;
+  await fill();
+  await tab.until(() => tab.model(view)?.files === "Files · read: 2");
+  await write("in/b.md", "# Bill\n\nsupplier: Bolt\ntotal: 21\n");
+  await tab.until(() => tab.model(view)?.files === "Files · read: 1 · not read yet: 1");
+  // one that the definition leaves out changes nothing
+  await write("in/old/c.md", "supplier: Old\ntotal: 2\n");
+}, 60_000);
+
+test("a new table is called by what its files have in common, in letters of a query", () => {
+  const called = (...paths: string[]) => sharedName(paths);
+  expect(called("notes/offers")).toBe("offers");
+  expect(called("notes/offers/a.md")).toBe("a");
+  expect(called("notes/offers/a.md", "notes/offers/b.pdf")).toBe("offers");
+  expect(called("notes/a.md", "notes/b.md")).toBe("");
+  expect(called("notes/offers/a.md", "notes/b.md")).toBe("");
+  expect(called()).toBe("");
+  expect(["offers table", "Tableau été", "новая таблица"].map(tableOf)).toEqual([
+    "offers_table",
+    "tableau_ete",
+    "rows",
+  ]);
+});
+
+test("a table is begun from files and what is wanted of them, with a model or without", async () => {
+  const { app, c } = await start();
+  const tab = new Subscriber("alice", await app.connect("alice"));
+  const dialogs = dialogsView("alice");
+  const making = async (values: object, files = [`${N}/in`]) => {
+    const made = c.new({ files });
+    await tab.until(() => tab.model(dialogs)?.dialog);
+    const { id, inputs } = tab.model(dialogs).dialog;
+    await tab.act(dialogs, "answer", { id, choice: "ok", values });
+    return { inputs, made };
+  };
+  const text = async (uri = "") =>
+    JSON.parse((await app.run(ReadFile, { uri })).text ?? "") as Record<string, unknown>;
+  model.ready = false;
+  const first = await making({ wish: "who offers, total", name: "Offers", files: "notes/in" });
+  expect(first.inputs[0].value).toBe("notes/in");
+  expect(first.inputs[2].value).toBe("in table");
+  const { definition } = await first.made;
+  expect(plainUri(definition ?? "")).toBe(plainUri(`${N}/Offers.extraction.json`));
+  expect(await text(definition)).toEqual({
+    title: "Offers",
+    files: ["notes/in"],
+    tables: {
+      offers: {
+        fields: [
+          { name: "who_offers", type: "text", description: "who offers" },
+          { name: "total", type: "text", description: "total" },
+        ],
+      },
+    },
+  });
+  expect(await c.status({ definition: definition ?? "" })).toMatchObject({ files: 3 });
+  // the model describes them; the name is taken, and "in" is the folder that is read
+  model.ready = true;
+  const tables = { bills: { fields: [{ name: "total", type: "decimal", description: "All" }] } };
+  model.proposes.push({ title: "x", tables });
+  const second = await making({ wish: "total", name: "in", files: "notes/in" });
+  const own = (await second.made).definition;
+  expect(plainUri(own ?? "")).toBe(plainUri(`${N}/in 2.extraction.json`));
+  expect(await text(own)).toEqual({ title: "in", files: ["notes/in"], tables });
+  // all names of the folder are among what is read, and one is found all the same
+  for (const [files, at] of [
+    ["notes", "notes/All"],
+    ["notes/in/*", "notes/in/All"],
+  ]) {
+    const all = await making({ wish: "total", name: "All", files });
+    expect(plainUri((await all.made).definition ?? "")).toBe(`resource://${at}.extraction.json`);
+  }
 }, 60_000);

@@ -16,6 +16,7 @@ import {
   placeButtons,
   shownHere,
   sizeLeft,
+  sizeSides,
 } from "../../src/shell/place-views.js";
 
 const PLACES = [
@@ -171,6 +172,26 @@ it("a title is in the page's language, else in English; a side has the size it w
     {},
     {},
   ]);
+});
+
+// The Outline stays from Files to Build: the Preview beside it came back in its narrow column
+// (statewalker-platform#1238).
+it("the sides have the sizes they were left with, whatever stayed there from the place before", () => {
+  const sized: [string, object][] = [];
+  const group = (id: string) => ({
+    id,
+    api: { location: { type: "grid" }, setSize: (size: object) => sized.push([id, size]) },
+    panels: [{ id, params: { zone: id } }],
+  });
+  const api = { groups: ["main", "aside", "side"].map(group) } as never;
+  const left = { views: [], front: [], sizes: { start: 300, end: 460, below: 90 }, folded: [] };
+  sizeSides(api, left, "ltr");
+  expect(sized).toEqual([
+    ["side", { width: 300 }],
+    ["aside", { width: 460 }],
+  ]);
+  sizeSides(api, undefined, "ltr");
+  expect(sized).toHaveLength(2);
 });
 
 // With Search open over the files, the icon of Files did nothing (statewalker-platform#1145).

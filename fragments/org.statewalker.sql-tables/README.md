@@ -29,6 +29,7 @@ Data files asked in SQL: a CSV, TSV, Parquet, JSON, Arrow or Excel file opens as
 | `org.statewalker.sql-tables/engine` | workspace | any |  |
 | `org.statewalker.sql-tables/sites` | workspace | any |  |
 | `system.files/moves` | workspace | any |  |
+| `system.files/moves` | workspace | any |  |
 | `org.statewalker.sql-tables/editor` | resource | ..database.json | `editor` |
 | `system.files/file-actions` | workspace | any |  |
 | `system.workbench/help-source` | workspace | any |  |

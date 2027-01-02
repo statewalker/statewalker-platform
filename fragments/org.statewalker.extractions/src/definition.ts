@@ -227,10 +227,72 @@ function findProblems(given: Definition): Problem[] {
   ];
 }
 
+const KINDS: Record<string, string> = {
+  object: "a group in { }",
+  array: "a list in [ ]",
+  string: "a text in quotes",
+  number: "a number",
+  integer: "a whole number",
+  boolean: "true or false",
+  null: "null",
+};
+const kindOf = (type = "") => KINDS[type] ?? type;
+const WORDS: [RegExp, (...found: string[]) => string][] = [
+  [/^Instance does not have required property "(.*)"\.$/, (_, key) => `"${key}" is missing`],
+  [
+    /^Instance type "(.*)" is invalid\. Expected "(.*)"\.$/,
+    (_, is, wanted) => `is ${kindOf(is)}, and has to be ${kindOf(wanted)}`,
+  ],
+  [
+    /^Instance does not match any of \[(.*)\]\.$/,
+    (_, all = "") => `has to be one of ${all.replaceAll(",", ", ")}`,
+  ],
+  [/^Not expected\.$/, () => "is not known here: look for a typing mistake"],
+  [/^Array has too few items .*$/, () => "is empty"],
+  [/^String is too short .*$/, () => "is empty"],
+  [
+    /^Array has too many items \((\d+) > (\d+)\)\.$/,
+    (_, n, most) => `has ${n}, and ${most} are the most`,
+  ],
+  [
+    /^String is too long \((\d+) > (\d+)\)\.$/,
+    (_, n, most) => `has ${n} letters, and ${most} are the most`,
+  ],
+];
+/** What the schema's checker says, in the words of whoever wrote the file. */
+function inWords(message: string): string {
+  for (const [form, say] of WORDS) {
+    const found = form.exec(message);
+    if (found) return say(...found);
+  }
+  return message;
+}
+
+/** A problem of a definition in a line for a person. Its place is told by names: a field and a table by
+ * its own, a file by its path, others by their number from 1. */
+export function lineOf({ at, message }: Problem, given?: unknown): string {
+  const steps = at.split("/").filter(Boolean);
+  let node = given;
+  const names = steps.map((step) => {
+    const key = step.replaceAll("~1", "/").replaceAll("~0", "~");
+    const list = Array.isArray(node);
+    node = (node as Record<string, unknown> | undefined)?.[key];
+    if (!list) return key;
+    const name = typeof node === "string" ? node : (node as { name?: unknown } | undefined)?.name;
+    return typeof name === "string" && name ? `"${name}"` : String(Number(key) + 1);
+  });
+  if (names.length) return `${names.join(" › ")}: ${message}`;
+  return message.startsWith("is ") ? `The file ${message}` : message;
+}
+
 /** What a definition's file says, or what is wrong with it: where (a JSON Pointer) and what. */
 export function readDefinition(
   text: string,
-): { definition: Definition; problems?: undefined } | { problems: Problem[] } {
+): { definition: Definition; problems?: undefined } | { problems: Problem[]; given?: unknown } {
+  if (!text.trim())
+    return {
+      problems: [{ at: "/", message: "is empty: Help, Tables from files, has an example to copy" }],
+    };
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -238,7 +300,11 @@ export function readDefinition(
     return { problems: [{ at: "/", message: `is no JSON: ${(e as Error).message}` }] };
   }
   const shape = validate(DEFINITION, value);
-  if (shape.length) return { problems: shape };
+  if (shape.length)
+    return {
+      problems: shape.map(({ at, message }) => ({ at, message: inWords(message) })),
+      given: value,
+    };
   const given = value as Definition;
   const files = given.files.map(pathOf);
   const problems = [
@@ -250,7 +316,9 @@ export function readDefinition(
     ...tablesProblems(given.tables),
     ...findProblems(given),
   ];
-  return problems.length ? { problems } : { definition: { ...given, files: files as string[] } };
+  return problems.length
+    ? { problems, given: value }
+    : { definition: { ...given, files: files as string[] } };
 }
 
 // ---- a JSON Schema as fields --------------------------------------------------------------------

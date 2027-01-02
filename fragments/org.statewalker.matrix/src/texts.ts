@@ -26,7 +26,7 @@ export async function labels(ctx: Scope): Promise<Record<string, string>> {
     open: await ctx.t("view.open", "Open in a new tab"),
     badclient: await ctx.t(
       "view.badclient",
-      "The address of the client in the settings is not a web address: {client}",
+      "The address of the client in the settings is not a web address: {client}. One looks like https://chat.example.com",
     ),
     nohomeserver: await ctx.t("view.nohomeserver", "No server is set: the client uses its own."),
   };

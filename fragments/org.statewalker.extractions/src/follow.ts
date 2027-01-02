@@ -10,6 +10,7 @@ import { SUFFIX as COLLECTION } from "@statewalker/fragment.collections/api";
 import { pathOf } from "@statewalker/fragment.sql-tables/sources";
 import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { type Definition, ExtractionsChanged, type Followed, ID, Store, SUFFIX } from "./api.js";
+import { lineOf } from "./definition.js";
 import {
   agreedOf,
   allowanceOf,
@@ -233,7 +234,7 @@ export async function problemsOf(scope: Scope, project: string): Promise<Problem
       const read = await definitionAt(scope, uri);
       if (!read) continue;
       if (read.problems) {
-        for (const p of read.problems) add("error", `${p.at}: ${p.message}`);
+        for (const p of read.problems) add("error", lineOf(p, read.given));
         continue;
       }
       const plan = await planOf(scope, uri, read.definition);

@@ -6,7 +6,9 @@ import { testHost } from "@statewalker/core.host.node/testing";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { vaultAgent } from "@statewalker/core.shell.browser/vault";
 import { Build } from "@statewalker/fragment.build/api";
+import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Delete, ReadFile, Rename } from "@statewalker/system.files/api";
+import { dialogsView, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { SetVariable } from "../src/api.js";
 import { webApp } from "../src/web-app.js";
@@ -381,6 +383,51 @@ inWorkerd("the view shows the Worker its member works on", async () => {
     objects: [{ text: "Counter a" }],
     log: [{ text: expect.stringContaining("GET /add 200"), places: [] }, { places: [{}] }],
   });
+});
+
+inWorkerd("the view goes back to the project its member turns to, and has a way back", async () => {
+  const { app, write, on } = await start(SOURCES);
+  const other = "resource://w/other";
+  const at = { ".project/manifest.json": JSON.stringify({ name: "other" }), ...SOURCES };
+  for (const [path, text] of Object.entries(at)) await write(path, text, other);
+  const workOn = (project: string) => app.run(ShowPreview, { project });
+  await workOn(SITE);
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await on.showWorker({ project: other });
+  const view = () => tab.model(surfaceId) as { project: string; buttons: { label: string }[] };
+  await tab.until(() => view()?.project === other && view().buttons[0]?.label === "Show shop");
+  await tab.act(surfaceId, "go", { go: "back" });
+  const label = () => view().buttons[0]?.label;
+  await tab.until(() => view().project === SITE && label() === "Open the preview");
+  // named from the other, it follows once its member turns to the first again
+  await workOn(other);
+  await on.showWorker({ project: other });
+  await tab.until(() => view().project === other);
+  await workOn(SITE);
+  await tab.until(() => view().project === SITE);
+});
+
+inWorkerd("who erases the data is told of what, and the preview loads again", async () => {
+  const { app, make, ask, on } = await start(SOURCES);
+  await make();
+  await ask("/add");
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowPreview, { project: SITE });
+  const version = () => (tab.model(surfaceId)?.page as { version: string } | undefined)?.version;
+  await tab.until(version);
+  const before = version();
+  const erased = on.eraseData({});
+  const asked = () =>
+    [dialogsView("alice"), WORKBENCH_VIEW]
+      .map((id) => ({ id, dialog: tab.model(id)?.dialog as { id: string; message: string } }))
+      .find(({ dialog }) => dialog);
+  await tab.until(asked);
+  const { id, dialog } = asked() as NonNullable<ReturnType<typeof asked>>;
+  expect(dialog.message).toMatch(/alarms: Counter a\. The variables and secrets stay/);
+  await tab.act(id, "answer", { id: dialog.id, choice: "erase" });
+  expect(await erased).toEqual({ erased: 1 });
+  await app.run(ShowPreview, { project: SITE });
+  await tab.until(() => version() !== before);
 });
 
 inWorkerd("a new web app: its pages, its Worker and what it keeps", async () => {

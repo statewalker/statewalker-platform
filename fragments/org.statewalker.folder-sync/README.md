@@ -56,7 +56,7 @@ explorer shows which folders are paired, how far a run is, and what needs a pers
 `runtime/access` (adapter), `system.l10n/api` (adapter), `system.files/changes` (adapter), `system.files/project` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
 <!-- provides:end -->
 
-- **Pairing.** `pair-with` ("Synchronize With…" in a folder's menu) asks for a storage and a folder
+- **Pairing.** `pair-with` ("Synchronize With…" in a folder's menu) asks for a storage that can be written in and a folder
   in it, and makes that folder if it is missing. `pair` takes both folders; with two folders
   selected, the menu offers "Synchronize These Two Folders". A folder can be in several pairs. Refused:
   a folder and one inside it, two folders paired already, and pairs that would together copy a folder

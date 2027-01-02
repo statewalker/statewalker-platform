@@ -11,6 +11,27 @@ export const extractionsHelp: HelpContribution = {
       title: "Tables from files",
       text: `A file whose name ends with .extraction.json names some files and describes what to find in them: tables, and their fields with a type and a description. Right-click it and choose Fill Tables…: you are told first how many files the model has to read, and about how much text that is.
 
+**New Table from Files…** in the File menu, or **New Table from These…** in the menu of files and folders, asks what to find in each and writes such a file for you. This is one, to copy and change:
+
+\`\`\`json
+{
+  "title": "Offers",
+  "files": ["notes/offers/*.pdf"],
+  "tables": {
+    "offers": {
+      "fields": [
+        { "name": "who", "type": "text", "description": "Who makes the offer" },
+        { "name": "price", "type": "decimal", "description": "The total price, tax included" },
+        { "name": "date", "type": "date", "description": "The date of the offer" },
+        { "name": "days", "type": "integer", "description": "How many days the work takes" }
+      ]
+    }
+  }
+}
+\`\`\`
+
+A path under "files" begins with the project's name. The types are text, integer, decimal, boolean, date, datetime, and choice with its "options".
+
 The tables appear in a folder beside it, as Parquet files with a database that names them, so a query, a query page or a notebook can use them by name. Each row says which file it comes from, _evidence holds the exact words behind each value, and _files says how each file stands.
 
 They are Parquet files, which keep the types. With "save": "csv" or "jsonl" they are texts that read well in git, and another format asks no model. With "to": "shop" the rows also go to the SQL database that is the data source “shop” of the project.
@@ -24,7 +45,16 @@ Double-click the file to see its rows, one file after the other, and what readin
 With "update": "auto" they follow their files, once an administrator allows it there and says how many tokens a month may take: a changed file is read when nobody has written in it for two minutes.
 
 A value the file does not say stays empty. A right quote can still come with a wrong value, so look at a few rows before you rely on them.`,
-      keywords: ["extract", "extraction", "table", "fields", "parquet", "structured data"],
+      keywords: [
+        "extract",
+        "extraction",
+        "table",
+        "new table",
+        "compare",
+        "fields",
+        "parquet",
+        "structured data",
+      ],
       order: 78,
     },
   ],

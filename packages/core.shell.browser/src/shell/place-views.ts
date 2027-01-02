@@ -6,6 +6,7 @@ import { isEditor } from "@statewalker/system.workbench/api";
 import type { ClientStub } from "@statewalker/webrun-views";
 import type { DockviewApi } from "dockview-react";
 import { appPlaces, inLocale, type LeftPlace } from "./app-places.js";
+import type { TextDirection } from "./direction.js";
 import { workedIn } from "./dock.js";
 import { newViews } from "./new-views.js";
 import { pageTabs } from "./page-tabs.js";
@@ -146,6 +147,25 @@ export const sizeLeft = (
   const size = side && left?.sizes[side];
   return size ? (side === "below" ? { height: size } : { width: size }) : {};
 };
+
+/** Gives the sides the sizes they had as the place was left: a view that stayed from the place before
+ * keeps its column as it was there. From the left to the right, so that the centre takes the rest. */
+export function sizeSides(
+  api: Pick<DockviewApi, "groups">,
+  left: LeftPlace | undefined,
+  dir: TextDirection,
+): void {
+  const sides: Side[] = dir === "ltr" ? ["start", "end", "below"] : ["end", "start", "below"];
+  const folded = pageSides.folded();
+  for (const side of sides) {
+    const size = left?.sizes[side];
+    const group = api.groups.find(
+      (g) => g.api.location.type === "grid" && placeOfGroup(g, pageSides) === side,
+    );
+    if (!size || !group || folded[side]) continue;
+    group.api.setSize(side === "below" ? { height: size } : { width: size });
+  }
+}
 
 /** Brings back what was in front as the place was left, and folds what was folded; the document
  * last. Without `left`, the document stays in front. */

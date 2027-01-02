@@ -5,7 +5,7 @@
   "settings.homeserver.description": "Сервер вашей учётной записи, например https://matrix.example.com; пусто: сервер клиента",
   "settings.homeserver.title": "Сервер Matrix",
   "settingsGroups.org.statewalker.matrix/matrix.title": "Matrix",
-  "view.badclient": "Адрес клиента в настройках не является веб-адресом: {client}",
+  "view.badclient": "Адрес клиента в настройках не является веб-адресом: {client}. Пример такого адреса: https://chat.example.com",
   "view.checking": "Ищем сервер Matrix…",
   "view.down": "Сервер Matrix не отвечает по адресу {homeserver}.",
   "view.nohomeserver": "Сервер не задан: клиент использует свой.",

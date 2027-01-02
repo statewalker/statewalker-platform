@@ -166,9 +166,10 @@ await runOnHost(app, host, async (run) => {
 
   const failed = await ask("/fail");
   assert.equal(failed.status, 500);
-  // CellB on a server's process bundles loaded code anew, and keeps no places of it
-  const place = server ? "" : `\nsrc/worker.ts:${line}`;
-  assert.equal(failed.text, `RangeError: too many${place}`);
+  // on a server's process too, where CellB bundles loaded code anew
+  assert.equal(failed.text, `RangeError: too many\nsrc/worker.ts:${line}`);
+  const error = (await log()).find(({ level }) => level === "error");
+  assert.deepEqual([error?.path, error?.line], ["src/worker.ts", line]);
   if (!server) {
     const looped = await ask("/loop");
     assert.equal(looped.status, 500);

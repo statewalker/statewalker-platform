@@ -52,3 +52,11 @@ it("draws CopyButton as a button with its label that copies its text in the clic
   expect(writeText).toHaveBeenCalledWith("resource://notes/notes/todo.txt");
   await screen.findByRole("button", { name: "Copied" });
 });
+
+it("a Heading with no text yet is none: nothing empty is read out", () => {
+  draw("Heading", { text: "", level: 2 });
+  expect(screen.queryByRole("heading")).toBeNull();
+  cleanup();
+  draw("Heading", { text: "Beds", level: 2 });
+  expect(screen.getByRole("heading", { name: "Beds" })).toBeTruthy();
+});

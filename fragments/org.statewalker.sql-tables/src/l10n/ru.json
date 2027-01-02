@@ -18,6 +18,7 @@
   "answer.table": "Таблица",
   "answer.title": "Строки",
   "answer.took": "{time} мс",
+  "answer.source": "Двойной щелчок по значению показывает слова, из которых оно взято.",
   "commands.databases.title": "Базы и файлы данных",
   "commands.query.title": "Запрос к файлам на SQL",
   "commands.save.title": "Сохранить ответ SQL в файл",

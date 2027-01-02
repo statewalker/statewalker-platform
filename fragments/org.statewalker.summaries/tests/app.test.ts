@@ -166,7 +166,7 @@ test("a person reads them: the list of a project, its folders, and the propertie
       summary: "A set: house/garden.md, house/roof.md, trips/lisbon.md, list.txt",
       entries: [
         { name: "house/", files: "Files with text: 2" },
-        { name: "trips/", summary: "no summary" },
+        { name: "trips/", summary: "Its files have summaries of their own." },
         { name: "list.txt", summary: "Milk, bread and 12 eggs." },
       ],
     }),
@@ -197,6 +197,28 @@ test("a person reads them: the list of a project, its folders, and the propertie
     (await app.runAs("bob", FilesInfo, { uris: [uri], detailed })).files;
   expect(JSON.stringify(await fields(false))).not.toContain("About Roof");
   expect(JSON.stringify(await fields(true))).toContain('"value":"About Roof repairs in spring"');
+}, 60_000);
+
+test("the open list follows: it leads an owner to where they are turned on, then shows them", async () => {
+  const { app, on } = await start();
+  await app.call("share", "bob", "viewer");
+  const open = async (user: string) => {
+    const page = new Subscriber(user, await app.connect(user));
+    const { surfaceId } = await app.runAs(user, api.ShowAbout, {});
+    await page.until(() => page.model(surfaceId)?.note);
+    return { page, surfaceId, view: () => page.model(surfaceId) };
+  };
+  const alice = await open("alice");
+  const bob = await open("bob");
+  expect(alice.view()).toMatchObject({ note: expect.stringContaining("You can"), turns: [{}] });
+  expect(bob.view()).toMatchObject({ note: expect.stringContaining("An owner"), turns: [] });
+  await alice.page.act(alice.surfaceId, "turn", {});
+  await alice.page.until(() => alice.page.model(api.summariesView("alice")));
+  await on();
+  for (const { page, view } of [alice, bob]) {
+    await page.until(() => view()?.entries?.[0]?.summary?.startsWith("A set"));
+    expect(view()).toMatchObject({ note: "", turns: [], entries: [{ name: "notes/" }] });
+  }
 }, 60_000);
 
 test("only what changed is asked again; the same text, wherever it lies, never", async () => {

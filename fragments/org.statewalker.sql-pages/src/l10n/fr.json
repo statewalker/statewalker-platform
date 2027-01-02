@@ -25,6 +25,8 @@
   "page.numbers": "La requête du graphique ne renvoie aucune colonne de nombres.",
   "page.series": "Cela fait plus de séries qu’un graphique n’en distingue : 8 au plus.",
   "page.time": "Cette requête n’a pas été exécutée : la page a déjà pris ses {seconds} s.",
+  "page.table": "Il n’y a pas de table « {name} » dans le dossier de cette page, qui contient : {tables}. Une page interroge les fichiers de données de son propre dossier : si la table est dans un autre, déplacez-y la page.",
+  "page.table.none": "Il n’y a pas de table « {name} » dans le dossier de cette page. Une page interroge les fichiers de données de son propre dossier : si la table est dans un autre, déplacez-y la page.",
   "page.queries": "Une page a au plus {count} requêtes : le reste n’est pas affiché.",
   "page.input": "Il n’y a pas de champ du genre « {name} » : {kinds} existent.",
   "page.action": "« {name} » n’est pas une action de ce projet : un formulaire nomme un fichier <name>.action.ts du projet de la page.",

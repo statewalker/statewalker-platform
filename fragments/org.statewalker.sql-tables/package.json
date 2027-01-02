@@ -67,6 +67,12 @@
       "import": "./dist/sources.js",
       "default": "./dist/sources.js"
     },
+    "./moved": {
+      "source": "./src/moved.ts",
+      "types": "./dist/moved.d.ts",
+      "import": "./dist/moved.js",
+      "default": "./dist/moved.js"
+    },
     "./statements": {
       "source": "./src/statements.ts",
       "types": "./dist/statements.d.ts",

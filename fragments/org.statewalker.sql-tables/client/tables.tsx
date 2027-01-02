@@ -13,10 +13,9 @@ import {
 import { useId, useRef, useState } from "react";
 import { NOT_MADE, type TableInfo } from "../src/api.js";
 import { nameIn } from "../src/engine/kinds.js";
+import { quoted } from "./names.js";
 import type { Say } from "./say.js";
 
-export const quoted = (name: string) =>
-  /^[a-z_][a-z0-9_]*$/i.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
 export const firstRows = (name: string) => `select * from ${quoted(name)} limit 100`;
 
 function problemOf(t: TableInfo, say: Say): string | undefined {
