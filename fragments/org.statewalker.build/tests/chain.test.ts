@@ -461,6 +461,30 @@ test("a file changed before many slow ones does not wait for them", async () => 
   expect(Object.keys(await rows(a, "words"))).toHaveLength(22);
 });
 
+test("a file saved again and again leaves the others their turn, and is not waited for", async () => {
+  many.takes = 40;
+  const a = await site({ "a.md": "# A\n", "b.md": "# B\n", "log.par": "0" });
+  // it is saved each time while it is read: there is always something to do on it
+  let saving = true;
+  const saves = (async () => {
+    for (let n = 1; saving; n++) {
+      const reads = many.started.length;
+      await a.write(a.alice, `${SITE}/log.par`, `${n}`);
+      await until(async () => !saving || many.started.length > reads);
+    }
+  })();
+  try {
+    const late = new Promise((_, no) => setTimeout(() => no(new Error("still waiting")), 8000));
+    await Promise.race([ready(a, [WORDS]), late]);
+    expect(Object.keys(await rows(a, "words"))).toEqual(expect.arrayContaining(["a.md", "b.md"]));
+  } finally {
+    saving = false;
+    await saves;
+  }
+  await ready(a);
+  expect(Object.keys(await rows(a, "letters")).sort()).toEqual(["a.md", "b.md", "log.par"]);
+}, 30_000);
+
 test("a slow step of a file just changed comes after the quick steps of the others", async () => {
   gate.batch = 1;
   reader.takes = 30;
