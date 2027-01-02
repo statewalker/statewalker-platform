@@ -23,7 +23,7 @@ The page of an application: its menus, tabs, dialogs, notifications and settings
 | `onCreate(start)` | Runs once for a new runtime, to give it its first data |
 | `afterStart(start)` | Runs each time the page has started |
 
-The page writes the ID of the application it shows into its address (`#app=<id>`), and that address opens it again. Without one, it opens the application this browser had open last. The menu beside the brand lists the person's applications, makes another, and renames one.
+The page writes the ID of the application it shows into its address (`#app=<id>`), and that address opens it again. Without one, it opens the application this browser had open last. The menu beside the brand lists the person's applications, makes another, renames one, and deletes or leaves it.
 
 The address can choose another runtime or application (`?runtime=`, `?app=`) and where it runs (`?host=server` or `?host=browser`).
 

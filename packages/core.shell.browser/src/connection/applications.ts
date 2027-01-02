@@ -9,6 +9,7 @@ import { failureOf } from "@statewalker/core.sdk";
 import { NoAccess } from "./open.js";
 import {
   APPLICATION,
+  call,
   HOST,
   homeOwner,
   needsNoLogin,
@@ -68,7 +69,7 @@ export async function chooseApplication(
   const last = lastOpened();
   if (asked) {
     if (sessionStorage.getItem(NEW) === asked) {
-      openOn(`${RUNTIME.split("/")[0]}/${asked}`);
+      openOn(fresh(asked));
       return true;
     }
     const before = last?.id === asked ? last.runtime : undefined;
@@ -115,11 +116,67 @@ export function showInAddress(listed: ApplicationName | undefined): void {
 /** What the page's application is called; undefined where the host keeps no list. */
 export const currentApplication = (): ApplicationName | undefined => current;
 
-/** The applications of this page's kind that the person may open, the last used first. */
-export async function myApplications(): Promise<ListedApplication[]> {
-  const { applications } = await ask<{ applications: ListedApplication[] }>("/applications");
-  return applications.filter(({ kind }) => kind === APPLICATION);
+/** The person's applications on this page's host. */
+export interface MyApplications {
+  /** Those they may open, the last used first. */
+  applications: ListedApplication[];
+  /** Their own that they deleted and can still restore. */
+  deleted: ListedApplication[];
+  /** How many days one they delete now can be restored. */
+  restorableDays: number;
 }
+
+/** The applications of this page's kind. */
+export async function myApplications(): Promise<MyApplications> {
+  const { applications, deleted, restorableDays } = await ask<MyApplications>("/applications");
+  const ofThisPage = ({ kind }: ListedApplication) => kind === APPLICATION;
+  return {
+    applications: applications.filter(ofThisPage),
+    deleted: deleted.filter(ofThisPage),
+    restorableDays,
+  };
+}
+
+/** A new app runtime of the page's person, at its ID. */
+const fresh = (id: string) => `${RUNTIME.split("/")[0]}/${id}`;
+
+/** The page can't open its application by default, for its person deleted it: it opens another of
+ * theirs, or a new one. False when that is not why. */
+export async function openAnother(): Promise<boolean> {
+  const { applications, deleted } = await myApplications();
+  if (!deleted.some(({ runtime }) => runtime === RUNTIME)) return false;
+  openOn(applications[0]?.runtime ?? fresh(newApplicationId()));
+  return true;
+}
+
+/** Leaves this page for another application of the person, or a new one. */
+async function goOn(): Promise<void> {
+  const left = (await myApplications()).applications.filter(({ id }) => id !== current?.id);
+  await (left[0] ? openApplication(left[0]) : newApplication());
+}
+
+/** Deletes the page's application, which is its person's, and opens another. `forGood`: it can't be
+ * restored. */
+export async function deleteApplication(forGood: boolean): Promise<void> {
+  await rt("removeRuntime", { forGood });
+  await goOn();
+}
+
+/** Gives up the person's access to the page's application, and opens another. */
+export async function leaveApplication(): Promise<void> {
+  await rt("leaveRuntime");
+  await goOn();
+}
+
+/** Brings back an application that the person deleted, and opens it. */
+export async function restoreApplication(application: ListedApplication): Promise<void> {
+  await call("runtime", application.runtime, "restoreRuntime");
+  await openApplication(application);
+}
+
+/** Deletes for good an application that the person deleted before. */
+export const deleteForGood = ({ runtime }: ListedApplication): Promise<unknown> =>
+  call("runtime", runtime, "removeRuntime", { forGood: true });
 
 /** Gives the page's application another name. */
 export async function renameApplication(name: string): Promise<ApplicationName> {
@@ -152,5 +209,5 @@ export async function openApplication({
 export async function newApplication(): Promise<void> {
   const id = newApplicationId();
   sessionStorage.setItem(NEW, id);
-  await openApplication({ id, runtime: `${RUNTIME.split("/")[0]}/${id}` });
+  await openApplication({ id, runtime: fresh(id) });
 }

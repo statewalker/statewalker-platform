@@ -15,20 +15,31 @@ const one = (id: string, name: string, more: Partial<ListedApplication> = {}) =>
     kind: "notes",
     owner: "ada",
     role: "owner",
+    mine: true,
     others: 0,
     created: 1,
     used: Date.now() - 3 * 3_600_000,
     ...more,
   }) as ListedApplication;
 const HARBOUR = one("harbour", "Quiet Harbour");
-const MEADOW = one("meadow", "Bright Meadow", { owner: "bob", role: "editor" });
+const MEADOW = one("meadow", "Bright Meadow", { owner: "bob", role: "editor", mine: false });
+const OLD = one("old", "Old Mill", { removed: Date.UTC(2027, 0, 20, 12) });
+const all = (applications = [HARBOUR, MEADOW], deleted = [OLD]) => ({
+  applications,
+  deleted,
+  restorableDays: 30,
+});
 const show = (more: Partial<ApplicationsOfPage> = {}) => {
   const applications = {
     current: HARBOUR,
-    list: vi.fn(async () => [HARBOUR, MEADOW]),
+    list: vi.fn(async () => all()),
     open: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),
     rename: vi.fn(async (name: string) => ({ id: HARBOUR.id, name })),
+    remove: vi.fn(async () => undefined),
+    leave: vi.fn(async () => undefined),
+    restore: vi.fn(async () => undefined),
+    deleteForGood: vi.fn(async () => undefined),
     ...more,
   };
   render(<ApplicationsMenu applications={applications} />);
@@ -77,4 +88,53 @@ it("somebody it is shared with can't rename it; a list that fails says why", asy
   cleanup();
   show({ list: async () => Promise.reject(new Error("The server does not answer")) });
   expect((await screen.findByRole("alert")).textContent).toBe("The server does not answer");
+});
+
+const choose = async (name: RegExp) =>
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
+
+it("asks its owner how to delete it, and names who loses it too", async () => {
+  const shared = { ...HARBOUR, members: ["bob", "cleo"], others: 2 };
+  const applications = show({ current: shared, list: async () => all([shared]) });
+  await choose(/^Delete…/);
+  const dialog = screen.getByRole("dialog", { name: "Delete “Quiet Harbour”?" });
+  expect(dialog.textContent).toContain("It is deleted for bob and cleo too.");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(applications.remove).not.toHaveBeenCalled();
+  for (const [button, forGood] of [
+    ["Delete", false],
+    ["Delete for Good", true],
+  ] as const) {
+    cleanup();
+    const again = show();
+    await choose(/^Delete…/);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(again.remove).toHaveBeenCalledWith(forGood));
+  }
+});
+
+it("a member leaves instead, after a question", async () => {
+  const applications = show({ current: MEADOW });
+  await screen.findByRole("menuitem", { name: /Quiet Harbour/ });
+  expect(screen.queryByRole("menuitem", { name: /^Delete…/ })).toBeNull();
+  await choose(/^Leave…/);
+  expect(screen.getByRole("dialog").textContent).toContain("Nothing changes for bob");
+  expect(applications.leave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+  await waitFor(() => expect(applications.leave).toHaveBeenCalledTimes(1));
+});
+
+it("those deleted before are restored, or deleted for good after a second click", async () => {
+  let left = [OLD];
+  const applications = show({ list: async () => all(undefined, left) });
+  await choose(/^Deleted Applications \(1\)/);
+  expect(screen.getByRole("dialog").textContent).toContain("until Jan 20, 2027");
+  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  await waitFor(() => expect(applications.restore).toHaveBeenCalledWith(OLD));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete for Good" }));
+  expect(applications.deleteForGood).not.toHaveBeenCalled();
+  left = [];
+  fireEvent.click(screen.getByRole("button", { name: "Delete “Old Mill” for Good" }));
+  await screen.findByText("None any more.");
+  expect(applications.deleteForGood).toHaveBeenCalledWith(OLD);
 });

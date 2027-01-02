@@ -167,7 +167,7 @@ A fragment's `fetch` never receives the caller's token or cookies, and cannot se
 | --- | --- |
 | Commands | `run`, `commands`, `tools`, `tool`, `httpCommand`, `httpRoute`, `forward`, `openapi` |
 | Reading the runtime | `describe`, `card`, `attach`, `clientModules`, `clientHalf`, `readContent`, `writeContent` |
-| Its life | `create`, `removeRuntime`, `restoreRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
+| Its life | `create`, `removeRuntime`, `restoreRuntime`, `leaveRuntime`, `exportRuntime`, `importRuntime`, `upgrade` |
 | Before a move to another host | `parts`, `canTake` ([what they answer](core.host.md#moving-to-another-host)) |
 | Its fragments | `install`, `remove`, `upgradeFragment`, `consent`, `archives`, `uploadArchive`, `removeArchive` |
 | Its name | `rename` (`[name]`, its owner only), and `listed` in what `describe` answers: `{ id, name }` |
@@ -184,7 +184,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | Request | Does |
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
-| `GET /applications` | The [applications](#a-persons-applications) the token's person may open: `{ applications }`, the last used first |
+| `GET /applications` | The [applications](#a-persons-applications) the token's person may open, the last used first: `{ applications, deleted, restorableDays }` |
 | `GET /applications/<id>` | The one with this ID; 404 when they may not open it, or there is none |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |
@@ -205,12 +205,17 @@ Every app runtime of a host is in the host's list of applications, with an ID th
 {
   "id": "k3v9x0q2mz7a", "name": "Quiet Harbour",
   "runtime": "ann/notes", "kind": "org.statewalker.app.notes",
-  "owner": "ann", "role": "owner", "others": 2,
+  "owner": "ann", "role": "owner", "mine": true, "others": 2, "members": ["bob", "cleo"],
   "created": 1798870000000, "used": 1798880000000
 }
 ```
 
-`role` is what the person who asks is in it: `owner`, `editor` or `viewer`. `others` counts the other people who may open it. A page names the application it shows by this ID, `#app=k3v9x0q2mz7a`, so that its address stays the same whoever owns it.
+`role` is what the person who asks is in it: `owner`, `editor` or `viewer`. `mine` is true for its owner, who alone can delete it. `others` counts the other people who may open it, and an owner also gets their names in `members`. A page names the application it shows by this ID, `#app=k3v9x0q2mz7a`, so that its address stays the same whoever owns it.
+
+The reply also has `deleted`, the person's own applications that they deleted and can still restore, each with `removed`, the time this ends, and `restorableDays`.
+
+- **Deleting.** `removeRuntime` hides an application from everybody, and `restoreRuntime` brings it back during `restorableDays` (30, or the host's `RUNTIME_REMOVAL_DAYS`). `removeRuntime` with `{ "forGood": true }` deletes it with all its data at once, also one deleted before. Only its owner can.
+- **Leaving.** `leaveRuntime` ends the caller's own access and changes nothing for the others. The owner cannot leave.
 
 ## Public addresses
 

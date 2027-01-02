@@ -71,6 +71,7 @@ import {
   type Kind,
   PEOPLE,
   publicNameAt,
+  removalDays,
   runtimeRoute,
 } from "../index.js";
 import { applicationsOf } from "./applications.js";
@@ -511,14 +512,6 @@ async function reachable(env: Env, caller: Caller, names: string[]) {
   return cards;
 }
 
-/** The days a removed runtime stays restorable here (core.host's policy). */
-const removalDays = (env: Env) => {
-  const policy = Number(env.RUNTIME_REMOVAL_DAYS);
-  return Number.isFinite(policy) && policy >= 0 && env.RUNTIME_REMOVAL_DAYS
-    ? Math.min(30, policy)
-    : 30;
-};
-
 /** `/.well-known/host.json`: the host (its bindings and limits), the runtimes' routes and how to
  * sign in, filtered to the caller: with a valid token, who they are and the runtimes they may
  * reach; over a peer, only what crosses peers (no WebSocket, no sign-in) and only the runtimes
@@ -642,8 +635,14 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
     case "applications": {
       if (peer) return failed("No list of applications across peers", 404);
       const applications = await applicationsOf(env, caller.token);
-      if (route.id === undefined) return Response.json({ applications });
-      const its = applications.find(({ id }) => id === route.id);
+      const here = applications.filter(({ removed }) => !removed);
+      if (route.id === undefined)
+        return Response.json({
+          applications: here,
+          deleted: applications.filter(({ removed }) => removed),
+          restorableDays: removalDays(env),
+        });
+      const its = here.find(({ id }) => id === route.id);
       return its
         ? Response.json(its)
         : failed("There is no such application, or you have no access to it", 404);

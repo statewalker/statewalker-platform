@@ -515,17 +515,19 @@ export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
 type ConnectionKind = "runtime" | "events" | "storage";
 
 /** The status with which the server refuses `token`: 401, itself (it expired, or the server has new
- * keys); 403, its person here (they left, or were removed). Undefined when it does not: a failed
+ * keys); 403, its person here (they left, or were removed); 404, there is none any more (its owner deleted it). Undefined when it does not: a failed
  * WebSocket does not tell that from a server that is away, and a good token must be kept: while
  * the server still holds this page's lost connection, it takes the page back only under the same
  * token (core.host's `callerOf`). */
-async function refusal(name: string, token: string): Promise<401 | 403 | undefined> {
+async function refusal(name: string, token: string): Promise<401 | 403 | 404 | undefined> {
   try {
     const res = await send(apiPath("runtime", "describe", name), {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
       body: JSON.stringify({ name, args: [] }),
     });
+    // a 404 of the host itself, not of a web server in front of it
+    if (res.status === 404) return (await res.json()).error ? 404 : undefined;
     return res.status === 401 || res.status === 403 ? res.status : undefined;
   } catch {
     return undefined; // away
@@ -554,7 +556,7 @@ export async function connect(
   });
   if (!opened) {
     const status = await refusal(name, token);
-    let ended = status === 403;
+    let ended = status === 403 || status === 404;
     if (status === 401)
       await renewed(user, token).then(
         (fresh) => move(user, fresh, true),

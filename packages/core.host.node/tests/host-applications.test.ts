@@ -99,3 +99,47 @@ it("gives no ID twice: the one an application brings is its own only where it is
   expect(anns.id).toBe("abcdefgh1234");
   expect(bobs.id).not.toBe(anns.id);
 });
+
+it("its owner deletes it: to restore it later, or for good at once", async () => {
+  const [ann, bob] = [await signIn("ann"), await signIn("bob")];
+  await create(ann, "ann/one");
+  await api(ann, "ann/one", "share", "bob", "viewer");
+  const all = async (token: string) => (await ask("GET", "/applications", token)).body;
+  expect((await all(ann)).applications[0]).toMatchObject({ mine: true, members: ["bob"] });
+  // who else has it is its owners' to know
+  expect((await all(bob)).applications[0]).toMatchObject({ mine: false, others: 1 });
+  expect((await all(bob)).applications[0].members).toBeUndefined();
+
+  expect((await api(bob, "ann/one", "removeRuntime", { forGood: true })).status).toBe(403);
+  await api(ann, "ann/one", "removeRuntime");
+  const gone = await all(ann);
+  expect(gone).toMatchObject({ applications: [], restorableDays: 30 });
+  expect(gone.deleted).toEqual([expect.objectContaining({ runtime: "ann/one" })]);
+  expect(gone.deleted[0].removed).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+  expect(await all(bob)).toMatchObject({ applications: [], deleted: [] });
+  expect((await api(bob, "ann/one", "removeRuntime", { forGood: true })).status).toBe(403);
+  await api(ann, "ann/one", "restoreRuntime");
+  expect((await all(bob)).applications).toHaveLength(1);
+
+  // one deleted before is deleted for good as well
+  await api(ann, "ann/one", "removeRuntime");
+  expect((await api(ann, "ann/one", "removeRuntime", { forGood: true })).status).toBe(200);
+  expect(await all(ann)).toMatchObject({ applications: [], deleted: [] });
+  expect((await api(ann, "ann/one", "restoreRuntime")).status).not.toBe(200);
+  // nothing is left at its address: a new one starts there, with nobody else in it
+  await expect.poll(async () => (await create(ann, "ann/one")).status).toBe(200);
+  expect((await all(ann)).applications[0]).toMatchObject({ others: 0 });
+  expect((await all(ann)).applications[0].id).not.toBe(gone.deleted[0].id);
+});
+
+it("a member leaves it, which changes nothing for the others; its owner can't", async () => {
+  const [ann, bob, cleo] = [await signIn("ann"), await signIn("bob"), await signIn("cleo")];
+  await create(ann, "ann/one");
+  for (const who of ["bob", "cleo"]) await api(ann, "ann/one", "share", who, "viewer");
+  expect((await api(bob, "ann/one", "leaveRuntime")).status).toBe(200);
+  expect(await list(bob)).toEqual([]);
+  expect((await api(bob, "ann/one", "describe")).status).toBe(403);
+  expect(await list(cleo)).toHaveLength(1);
+  expect((await list(ann))[0]).toMatchObject({ others: 1, members: ["cleo"] });
+  expect((await api(ann, "ann/one", "leaveRuntime")).status).toBe(403);
+});

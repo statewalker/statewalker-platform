@@ -20,9 +20,12 @@ export interface ApplicationFacts {
   owner: string;
   /** Who else may open it: by name, or by key as the access lists hold people. */
   members: Record<string, Level>;
+  /** The names of the members whose keys `members` holds. */
+  names?: Record<string, string>;
   /** What it was called, on a host it came from. */
   known?: ApplicationName;
-  removed?: boolean;
+  /** Its owner deleted it: until when it can be restored (ms since the epoch). */
+  removed?: number;
 }
 
 /** What people call it. */
@@ -39,11 +42,17 @@ export interface ListedApplication extends ApplicationName {
   owner: string;
   /** What who asks is in it. */
   role: ReturnType<typeof roleOf>;
+  /** Whether it is the person's own, or their team's: they delete it, others leave it. */
+  mine: boolean;
   /** How many others may open it. */
   others: number;
+  /** Who they are, for its owners. */
+  members?: string[];
   /** When it was made here, and last opened (ms since the epoch). */
   created: number;
   used: number;
+  /** Deleted by its owner: until when it can be restored. Only in the owner's own list. */
+  removed?: number;
 }
 
 export class Applications {
@@ -62,7 +71,7 @@ export class Applications {
         id TEXT PRIMARY KEY, runtime TEXT NOT NULL UNIQUE, name TEXT NOT NULL, kind TEXT NOT NULL,
         owner TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL, removed INTEGER)`);
       this.#sql.exec(`CREATE TABLE IF NOT EXISTS application_members (
-        application TEXT NOT NULL, who TEXT NOT NULL, level TEXT NOT NULL,
+        application TEXT NOT NULL, who TEXT NOT NULL, name TEXT NOT NULL, level TEXT NOT NULL,
         PRIMARY KEY (application, who))`);
       this.#sql.exec(
         "CREATE INDEX IF NOT EXISTS application_members_who ON application_members (who)",
@@ -77,20 +86,26 @@ export class Applications {
     return row && { id: String(row.id), name: String(row.name) };
   }
 
+  /** The names of an application's members but `who`. */
+  #others = (id: string, who: string[]) =>
+    this.#all("SELECT who, name FROM application_members WHERE application = ? ORDER BY name", id)
+      .filter((row) => !who.includes(String(row.who)))
+      .map((row) => String(row.name));
+
   #free = (id: string) => !this.#all("SELECT 1 FROM applications WHERE id = ?", id).length;
 
   /** `runtime` tells what it is now, and that it is in use: its ID and name, made the first time.
    * The ID it asks for (`known`, or the end of its address) is its own where nobody has it. */
   tell(
     runtime: string,
-    { kind, owner, members, known, removed }: ApplicationFacts,
+    { kind, owner, members, names = {}, known, removed }: ApplicationFacts,
     now = Date.now(),
   ) {
     let its = this.#at(runtime);
     if (its)
       this.#all(
         "UPDATE applications SET kind = ?, owner = ?, used = ?, removed = ? WHERE id = ?",
-        ...[kind, owner, now, removed ? now : null, its.id],
+        ...[kind, owner, now, removed ?? null, its.id],
       );
     else {
       const end = runtime.split("/").at(-1);
@@ -100,14 +115,14 @@ export class Applications {
       its = { id, name: known?.name ?? newTitle() };
       this.#all(
         "INSERT INTO applications (id, runtime, name, kind, owner, created, used, removed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ...[id, runtime, its.name, kind, owner, now, now, removed ? now : null],
+        ...[id, runtime, its.name, kind, owner, now, now, removed ?? null],
       );
     }
     this.#all("DELETE FROM application_members WHERE application = ?", its.id);
     for (const [who, level] of Object.entries({ ...members, [owner]: "admin" }))
       this.#all(
-        "INSERT INTO application_members (application, who, level) VALUES (?, ?, ?)",
-        ...[its.id, who, level],
+        "INSERT INTO application_members (application, who, name, level) VALUES (?, ?, ?, ?)",
+        ...[its.id, who, names[who] ?? who, level],
       );
     return its;
   }
@@ -130,15 +145,17 @@ export class Applications {
     return runtimes.filter((runtime) => !this.#at(runtime));
   }
 
-  /** The applications that somebody may open, the last used first. `who`: their name, and the key
-   * and the teams their token names. */
-  of(who: string[]): ListedApplication[] {
+  /** The applications that somebody may open, the last used first, and after them those of their own
+   * that were deleted and can be restored. `who`: their name, and the key and the teams their token
+   * names. */
+  of(who: string[], now = Date.now()): ListedApplication[] {
     const marks = who.map(() => "?").join(", ");
     const rows = this.#all(
       `SELECT a.*, m.level, (SELECT count(*) FROM application_members o WHERE o.application = a.id) AS members
        FROM applications a JOIN application_members m ON m.application = a.id
-       WHERE m.who IN (${marks}) AND a.removed IS NULL ORDER BY a.used DESC, a.id`,
-      ...who,
+       WHERE m.who IN (${marks}) AND (a.removed IS NULL OR (a.removed > ? AND a.owner IN (${marks})))
+       ORDER BY a.removed IS NOT NULL, a.used DESC, a.id`,
+      ...[...who, now, ...who],
     );
     const order = ["admin", "write", "read"];
     const found = new Map<string, ListedApplication & { level: string }>();
@@ -155,9 +172,12 @@ export class Applications {
         owner: String(row.owner),
         role: roleOf(level as Level),
         level,
+        mine: who.includes(String(row.owner)),
         others: Number(row.members) - 1,
+        ...(level === "admin" ? { members: this.#others(String(row.id), who) } : {}),
         created: Number(row.created),
         used: Number(row.used),
+        ...(row.removed === null ? {} : { removed: Number(row.removed) }),
       });
     }
     return [...found.values()].map(({ level: _, ...listed }) => listed);

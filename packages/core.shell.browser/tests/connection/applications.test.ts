@@ -7,6 +7,7 @@ const listed = (id: string, runtime: string, kind = "notes") => ({ id, runtime, 
 const HARBOUR = listed("harbour00001", "ada/notes");
 const MEADOW = listed("meadow000002", "bob/shared");
 let here: ReturnType<typeof listed>[] = [];
+let deleted: ReturnType<typeof listed>[] = [];
 let asked: string[] = [];
 
 /** The tab's worker: nobody signs in, and its host lists `here`. */
@@ -24,7 +25,7 @@ class Host extends EventTarget {
     const [status, body] = path.startsWith("/auth/")
       ? [200, { token: "t" }]
       : path === "/applications"
-        ? [200, { applications: here }]
+        ? [200, { applications: here, deleted, restorableDays: 30 }]
         : one
           ? [200, one]
           : [404, { error: { code: "not-found", message: "none" } }];
@@ -39,6 +40,7 @@ beforeEach(() => {
   sessionStorage.clear();
   here = [HARBOUR, MEADOW];
   asked = [];
+  deleted = [];
   return () => void vi.unstubAllGlobals();
 });
 const page = async (address: string, gone = false, invited = false) => {
@@ -155,5 +157,18 @@ test("a new one is made at the address this tab opened for it, and nowhere else"
 test("only applications of this page's kind are offered", async () => {
   here = [HARBOUR, listed("files0000004", "ada/files", "files")];
   const its = await page("/?host=browser");
-  expect((await its.myApplications()).map(({ id }) => id)).toEqual([HARBOUR.id]);
+  expect((await its.myApplications()).applications.map(({ id }) => id)).toEqual([HARBOUR.id]);
+});
+
+test("the default one that its person deleted gives way to another, or to a new one", async () => {
+  const its = await page("/?host=browser");
+  expect(await its.openAnother()).toBe(false);
+  expect(its.platform.RUNTIME).toBe("ada/start");
+  deleted = [listed("start0000005", "ada/start")];
+  expect(await its.openAnother()).toBe(true);
+  expect(its.platform.RUNTIME).toBe("ada/notes");
+  its.platform.openOn("ada/start");
+  here = [];
+  await its.openAnother();
+  expect(its.platform.RUNTIME).toMatch(/^ada\/[a-z0-9]{12}$/);
 });

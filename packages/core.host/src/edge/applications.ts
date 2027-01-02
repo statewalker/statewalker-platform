@@ -1,6 +1,7 @@
 // A person's applications (../applications.ts):
 //
-//   GET /applications       -> { applications }   those the token's person may open, the last used first
+//   GET /applications       -> { applications, deleted, restorableDays }   those the token's person may open,
+//                              the last used first; their own that they deleted and can restore
 //   GET /applications/<id>  -> the one of this ID; a 404 when it is none of theirs, or nobody's
 //
 // A runtime that the list has not heard of yet, made before there was one, is asked to tell it first.

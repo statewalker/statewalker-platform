@@ -45,6 +45,7 @@ export const METHODS = {
       "uploadArchive",
       "removeArchive",
       "removeRuntime",
+      "leaveRuntime",
       "restoreRuntime",
       "exportRuntime",
       "importRuntime",

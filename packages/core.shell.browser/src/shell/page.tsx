@@ -110,12 +110,15 @@ import {
   connect,
   content,
   currentApplication,
+  deleteApplication,
+  deleteForGood,
   entryOf,
   HOST,
   type Invitation,
   isNewHost,
   isOpenHost,
   type LoadedHalf,
+  leaveApplication,
   loadClientHalf,
   moving,
   myApplications,
@@ -126,6 +129,7 @@ import {
   newApplication,
   offline,
   onSignedOut,
+  openAnother,
   openApplication,
   openRuntime,
   ownsRuntime,
@@ -135,6 +139,7 @@ import {
   RUNTIME,
   renameApplication,
   request,
+  restoreApplication,
   rt,
   run,
   running,
@@ -1715,6 +1720,10 @@ function PageApplications({ className }: { className?: string }) {
         open: openApplication,
         create: newApplication,
         rename: renameApplication,
+        remove: deleteApplication,
+        leave: leaveApplication,
+        restore: restoreApplication,
+        deleteForGood,
       }}
     />
   );
@@ -2942,16 +2951,21 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     void offline.keep();
   }
   if (!(await needsNoLogin())) onSignedOut(() => location.reload());
-  const described = await openRuntime(
-    () => rt("describe") as Promise<Described>,
-    async () => {
-      const away = await moving.away();
-      if (away) throw new Taken(away); // a browser has it: never made anew here
-      const [owner] = RUNTIME.split("/");
-      await rt("create", { id: RUNTIME, owner, application: APPLICATION });
-      await onCreate?.(start());
-    },
-  );
+  const open = () =>
+    openRuntime(
+      () => rt("describe") as Promise<Described>,
+      async () => {
+        const away = await moving.away();
+        if (away) throw new Taken(away); // a browser has it: never made anew here
+        const [owner] = RUNTIME.split("/");
+        await rt("create", { id: RUNTIME, owner, application: APPLICATION });
+        await onCreate?.(start());
+      },
+    );
+  const described = await open().catch(async (e) => {
+    if (chosen || !(await openAnother().catch(() => false))) throw e;
+    return open();
+  });
   showInAddress(described.listed);
   // the application's brand: the header, the tab's title and favicon, its tokens and fonts
   BRAND = applyBrand(described.branding, BASE);
@@ -3197,7 +3211,7 @@ function AccessEnded() {
         <AlertDescription>
           {t(
             "access.text",
-            "You left it, or an owner ended your access. To come back, ask an owner to add you again, then reload this page.",
+            "You left it, an owner ended your access, or it was deleted. To come back, ask an owner to add you again, then reload this page.",
           )}
           <span className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => location.assign(location.pathname)}>

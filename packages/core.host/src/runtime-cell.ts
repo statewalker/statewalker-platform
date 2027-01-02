@@ -272,6 +272,13 @@ export const FORMAT_VERSION = 2;
 
 /** How long a removed app runtime can be restored, unless the host's policy is shorter. */
 export const REMOVAL_DAYS = 30;
+/** How long a removed app runtime of this host can be restored. */
+export function removalDays({ RUNTIME_REMOVAL_DAYS }: Env): number {
+  const policy = Number(RUNTIME_REMOVAL_DAYS);
+  return RUNTIME_REMOVAL_DAYS && Number.isFinite(policy) && policy >= 0
+    ? Math.min(REMOVAL_DAYS, policy)
+    : REMOVAL_DAYS;
+}
 
 export interface RuntimeConfig {
   formatVersion: number;
@@ -634,6 +641,7 @@ const NEEDS: Record<string, Level> = {
   uploadArchive: "admin",
   removeArchive: "admin",
   removeRuntime: "admin",
+  leaveRuntime: "read",
   restoreRuntime: "admin",
   exportRuntime: "admin",
   importRuntime: "admin",
@@ -973,7 +981,8 @@ export class RuntimeCell {
       owner: config.owner,
       members: config.access ?? {},
       ...(known ? { known } : {}),
-      ...(config.removed ? { removed: true } : {}),
+      ...(config.people ? { names: config.people } : {}),
+      ...(config.removed ? { removed: Date.parse(config.removed.purgeAt) } : {}),
     };
     try {
       const its = await this.#host().call("hostApplication", [config.id, facts]);
@@ -2755,20 +2764,38 @@ export class RuntimeCell {
   // ---- removal ----------------------------------------------------------------------------
 
   /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
-   * the alarm that deletes it when the window closes. */
-  async removeRuntime() {
+   * the alarm that deletes it when the window closes. `forGood`: the window is
+   * closed at once, also one that was open. */
+  async removeRuntime(options?: { forGood?: boolean }) {
     const config = this.config;
-    if (config.removed) return config.removed;
-    const policy = Number(this.#env.RUNTIME_REMOVAL_DAYS);
-    const days =
-      Number.isFinite(policy) && policy >= 0 ? Math.min(REMOVAL_DAYS, policy) : REMOVAL_DAYS;
+    const forGood = options?.forGood === true;
+    if (config.removed && !forGood) return config.removed;
     const at = Date.now();
-    const purgeAt = at + days * 24 * 60 * 60 * 1000;
+    const purgeAt = forGood ? at : at + removalDays(this.#env) * 24 * 60 * 60 * 1000;
     config.removed = { at: new Date(at).toISOString(), purgeAt: new Date(purgeAt).toISOString() };
     this.kv.put("config", config);
+    // for good: the alarm is due now. It is the host's, which also lets the code go that runs here
     this.#alarms?.set(purgeAt);
+    // whoever has it open is told that it is gone
+    this.leave();
     await this.register();
     return config.removed;
+  }
+
+  /** The holder of `caller` gives up their own access here; nothing changes for the others. */
+  async leaveRuntime(caller: string): Promise<void> {
+    const { id, owner, access = {} } = this.config;
+    const peer = this.#peerOf.get(caller);
+    const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
+    const refuse = (why: string) => new AuthError(403, why, who.user);
+    if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
+    if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
+    // among the teams a token acts through, its person's own key is themselves
+    const team = who.teams.find(
+      (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
+    );
+    if (team) throw refuse(`${who.user} is here through the team "${team}"`);
+    await this.share(who.user, null);
   }
 
   /** Brings a removed runtime back while its window is open. */
@@ -3359,7 +3386,7 @@ export class RuntimeCell {
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
         who = this.#newcomer(token, name, method, options.owner, peer);
         if (!this.kv.get("config")) await this.#byVisitor(who.user, options.owner, name);
-      } else if (removed && method !== "restoreRuntime") {
+      } else if (removed && method !== "restoreRuntime" && method !== "removeRuntime") {
         return notFound(name);
       } else if (method === "forward") {
         // a request to a fragment's server half: the runtime has the fragment, and it a fetch
@@ -3444,7 +3471,7 @@ export class RuntimeCell {
             ? [args[0], args[1], token]
             : method === "openapi"
               ? [name, token, peer]
-              : method === "instructions"
+              : method === "instructions" || method === "leaveRuntime"
                 ? [token]
                 : method === "recordInvite" || method === "cancelInvite"
                   ? [args[0], who.user]
@@ -4224,18 +4251,7 @@ export class RuntimeCell {
       remove: (name, { caller }) => share(name, null, caller),
       leave: async ({ caller }) => {
         if (!caller) throw new AuthError(401, "No caller");
-        const { id, owner, access = {} } = this.config;
-        const peer = this.#peerOf.get(caller);
-        const who = this.#authorize(caller, id, "share", "read", peer ? { peer } : {});
-        const refuse = (why: string) => new AuthError(403, why, who.user);
-        if (who.agent !== undefined) throw refuse(`${who.user}'s agent may not leave ${id}`);
-        if (who.user === owner) throw refuse(`${owner} owns ${id} and cannot leave it`);
-        // among the teams a token acts through, its person's own key is themselves
-        const team = who.teams.find(
-          (t) => !t.startsWith(KEY_PREFIX) && (t === owner || Object.hasOwn(access, t)),
-        );
-        if (team) throw refuse(`${who.user} is here through the team "${team}"`);
-        await this.share(who.user, null);
+        await this.leaveRuntime(caller);
       },
       invites: (o) => {
         if (o?.caller) {

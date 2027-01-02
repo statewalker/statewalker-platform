@@ -88,6 +88,35 @@ export async function applicationsCheck(browser: Browser) {
     await other.getByRole("button", { name: "Open My Own Workspace" }).click();
     assert.ok(![first, second].includes(await ready(other)));
     console.log("   somebody else's ID opens nothing of theirs");
+
+    // `later` shows the second one, which its owner deletes here: to restore it, then for good
+    await page.keyboard.press("Escape");
+    await page.goto(`${origin}#app=${second}`);
+    await page.getByRole("button", { name: /^Application Thesis/ }).click();
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    await shot(page, "delete");
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.waitForURL((url) => url.hash === `#app=${first}`);
+    await later
+      .getByText(/access (ended|to this)/i)
+      .first()
+      .waitFor();
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: /^Deleted Applications \(1\)/ }).click();
+    await shot(page, "deleted");
+    await page.getByRole("button", { name: "Restore" }).click();
+    await page.getByRole("button", { name: /^Application Thesis/ }).click();
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    await page.getByRole("button", { name: "Delete for Good" }).click();
+    await page.waitForURL((url) => url.hash === `#app=${first}`);
+    await ready(page);
+    // the last one too: a new one opens in its place
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.waitForURL((url) => !!ID.exec(url.hash) && !url.hash.endsWith(first));
+    await ready(page);
+    console.log("   deleted, restored, deleted for good; and another one opens in its place");
   } finally {
     await ann.close();
     await bob.close();
