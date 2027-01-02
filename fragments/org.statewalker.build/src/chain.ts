@@ -102,6 +102,8 @@ const BATCH = 32;
 /** How many of the files changed last go before the others: more of them are a copy or a checkout,
  * whose files wait for each other as those of a first scan do. */
 const FIRST = 32;
+/** The change of a file, since someone waits, from which on they don't wait for it. */
+const LATER = 3;
 /** How many names a scan looks at, for each file a place may hold. */
 const WALKED = 10;
 const REPLACED = "The workspace is replaced";
@@ -220,6 +222,9 @@ interface Waiter {
   steps?: readonly string[];
   /** The files as they were when they asked are in the engine. */
   synced: boolean;
+  /** How often a file changed after that. Once nothing was left to do on it, or from the third time
+   * on, they don't wait for it (`LATER`): one that is saved again and again never ends. */
+  later: Map<string, number>;
   resolve(): void;
   reject(e: unknown): void;
 }
@@ -345,7 +350,13 @@ export class Chain {
     if ((again && !path) || Date.now() - entry.scanned >= LIMITS.rescanMs) entry.dirty = "all";
     else if (path && entry.dirty !== "all") entry.dirty.add(path);
     await new Promise<void>((resolve, reject) => {
-      entry.waiters.add({ ...(steps ? { steps } : {}), synced: false, resolve, reject });
+      entry.waiters.add({
+        ...(steps ? { steps } : {}),
+        synced: false,
+        later: new Map(),
+        resolve,
+        reject,
+      });
       this.#work(entry);
     });
   }
@@ -702,6 +713,7 @@ export class Chain {
       const dirty = entry.dirty;
       if (dirty === "all" || dirty.size) {
         entry.dirty = new Set();
+        if (dirty !== "all") await this.#later(entry, dirty);
         try {
           await this.#sync(entry, engine, dirty);
         } catch (e) {
@@ -764,7 +776,8 @@ export class Chain {
     for await (const row of (entry.kv as HeldKV).scan(QUEUE)) queue.push(row);
     const turn = first?.[0] ?? builderIn(queue[0]?.[0] ?? "");
     const of = (builder: string) => queue.filter(([key]) => builderIn(key) === builder);
-    if (turn !== EXTRACT) return this.#careful(entry, engine, turn, first?.[1] ?? of(turn));
+    if (turn !== EXTRACT)
+      return this.#careful(entry, engine, turn, this.#beside(entry, turn, of(turn), first?.[1]));
     const files = of(EXTRACT);
     const read = await this.#readSome(entry, engine, files, first?.[1] ?? []);
     if (read.length) return [EXTRACT, read];
@@ -776,6 +789,15 @@ export class Chain {
     if (other) return this.#careful(entry, engine, other, of(other));
     await entry.reads.next(Math.min(LIMITS.batchMs, entry.batchEnd - Date.now()));
     return undefined;
+  }
+
+  /** The tasks of a quick step for the files just changed, and then the others of that step, as
+   * many as there is room for: one that changes all the time would leave them no turn. */
+  #beside(entry: Entry, builder: string, rows: Row[], first?: readonly Row[]): Row[] {
+    if (!first) return rows;
+    if (isSlow(entry, builder)) return [...first];
+    const before = new Set(first.map(([key]) => key));
+    return [...first, ...rows.filter(([key]) => !before.has(key))];
   }
 
   /** The first of a builder's tasks, as many as its step allows, written as running; what may end
@@ -901,6 +923,20 @@ export class Chain {
     return Math.min(BATCH, Math.max(1, Math.floor(batch ?? BATCH) || 1));
   }
 
+  /** Who waits already waits for a file that changes now only while it is still worked on as it
+   * was, and not for a third change of it. */
+  async #later(entry: Entry, changed: Set<string>): Promise<void> {
+    const waiting = [...entry.waiters].filter((w) => w.synced);
+    if (!waiting.length) return;
+    const queued = await queuedOf(entry);
+    for (const { steps, later } of waiting) {
+      const wanted = steps && upstream(entry, steps);
+      const busy = new Set(queued.flatMap(([b, path]) => (!wanted || wanted.has(b) ? [path] : [])));
+      for (const path of changed)
+        later.set(path, busy.has(path) ? (later.get(path) ?? 0) + 1 : LATER);
+    }
+  }
+
   #left = (entry: Entry) =>
     entry.dirty === "all" || entry.dirty.size > 0 || [...entry.waiters].some((w) => !w.synced);
 
@@ -909,10 +945,15 @@ export class Chain {
     const queued = new Map(Object.entries((await engine.status()).queued));
     entry.queued = [...queued.values()].reduce((n, q) => n + q, 0);
     if (!queued.size) forgetFirst(entry, () => false);
+    const tasks = [...entry.waiters].some((w) => w.later.size) ? await queuedOf(entry) : [];
     for (const w of [...entry.waiters]) {
       if (!w.synced) continue;
       const wanted = w.steps ? upstream(entry, w.steps) : undefined;
-      if ([...queued.keys()].some((b) => !wanted || wanted.has(b))) continue;
+      const mine = (b: string) => !wanted || wanted.has(b);
+      const left = w.later.size
+        ? tasks.some(([b, path]) => mine(b) && (w.later.get(path) ?? 0) < LATER)
+        : [...queued.keys()].some(mine);
+      if (left) continue;
       entry.waiters.delete(w);
       w.resolve();
     }
@@ -1247,6 +1288,18 @@ function forgetFirst({ first, dirty }: Entry, queued: (path: string) => boolean)
   for (const path of first) if (!queued(path) && !dirty.has(path)) first.delete(path);
 }
 
+/** Whether a builder's step says that it is slow: how many of its tasks run at once. */
+const isSlow = (entry: Entry, builder: string) =>
+  entry.batches.has(entry.stepOf.get(builder) as string);
+
+/** The tasks queued: their builder, and their file. */
+async function queuedOf(entry: Entry): Promise<[builder: string, path: string][]> {
+  const tasks: [string, string][] = [];
+  for await (const [key] of (entry.kv as HeldKV).scan(QUEUE))
+    tasks.push([builderIn(key), taskIn(key)]);
+  return tasks;
+}
+
 /** The tasks to run before the others: a step of the files changed last, the last one first. What
  * is read goes through its quick steps before another is read, so none waits for a slow file. A step
  * that says it is slow (`batch`) comes in its turn, with these files before the others. */
@@ -1268,7 +1321,7 @@ async function firstOf(entry: Entry): Promise<[string, HeldKV["only"]] | undefin
     const task = next.get(path);
     return task ? [task] : [];
   });
-  const slow = (builder: string) => entry.batches.has(entry.stepOf.get(builder) as string);
+  const slow = (builder: string) => isSlow(entry, builder);
   const [builder] =
     tasks.find(([b]) => b !== EXTRACT && !slow(b)) ??
     tasks.find(([b]) => b === EXTRACT) ??

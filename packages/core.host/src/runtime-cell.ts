@@ -1377,9 +1377,11 @@ export class RuntimeCell {
           places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
         );
       hub.onServed = () => this.#membersChanged();
+      const kept = this.kv.get<ViewSnapshot>("views") ?? [];
+      hub.expect(kept);
       await this.#ready(); // the user's mounts, before the views reopen on them
       this.#ws; // assemble before the first load
-      await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
+      await hub.restore(kept);
       const save = () => this.kv.put("views", hub.snapshot());
       save();
       // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered
@@ -4893,6 +4895,7 @@ export class RuntimeCell {
         ) => (await this.#views()).keepState(view, state, userOf(caller), page),
         openStates: async ({ caller }: { caller?: string }) =>
           (await this.#views()).openStates(userOf(caller)),
+        moveUnsaved: async (from: string, to?: string) => this.#hubNow().moveUnsaved(from, to),
         moveStates: async (from: string, to: string) => (await this.#views()).moveStates(from, to),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
         serves: (page: string, user?: string) => this.#hubObject?.serves(page, user) ?? false,
