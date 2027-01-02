@@ -14,9 +14,10 @@ import type { Kv } from "@statewalker/core.sdk";
 import type { Passkey } from "@statewalker/core.sdk/access/passkey";
 import { principalOf } from "@statewalker/core.sdk/access/sign-in";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { type ApplicationFacts, Applications } from "./applications.js";
+import { type ApplicationFacts, Applications, type MonthOfUse } from "./applications.js";
 import { sqlKv } from "./kv.js";
 import { type Joining, type KeeperAct, People } from "./people.js";
+import type { Counts } from "./use.js";
 
 /** A browser that opens a name, by the public key it made and keeps. */
 export interface Device {
@@ -425,6 +426,24 @@ export class ProfileCell {
       .of(names, who)
       .map((its) => ({ ...its, owner: this.#host.nameOf(its.owner) }));
   hostUnknownApplications = (runtimes: string[]) => this.#applications.unknown(runtimes);
+  hostLimits = (name: string, open: boolean) => this.#host.limits(name, open);
+  /** Counts what an application used, and answers what its owner has left: undefined without a limit. */
+  hostUse = (runtime: string, bytes: number, counts: Counts, open: boolean) => {
+    const owner = this.#applications.use(runtime, bytes, counts);
+    if (owner === undefined) return undefined;
+    const { storage } = this.#host.limits(owner, open);
+    return storage === undefined
+      ? undefined
+      : storage - this.#applications.held(this.#host.namesOf(owner));
+  };
+  hostUsed = (month: string, owners: string[], name: string, open: boolean): MonthOfUse => {
+    const { storage: limit } = this.#host.limits(name, open);
+    return {
+      ...this.#applications.usedIn(month, owners),
+      bytes: this.#applications.held(owners),
+      ...(limit === undefined ? {} : { limit }),
+    };
+  };
   hostInviteOf = (id: string) => this.#host.inviteOf(id);
   hostAct = (by: string, act: KeeperAct) => this.#host.act(by, act);
 

@@ -3,7 +3,7 @@
 // found by that ID, whoever owns it and whatever its app runtime's address is. Without an ID or a
 // `?runtime=`, the page opens the one this browser opened last, else the application's default.
 
-import type { ApplicationName, ListedApplication } from "@statewalker/core.host";
+import type { ApplicationName, ListedApplication, MonthOfUse } from "@statewalker/core.host";
 import { newApplicationId } from "@statewalker/core.host/page";
 import { failureOf } from "@statewalker/core.sdk";
 import { NoAccess } from "./open.js";
@@ -19,7 +19,7 @@ import {
   sendSigned,
 } from "./platform.js";
 
-export type { ApplicationName, ListedApplication };
+export type { ApplicationName, ListedApplication, MonthOfUse };
 
 /** The ID an address names; undefined when its `#` holds something else (an invite, a mesh). */
 export const applicationIn = (hash: string): string | undefined =>
@@ -149,6 +149,10 @@ export async function myApplications(): Promise<MyApplications> {
     restorableDays,
   };
 }
+
+/** What the applications that the person owns used in `month` ("2027-01"), of every kind. */
+export const useOfMonth = (month: string): Promise<MonthOfUse> =>
+  ask<MonthOfUse>(`/applications/use?month=${month}`);
 
 /** A new app runtime of the page's person, at its ID. */
 const fresh = (id: string) => `${RUNTIME.split("/")[0]}/${id}`;

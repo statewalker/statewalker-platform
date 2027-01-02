@@ -92,7 +92,7 @@ Keepers see the people of the host in Settings > People. They invite others, as 
 | `POST /auth/setup` | `{ name, person, challenge, signature, label? }`, signed as an enrolment of `setupSubject(name)` | `{ name, token, keeper }`; a 409 once somebody has come |
 | `POST /auth/people` | `{ name, ask, about? }` and a device's proof, for `deviceSubject(ask, name, about)` | `{ people, invites, invite? }`; a 403 for who is no keeper |
 
-`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block`, `unblock` and `trust`, `about` a name, or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
+`ask` is one of `people` (the list), `invite-person`, `invite-keeper`, `renew-person`, `make-keeper`, `unmake-keeper`, `block`, `unblock` and `trust`, `about` a name, `limits` ([storage and use](#storage-and-use)), or `end-invite`, about an invite's id. The reply of those that make a link (`invite-person`, `invite-keeper`, `renew-person`) has `invite`, for `inviteLink`.
 
 - **Blocking** ends within the hour: a session that is open lasts until its token ends, and so do an agent's tokens made from it. What the person made stays as it is: their workspaces, their schedules, and what they opened to visitors. The links made for that person, and those they made for others, stop working at once. Nobody comes back with a passkey, another device or any link, one of `statewalker-invite` included, until a keeper lets them in again. The links a keeper made end too when they are no keeper any more.
 - **The last keeper** cannot be blocked nor lose the role (409).
@@ -107,12 +107,12 @@ With `AUTH_OPEN` set to `"1"`, whoever opens the page may start at once: the bro
 | --- | --- | --- |
 | `POST /auth/enter` | `{ person, challenge, signature, label? }`, signed as an enrolment of `ENTER` | `{ name, token, visitor }`; for a key that has a name already, that name. A 403 where the host is not open, a 429 when too many came |
 
-- **A visitor is not trusted** until a keeper says so in Settings > People (`trust`, about their name). Until then no code that people write or choose runs for them on the host: scripts, tests, site builds, Workers and installed fragments. They open no public address, invite nobody to the host, and move no application to it or from it. They own at most three applications, and can be an editor or a viewer of somebody else's, not an owner. All this holds in other people's applications too, where a visitor was given access. A passkey does not change it, since anybody can make one. Code that runs by itself in an application, on a schedule or after a file changed, runs for its owner: who lets somebody change their files lets them change that code.
+- **A visitor is not trusted** until a keeper says so in Settings > People (`trust`, about their name). Until then no code that people write or choose runs for them on the host: scripts, tests, site builds, Workers and installed fragments. They open no public address, invite nobody to the host, and move no application to it or from it. They can be an editor or a viewer of somebody else's, not an owner. All this holds in other people's applications too, where a visitor was given access. A passkey does not change it, since anybody can make one. Code that runs by itself in an application, on a schedule or after a file changed, runs for its owner: who lets somebody change their files lets them change that code.
 - **An application that is moved here** keeps its access list, but an owner in it whose key has no name here yet becomes an editor.
 - **Everybody else is trusted**: a keeper, or somebody a keeper let invite people, brought them in.
 - **Folders of the server** are for its keepers, in applications they own, since such a folder may hold the server's own files and its key. Whoever the keeper gives access to the application reads it there. Nobody else mounts one, trusted or not, and one that somebody else mounted before no longer opens: `storage-refused`, reason `untrusted`. A host with the development sign-in (`AUTH_DEV`) has no keepers and opens them for everybody.
 - **Ten new visitors an hour** may come from one network address (for IPv6, one network of 64 bits), and 500 a day to the host. Those who have a name come back at any time. Behind a web server that is not on this machine or its private network, name it in `TRUSTED_PROXIES`, or all visitors count as one.
-- **The storage of a visitor has no limit yet**, and nobody's applications are removed by themselves. Think of it before you open a small server.
+- **Limits**: a visitor has three applications and 200 MB for all of them together, everybody else on an open host 20 applications and 2 GB, and a keeper no limit ([storage and use](#storage-and-use)). Nobody's applications are removed by themselves.
 
 #### A visitor who signs in
 
@@ -123,6 +123,25 @@ A visitor who has a name on the host already signs in with its passkey, from Set
 - **Only a visitor with one device and no passkey** is added. Anybody else can come back as who they are, so they stay a person of their own. A person can have 20 such visitors.
 - **What does not come along**: the visitor's saved keys stay in the vault under the name that ended. Code that runs in those applications runs as the person's, but the folders of the server open only in applications a keeper made under their own name. An application with a visitor's address can't be moved to a browser.
 - **To undo it**, delete the applications that are not yours. Signing in on a browser that somebody else used adds what they made there.
+
+### Storage and use
+
+The host counts what each application uses, by day (UTC). Its owner sees it in Settings > Storage and use, and over `GET /applications/use`:
+
+| Measure | What is counted |
+| --- | --- |
+| `bytes` | The size of its databases, files kept in them included; of a day or a month, the most it held |
+| `requests` | Calls of its API, and messages from its pages |
+| `received`, `sent` | What went over its pages' connections, and files read and written over HTTP. Near the true number of bytes, not exact |
+| `minutes` | Minutes in which it did anything |
+| `rowsRead`, `rowsWritten` | Rows of its databases, as SQLite counts them |
+| `modelTokens` | Tokens of language models that its assistant read and wrote |
+
+- **When.** An application tells the host within half a minute of being used, so the last numbers come a little late. What it did before the host was stopped by force may be missing.
+- **A day that is over is not changed any more.** An application that is deleted for good stays counted, without its name.
+- **Not counted**: folders and storages elsewhere (S3, a folder of the server, a folder of a person's computer), the files that installed fragments keep in databases of their own, and processor time.
+- **The limits** hold for all applications of a person together, with those that were deleted and can be restored. A keeper sets others with `POST /auth/people`, `ask` `limits` and `about` as JSON: `{"visitor":{"applications":3,"storage":209715200},"person":{}}`. What has no number has no limit. On a host where people come by invite only, there is no limit until a keeper sets one.
+- **A full storage** takes no files or other contents: `storage-refused`, reason `full`. Reading and deleting still work, and make room at once.
 
 ### Inviting people to a runtime
 
@@ -196,6 +215,7 @@ curl -s 127.0.0.1:8080/runtimes/alice/template/api/run \
 | --- | --- |
 | `GET /.well-known/host.json` | The host's limits and routes, and how to sign in. With a token, also who you are and the runtimes you can reach |
 | `GET /applications` | The [applications](#a-persons-applications) the token's person may open, the last used first: `{ applications, deleted, restorableDays }` |
+| `GET /applications/use?month=2027-01` | [What the person's applications hold and used](#storage-and-use) in a month, this one by default |
 | `GET /applications/<id>` | The one with this ID; 404 when they may not open it, or there is none |
 | `POST /auth/challenge`, `/auth/enroll`, `/auth/sign-in` | Signs in with a person's key |
 | `POST /auth/devices`, `/auth/devices/remove`, `/auth/link`, `/auth/link/open`, `/auth/link/state`, `/auth/link/answer` | Lists, removes and links the devices of a person |

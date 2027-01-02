@@ -74,7 +74,7 @@ import {
   removalDays,
   runtimeRoute,
 } from "../index.js";
-import { applicationsOf } from "./applications.js";
+import { applicationsOf, useOf } from "./applications.js";
 import { bytesOf, jsonOf, MAX_BYTES, MAX_IMPORT, MAX_JSON, TooLong } from "./body.js";
 import { mcp } from "./mcp.js";
 import { isOpen, signIn } from "./sign-in.js";
@@ -634,6 +634,8 @@ async function answer(request: Request, env: Env, peer?: string): Promise<Respon
       }
     case "applications": {
       if (peer) return failed("No list of applications across peers", 404);
+      if (route.id === "use")
+        return Response.json(await useOf(env, caller.token, url.searchParams.get("month")));
       const applications = await applicationsOf(env, caller.token);
       const here = applications.filter(({ removed }) => !removed);
       if (route.id === undefined)

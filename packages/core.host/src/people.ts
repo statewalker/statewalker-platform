@@ -49,6 +49,8 @@ export interface HostInvite {
 export interface HostPeople {
   people: HostPerson[];
   invites: HostInvite[];
+  /** What a keeper set; of who is not in it, the host's own (`LIMITS`), where anybody may come. */
+  limits?: HostLimits;
 }
 
 /** What a keeper does. */
@@ -57,7 +59,8 @@ export type KeeperAct =
   | { do: "invite"; invite: Omit<HostInvite, "by"> }
   | { do: "cancel"; id: string }
   | { do: "keeper" | "block"; name: string; yes: boolean }
-  | { do: "trust"; name: string };
+  | { do: "trust"; name: string }
+  | { do: "limits"; limits: HostLimits };
 
 /** What an invite of the host says of who takes it. */
 export interface Joining {
@@ -77,6 +80,34 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** How many new visitors a host takes from one network in an hour, and in all in a day. */
 export const VISITORS = { network: 10, all: 500 };
+
+/** What somebody may have on the host; absent: no limit. */
+export interface Limits {
+  applications?: number;
+  /** Bytes, of all their applications together. */
+  storage?: number;
+}
+export type HostLimits = Partial<Record<"visitor" | "person", Limits>>;
+/** `given` as limits, or undefined when it is none: whole numbers that are not negative. */
+export function checkedLimits(given: unknown): HostLimits | undefined {
+  const plain = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === "object" && !Array.isArray(v);
+  const only = (v: Record<string, unknown>, ...names: string[]) =>
+    Object.keys(v).every((k) => names.includes(k));
+  const count = (v: unknown) => v === undefined || (Number.isSafeInteger(v) && Number(v) >= 0);
+  if (!plain(given) || !only(given, "visitor", "person")) return undefined;
+  for (const limits of Object.values(given))
+    if (!plain(limits) || !only(limits, "applications", "storage")) return undefined;
+    else if (!count(limits.applications) || !count(limits.storage)) return undefined;
+  return given as HostLimits;
+}
+
+const MB = 1024 * 1024;
+/** Those of an open host, until a keeper sets others. */
+export const LIMITS = {
+  visitor: { applications: 3, storage: 200 * MB },
+  person: { applications: 20, storage: 2048 * MB },
+} satisfies HostLimits;
 
 export class People {
   constructor(private readonly kv: Kv) {}
@@ -177,6 +208,22 @@ export class People {
     return name === undefined || !this.#person(this.#now(name))?.visitor;
   }
 
+  /** What `name` may have here. A keeper of the host has no limit, nor has anybody where people come
+   * by invite only, unless a keeper set one. `open`: whether anybody may come. */
+  limits(name: string, open: boolean): Limits {
+    const person = this.#person(this.#now(name));
+    if (person?.keeper && !person.blocked) return {};
+    const kind = person?.visitor ? "visitor" : "person";
+    const set = this.kv.get<HostLimits>("people/limits")?.[kind];
+    return set ?? (open || kind === "visitor" ? LIMITS[kind] : {});
+  }
+
+  /** The names whose applications are `name`'s: theirs, and the visitors' who signed in as them. */
+  namesOf(name: string): string[] {
+    const now = this.#now(name);
+    return [now, ...this.#all().flatMap((p) => (p.joined === now ? [p.name] : []))];
+  }
+
   /** What others see `name` as. */
   nameOf = (name: string): string => this.#now(name);
 
@@ -257,6 +304,7 @@ export class People {
       this.#end((i) => i.name === act.invite.name, now);
       this.kv.put(`people/invite/${act.invite.id}`, { ...act.invite, by });
     } else if (act.do === "cancel") this.#end((i) => i.id === act.id, now);
+    else if (act.do === "limits") this.kv.put("people/limits", act.limits);
     else if (act.do !== "list") {
       const person = this.#person(act.name);
       if (!person || person.joined) return "unknown";
@@ -282,11 +330,13 @@ export class People {
         if (act.yes) this.#end((i) => i.name === act.name, now);
       }
     }
+    const limits = this.kv.get<HostLimits>("people/limits");
     return {
       people: this.#all()
         .filter((p) => !p.joined)
         .sort((a, b) => a.name.localeCompare(b.name)),
       invites: this.#invites(now).sort((a, b) => a.expires - b.expires),
+      ...(limits ? { limits } : {}),
     };
   }
 }

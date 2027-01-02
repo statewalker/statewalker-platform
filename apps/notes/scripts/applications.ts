@@ -166,6 +166,14 @@ export async function applicationsCheck(browser: Browser) {
     assert.equal(await other.locator("[data-application]").count(), 2);
     await other.keyboard.press("Escape");
     console.log("   a visitor who signs in as her brings their application");
+
+    // what the two used, in her settings
+    await other.keyboard.press("Control+,");
+    await other.getByRole("button", { name: "Storage and use", exact: true }).first().click();
+    await other.getByRole("cell", { name: theirs.trim() }).waitFor();
+    assert.match(await other.getByRole("dialog").innerText(), /Storage now\s+[\d.,]+ [kM]B/);
+    await shot(other, "use");
+    console.log("   her settings say what each application used");
   } finally {
     await ann.close();
     await bob.close();

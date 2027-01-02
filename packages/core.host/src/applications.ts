@@ -6,6 +6,7 @@
 import { roleOf } from "@statewalker/core.sdk/access";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { isApplicationId, newApplicationId } from "./application-id.js";
+import { COUNTED, type Counts } from "./use.js";
 import { newTitle } from "./visitor-names.js";
 
 type Level = Parameters<typeof roleOf>[0];
@@ -57,6 +58,25 @@ export interface ListedApplication extends ApplicationName {
   removed?: number;
 }
 
+/** What somebody's applications used in a month (`GET /applications/use`). */
+export interface MonthOfUse {
+  month: string;
+  applications: (Required<Counts> & {
+    id: string;
+    /** None once it is deleted for good: what it used stays counted. */
+    name?: string;
+    /** Deleted, and can be restored: it holds its storage until then. */
+    removed?: boolean;
+    /** Its storage now, and the most it held in the month. */
+    held?: number;
+    bytes: number;
+  })[];
+  days: (Required<Counts> & { day: string; bytes: number })[];
+  /** What all of them hold now, and may hold; no limit without one. */
+  bytes: number;
+  limit?: number;
+}
+
 export class Applications {
   readonly #sql: DoSqlStorage["sql"];
   #made = false;
@@ -71,7 +91,13 @@ export class Applications {
     if (!this.#made) {
       this.#sql.exec(`CREATE TABLE IF NOT EXISTS applications (
         id TEXT PRIMARY KEY, runtime TEXT NOT NULL UNIQUE, name TEXT NOT NULL, kind TEXT NOT NULL,
-        owner TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL, removed INTEGER)`);
+        owner TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL, removed INTEGER,
+        bytes INTEGER NOT NULL DEFAULT 0)`);
+      this.#sql.exec(`CREATE TABLE IF NOT EXISTS usage (
+        application TEXT NOT NULL, day TEXT NOT NULL, owner TEXT NOT NULL, bytes INTEGER NOT NULL,
+        ${COUNTED.map((what) => `${what} INTEGER NOT NULL DEFAULT 0`).join(", ")},
+        PRIMARY KEY (application, day))`);
+      this.#sql.exec("CREATE INDEX IF NOT EXISTS usage_owner ON usage (owner, day)");
       this.#sql.exec(`CREATE TABLE IF NOT EXISTS application_members (
         application TEXT NOT NULL, who TEXT NOT NULL, name TEXT NOT NULL, level TEXT NOT NULL,
         PRIMARY KEY (application, who))`);
@@ -140,6 +166,64 @@ export class Applications {
     if (!its) return;
     this.#all("DELETE FROM application_members WHERE application = ?", its.id);
     this.#all("DELETE FROM applications WHERE id = ?", its.id);
+  }
+
+  /** Adds what `runtime` used to its row of today; a day that is over is not changed any more. Its
+   * storage is the most it held that day. Answers who owns it; undefined when it is not listed. */
+  use(runtime: string, bytes: number, counts: Counts, now = Date.now()): string | undefined {
+    const [its] = this.#all("SELECT id, owner FROM applications WHERE runtime = ?", runtime);
+    if (!its) return undefined;
+    this.#all("UPDATE applications SET bytes = ? WHERE id = ?", bytes, its.id);
+    const day = new Date(now).toISOString().slice(0, 10);
+    this.#all(
+      `INSERT INTO usage (application, day, owner, bytes, ${COUNTED.join(", ")})
+       VALUES (?, ?, ?, ?, ${COUNTED.map(() => "?").join(", ")})
+       ON CONFLICT (application, day) DO UPDATE SET owner = excluded.owner,
+         bytes = max(bytes, excluded.bytes),
+         ${COUNTED.map((what) => `${what} = ${what} + excluded.${what}`).join(", ")}`,
+      ...[its.id, day, its.owner, bytes, ...COUNTED.map((what) => Math.round(counts[what] ?? 0))],
+    );
+    return String(its.owner);
+  }
+
+  /** The bytes that the applications of `owners` hold now, the deleted ones that can be restored too. */
+  held(owners: string[]): number {
+    const marks = owners.map(() => "?").join(", ");
+    const [row] = this.#all(
+      `SELECT sum(bytes) AS bytes FROM applications WHERE owner IN (${marks})`,
+      ...owners,
+    );
+    return Number(row?.bytes ?? 0);
+  }
+
+  /** What the applications of `owners` used in `month` ("2027-01"): each one's sum, the most storage
+   * first, and each day's. */
+  usedIn(month: string, owners: string[]): Omit<MonthOfUse, "bytes" | "limit"> {
+    const marks = owners.map(() => "?").join(", ");
+    const sums = COUNTED.map((what) => `sum(u.${what}) AS ${what}`).join(", ");
+    const within = [...owners, `${month}-01`, `${month}-31`];
+    const where = `WHERE u.owner IN (${marks}) AND u.day BETWEEN ? AND ?`;
+    const countsOf = (row: Record<string, unknown>) =>
+      Object.fromEntries(COUNTED.map((what) => [what, Number(row[what])])) as Required<Counts>;
+    return {
+      month,
+      applications: this.#all(
+        `SELECT u.application, a.name, a.removed, a.bytes AS held, max(u.bytes) AS bytes, ${sums}
+         FROM usage u LEFT JOIN applications a ON a.id = u.application ${where}
+         GROUP BY u.application ORDER BY a.id IS NULL, held DESC, u.application`,
+        ...within,
+      ).map((row) => ({
+        id: String(row.application),
+        ...(row.name === null ? {} : { name: String(row.name), held: Number(row.held) }),
+        ...(row.removed === null ? {} : { removed: true }),
+        bytes: Number(row.bytes),
+        ...countsOf(row),
+      })),
+      days: this.#all(
+        `SELECT u.day, sum(u.bytes) AS bytes, ${sums} FROM usage u ${where} GROUP BY u.day ORDER BY u.day`,
+        ...within,
+      ).map((row) => ({ day: String(row.day), bytes: Number(row.bytes), ...countsOf(row) })),
+    };
   }
 
   /** Which of `runtimes` this host's list has not heard of yet. */

@@ -4,14 +4,36 @@
 //                              the last used first; their own that they deleted and can restore
 //   GET /applications/<id>  -> the one of this ID; a 404 when it is none of theirs, or nobody's
 //
+//   GET /applications/use[?month=2027-01]  -> what those of the token's person used (../use.ts)
+//
 // A runtime that the list has not heard of yet, made before there was one, is asked to tell it first.
 
 import { AuthError, principalsOf } from "@statewalker/core.sdk/access";
 import { authorized, verifyToken } from "@statewalker/core.sdk/access/tokens";
-import type { Env, ListedApplication } from "../index.js";
+import type { Env, ListedApplication, MonthOfUse } from "../index.js";
 import { PEOPLE } from "../index.js";
 
 export const APPLICATIONS_ROUTE = "/applications";
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** What the applications that the holder of `token` owns used in `month`, this one by default. */
+export async function useOf(env: Env, token: string, month?: string | null): Promise<MonthOfUse> {
+  const { user, teams, agent } = verifyToken(token, env.AUTH_PUBLIC_KEY);
+  if (agent !== undefined)
+    throw new AuthError(403, "An agent does not see what is used here", user);
+  // a token narrowed to one application is refused: no application has this address
+  authorized(token, env.AUTH_PUBLIC_KEY, {
+    ...{ runtime: `${user}/`, owner: user, operation: "describe", needs: "read", rights: {} },
+  });
+  const asked = month && MONTH.test(month) ? month : new Date().toISOString().slice(0, 7);
+  return env.PROFILE.getByName(PEOPLE).call("hostUsed", [
+    asked,
+    [...new Set([user, ...teams])],
+    user,
+    env.AUTH_OPEN === "1",
+  ]);
+}
 
 /** The applications that the holder of `token` may open with it: one that a runtime's code narrowed
  * to that runtime tells of no other. */

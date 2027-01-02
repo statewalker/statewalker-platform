@@ -20,5 +20,6 @@ export * from "./runtime-views.js";
 export * from "./server-facet.js";
 export * from "./tables.js";
 export * from "./trust.js";
+export { type Counted, type Counts, FULL, type Room } from "./use.js";
 export { networkOf, peerOf, tellVisitor } from "./visitor-address.js";
 export * from "./workflows.js";

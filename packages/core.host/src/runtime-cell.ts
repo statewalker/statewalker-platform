@@ -233,6 +233,7 @@ import {
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
 import { FailedRuns } from "./failed-runs.js";
+import type { FragmentCell } from "./fragment-cell.js";
 import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
@@ -248,6 +249,7 @@ import {
 } from "./parts.js";
 import { PEOPLE } from "./people.js";
 import { perspectivesOf } from "./perspectives.js";
+import type { ProfileCell } from "./profile-cell.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
@@ -262,7 +264,8 @@ import {
   type ToolInput,
   type ToolReply,
 } from "./tool-input.js";
-import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE, VISITOR_RUNTIMES } from "./trust.js";
+import { isOfHost, KEEPERS_ONLY, UNTRUSTED, VISITOR_ROLE } from "./trust.js";
+import { Meter, metered, type Room, weigh } from "./use.js";
 import { ViewStateStore } from "./view-states.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -852,10 +855,17 @@ const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
   !!p.files &&
   !OWN_BACKENDS.includes((p.files as { backend?: string }).backend);
 
+/** The size of each of its instances' databases, by name, and the room its owner had left at the last
+ * report (use.ts). */
+const SIZES = "use/size/";
+const ROOM = "use/room";
+
 export class RuntimeCell {
   kv: Kv;
   readonly wakes: number;
   #storage: DoSqlStorage;
+  #meter = new Meter();
+  #room: Room | undefined;
   /** The job index (jobs.ts), in this cell's storage. */
   #jobIndex: JobIndex | undefined;
   #alarms: AlarmPort | undefined;
@@ -937,10 +947,12 @@ export class RuntimeCell {
     alarms?: AlarmPort,
     repository?: RepositoryPort,
   ) {
-    this.#storage = storage;
+    this.#storage = metered(storage, this.#meter);
     this.#alarms = alarms;
     this.#repository = repository;
-    this.kv = sqlKv(storage.sql);
+    this.kv = sqlKv(this.#storage.sql);
+    this.#room = this.kv.get<Room>(ROOM);
+    this.#meter.hold(this.#room, () => databaseSize(this.#storage));
     this.#env = env;
     this.#catalog = catalog;
     this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
@@ -966,6 +978,8 @@ export class RuntimeCell {
     await this.#takeAddress(true);
     this.kv.put("indexed", true);
     await this.register();
+    // so that it is held to the room its owner has from the start
+    if (this.#env.AUTH_OPEN === "1") await this.reportUse();
     return config;
   }
 
@@ -996,6 +1010,93 @@ export class RuntimeCell {
   }
 
   #host = () => this.#env.PROFILE.getByName(PEOPLE);
+
+  // ---- what it uses (use.ts) --------------------------------------------------------------
+
+  /** The instances of fragments that did something since the last report. */
+  #busy = new Set<string>();
+  #reporting: ReturnType<typeof setTimeout> | undefined;
+  #reported: Promise<void> = Promise.resolve();
+
+  /** This runtime, and the instance `name` of a fragment of its (`<fragment>[:<key>]`), is used: told to the host in a
+   * while. With nobody connected the host may put it to sleep soon, so sooner then. */
+  #used(name?: string) {
+    this.#meter.active();
+    if (name) this.#busy.add(name);
+    if (this.#reporting !== undefined) return;
+    const soon = !this.#connections.size || (this.#room && this.#room.left <= 0);
+    this.#reporting = setTimeout(
+      () =>
+        void this.reportUse().catch((e) => console.warn("The host was not told what was used", e)),
+      soon ? 5_000 : 30_000,
+    );
+    // (on Node) it keeps no process alive
+    (this.#reporting as { unref?: () => void }).unref?.();
+  }
+
+  /** Tells the host what this runtime and its fragments' instances used since the last time, and
+   * learns what room its owner has left. */
+  reportUse(): Promise<void> {
+    clearTimeout(this.#reporting);
+    this.#reporting = undefined;
+    this.#reported = this.#reported.catch(() => {}).then(() => this.#report());
+    return this.#reported;
+  }
+
+  async #report() {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config) return;
+    const { id } = config;
+    const busy = this.#busy;
+    this.#busy = new Set();
+    // by instance: `<fragment>`, and `<fragment>:<key>` of a keyed one
+    const sizes = new Map(
+      this.kv.list(SIZES).map(([k, bytes]) => [k.slice(SIZES.length), Number(bytes)]),
+    );
+    const gone = (name: string) => {
+      sizes.delete(name);
+      this.kv.delete(`${SIZES}${name}`);
+    };
+    const ask = async (fragment: string, key?: string): Promise<string[]> => {
+      const instance = this.#env.FRAGMENT.getByName(instanceName(id, fragment, key));
+      const { keys, called, bytes, counts } = await instance.call("instanceUse", []);
+      for (const k of called) busy.add(`${fragment}:${k}`);
+      const name = key === undefined ? fragment : `${fragment}:${key}`;
+      this.#meter.add(counts);
+      if (sizes.get(name) !== bytes) this.kv.put(`${SIZES}${name}`, bytes);
+      sizes.set(name, bytes);
+      return keys;
+    };
+    const fragments = this.kv.get<string[]>("instances") ?? [];
+    for (const name of [...sizes.keys()])
+      if (!fragments.includes(name.split(":", 1)[0] ?? "")) gone(name);
+    for (const fragment of fragments) {
+      const keyed = [...busy].filter((name) => name.startsWith(`${fragment}:`));
+      if (sizes.has(fragment) && !busy.has(fragment) && !keyed.length) continue;
+      const keys = new Set((await ask(fragment)).map((key) => `${fragment}:${key}`));
+      for (const name of [...sizes.keys()])
+        if (name.startsWith(`${fragment}:`) && !keys.has(name)) gone(name);
+      // (one that is asked may name others that it called, which come after it in `busy`)
+      for (const name of keys) if (!sizes.has(name)) busy.add(name);
+      for (const name of busy)
+        if (keys.has(name)) await ask(fragment, name.slice(fragment.length + 1));
+    }
+    if (!this.kv.get("listed")) await this.register();
+    const bytes = [...sizes.values()].reduce((a, b) => a + b, databaseSize(this.#storage));
+    const counts = this.#meter.take();
+    try {
+      const left = await this.#host().call("hostUse", [
+        ...[id, bytes, counts, this.#env.AUTH_OPEN === "1"],
+      ] as Parameters<ProfileCell["hostUse"]>);
+      this.#room = left === undefined || left === null ? undefined : { left, at: Date.now() };
+    } catch (e) {
+      this.#meter.add(counts); // told the next time
+      throw e;
+    }
+    if (this.#room) this.kv.put(ROOM, this.#room);
+    else if (this.kv.get(ROOM)) this.kv.delete(ROOM);
+    this.#meter.hold(this.#room, () => databaseSize(this.#storage));
+  }
 
   /** Gives this application another name. */
   async rename(name: unknown): Promise<ApplicationName> {
@@ -1633,13 +1734,33 @@ export class RuntimeCell {
     as?: { user: string; readOnly: boolean; token?: string },
     revoked?: () => void,
   ): () => void {
-    const stop = this.#connect(kind, port, as, revoked);
+    const stop = this.#connect(kind, this.#counted(port), as, revoked);
     if (!revoked) return stop;
     this.#connections.add(revoked);
     return () => {
       this.#connections.delete(revoked);
       stop();
     };
+  }
+
+  /** `port` with the messages that come and go over it counted. */
+  #counted<P extends Port & FramePort>(port: P): P {
+    port.addEventListener("message", (e: { data: unknown }) => {
+      this.#meter.add({ requests: 1, received: weigh(e.data) });
+      this.#used();
+    });
+    const postMessage = (data: unknown, ...more: unknown[]) => {
+      this.#meter.add({ sent: weigh(data) });
+      (port as { postMessage(...a: unknown[]): void }).postMessage(data, ...more);
+    };
+    return new Proxy(port, {
+      get(_, key) {
+        if (key === "postMessage") return postMessage;
+        const value = Reflect.get(port, key, port);
+        return typeof value === "function" ? value.bind(port) : value;
+      },
+      set: (_, key, value) => Reflect.set(port, key, value, port),
+    });
   }
 
   /** What closes each connection served. */
@@ -1849,14 +1970,12 @@ export class RuntimeCell {
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
+      this.#used(key === undefined ? fragmentId : `${fragmentId}:${key}`);
       return this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call("invoke", [
-        runtimeId,
-        fragmentId,
-        method,
-        args,
-        envelope,
-        ...(key !== undefined ? [key] : []),
-      ] as [string, string, string, unknown[], Envelope]);
+        ...[runtimeId, fragmentId, method, args, envelope],
+        ...(key !== undefined || this.#room ? [key] : []),
+        ...(this.#room ? [this.#room] : []),
+      ] as Parameters<FragmentCell["invoke"]>);
     };
   }
 
@@ -2475,6 +2594,7 @@ export class RuntimeCell {
    * listeners (`f.on`), in the workspace assembled now. A listener that throws is logged. */
   async instanceEvent(fragmentId: string, event: unknown) {
     await this.#ready();
+    this.#used(fragmentId);
     this.#ws; // assembled: its listeners registered
     for (const listener of [...(this.#active?.listeners.get(fragmentId) ?? [])])
       try {
@@ -2555,6 +2675,7 @@ export class RuntimeCell {
     this.#ws;
     const known = this.#jobs.get(String(id));
     if (!known) return;
+    this.#used(known.fragment);
     const { status, progress, error, waitsOn } = await this.#jobRecord(known.fragment, known.id);
     this.#jobs.update(known.id, {
       ...(status ? { status } : {}),
@@ -2838,6 +2959,8 @@ export class RuntimeCell {
     await this.#env.ADDRESSES?.getByName(ADDRESSES_OBJECT).call("leave", [config.id]);
     await this.#host().call("hostForgetApplication", [config.id]);
     dropTables(this.#storage);
+    clearTimeout(this.#reporting);
+    this.#reporting = this.#room = undefined;
     this.kv = sqlKv(this.#storage.sql);
     // a runtime made anew here records its instances again
     for (const id of Object.keys(this.links)) delete this.links[id];
@@ -2942,6 +3065,8 @@ export class RuntimeCell {
     await this.#takeAddress(true);
     this.kv.put("indexed", true);
     await this.register();
+    // so that it is held to the room its owner has from the start
+    if (this.#env.AUTH_OPEN === "1") await this.reportUse();
     return config;
   }
 
@@ -3033,7 +3158,8 @@ export class RuntimeCell {
   /** This runtime came here from another host (moving.ts): it joins this host's lists, and its
    * archives are in use here. Repeated, it does the same again. Answers its owner. */
   async arrived(): Promise<string> {
-    for (const flag of ["indexed", "addressed"]) this.kv.delete(flag);
+    for (const flag of ["indexed", "addressed", ROOM]) this.kv.delete(flag);
+    this.#room = undefined;
     this.#indexChecked = false;
     await this.#strangersEdit();
     await this.#backfillIndex();
@@ -3345,16 +3471,18 @@ export class RuntimeCell {
     );
   }
 
-  /** What a visitor may make: a few runtimes, which are theirs by their name. */
-  async #byVisitor(user: string, owner: string, name: string) {
-    if (await this.#trusts(user)) return;
-    if (owner !== user || !name.startsWith(`${user}/`))
+  /** Whether `user` may make the runtime `name`: a visitor only one that is theirs by its name, and
+   * nobody more than the host lets them have. */
+  async #mayMake(user: string, owner: string, name: string) {
+    if (!(await this.#trusts(user)) && (owner !== user || !name.startsWith(`${user}/`)))
       throw new AuthError(403, `${user} may not create ${name}`, user);
-    const profile = this.#env.PROFILE.getByName(user);
-    if (!(await profile.call("reserveRuntime", [name, VISITOR_RUNTIMES])))
+    const open = this.#env.AUTH_OPEN === "1";
+    const { applications: most } = await this.#host().call("hostLimits", [owner, open]);
+    if (most === undefined) return;
+    if (!(await this.#env.PROFILE.getByName(owner).call("reserveRuntime", [name, most])))
       throw new AuthError(
         403,
-        `You can have at most ${VISITOR_RUNTIMES} applications here without an invite`,
+        `You can have at most ${most} applications here: delete one for good, or ask a keeper of this server for more`,
         user,
       );
   }
@@ -3403,7 +3531,7 @@ export class RuntimeCell {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
         who = this.#newcomer(token, name, method, options.owner, peer);
-        if (!this.kv.get("config")) await this.#byVisitor(who.user, options.owner, name);
+        if (!this.kv.get("config")) await this.#mayMake(who.user, options.owner, name);
       } else if (removed && method !== "restoreRuntime" && method !== "removeRuntime") {
         return notFound(name);
       } else if (method === "forward") {
@@ -3475,6 +3603,13 @@ export class RuntimeCell {
         const query = (args[1] as { query?: unknown } | undefined)?.query;
         if (forwardAccess)
           for (const uri of urisIn(query)) this.#check(forwardAccess, uri, "read", who.user);
+      }
+      if (this.kv.get("config")) {
+        this.#meter.add({
+          requests: 1,
+          ...(method === "writeContent" ? { received: weigh(args[1]) } : {}),
+        });
+        this.#used();
       }
       // the method is one its kind lists (rpc.ts), so it exists
       const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method] as (
@@ -4348,6 +4483,15 @@ export class RuntimeCell {
   /** A resource's bytes and MIME type, for the content route (./edge), or a range of them with the
    * size of all; undefined when it has none. */
   async readContent(uri: string, range?: { start: number; length: number }) {
+    const read = await this.#readContent(uri, range);
+    if (read) this.#meter.add({ sent: read.bytes.length });
+    return read;
+  }
+
+  async #readContent(
+    uri: string,
+    range?: { start: number; length: number },
+  ): Promise<{ bytes: Uint8Array; mime: string; size?: number } | undefined> {
     await this.#ready();
     const resource = this.#ws.resource(uri);
     const mime = resource.mime ?? "application/octet-stream";
