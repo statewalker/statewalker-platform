@@ -1061,6 +1061,10 @@ export const Connections = adapter<ConnectionsApi>("connections-of");
  * The agent calls them as tools only: in the shell a pipe would drop the mark that says so. */
 export const OUTSIDE = "outside";
 
+/** The connection a command belongs to; undefined for one that reaches no outside service. */
+export const connectionOf = ({ tags }: { tags?: readonly string[] }): string | undefined =>
+  tags?.find((tag) => tag.startsWith(`${OUTSIDE}.`))?.slice(OUTSIDE.length + 1);
+
 /** The name an agent's calls carry in their token (core.sdk/access `asAgent`): path rules for agents
  * hold for them. */
 export const AGENT = "assistant";
