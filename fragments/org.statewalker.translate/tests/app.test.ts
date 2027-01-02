@@ -596,7 +596,14 @@ test("one translation that can't be brought up to date does not stop the others"
   await vi.waitFor(async () => expect(await it.read("a.fr.md")).toBe("TWO.\n"), {
     timeout: 20_000,
   });
-  expect(job).toBeTruthy();
+  // to its end: on workerd a job that still runs after the last test fails the whole run
+  await vi.waitFor(
+    async () =>
+      expect(["complete", "errored"]).toContain(
+        (await it.app.runAs("bob", GetJob, { job })).status,
+      ),
+    { timeout: 20_000, interval: 30 },
+  );
   expect(await it.read("a.de.md")).toBe("ONE.\n");
   await expect(asBob("a.de.md")).rejects.toThrow();
 });
