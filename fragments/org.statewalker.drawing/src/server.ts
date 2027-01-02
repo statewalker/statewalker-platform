@@ -14,6 +14,7 @@ import {
   isFailed,
   type ServerOf,
 } from "@statewalker/core.sdk";
+import { sameAgentAs } from "@statewalker/core.sdk/access";
 import type { FileMove } from "@statewalker/system.files/api";
 import {
   type Completed,
@@ -83,7 +84,7 @@ function byAddress(ctx: Ctx, nodes: unknown): { address: string } | undefined {
 
 /** Whose changes are taken back together: a person's, and apart from them those of an agent of theirs. */
 const whoOf = ({ envelope: { principal = "", agent } }: Ctx) =>
-  agent === undefined ? principal : `${principal}|${agent}`;
+  agent === undefined ? principal : `${principal}|${sameAgentAs(agent)}`;
 
 const tell = (ctx: Ctx, file: string, { rev, slots, tiles }: Answer) =>
   ctx.emit(changed(DrawingChanged, { file, rev, slots, tiles }));

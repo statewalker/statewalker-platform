@@ -16,6 +16,7 @@ import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
 import { confirmed, offerUndo } from "@statewalker/system.workbench/undo";
 import {
   AddServer,
+  AS_POLICY,
   ListServers,
   RefreshServer,
   RemoveConnection,
@@ -296,7 +297,7 @@ export const commands = () => [
     return listOf(ctx);
   }),
   command(SaveConnection, async (ctx, given) => {
-    const { server: id, tools, fixed = {}, hidden = [], reads, writes } = given;
+    const { server: id, tools } = given;
     const server = (await ctx.get(Servers).list()).find((x) => x.id === id);
     if (!server) return fail(SaveConnection, "not-found", { id });
     const owner = principal(ctx).level === "admin";
@@ -305,9 +306,15 @@ export const commands = () => [
     if (given.id !== undefined && !known)
       return fail(SaveConnection, "no-connection", { id: given.id });
     if (!tools) return askedConnection(ctx, server, given, known);
-    if ((reads || writes) && !owner) return fail(SaveConnection, "owner-choice", {});
+    const says = (choice: string | undefined) => choice !== undefined && choice !== AS_POLICY;
+    if ((says(given.reads) || says(given.writes)) && !owner)
+      return fail(SaveConnection, "owner-choice", {});
     const chosen = server.tools.filter((t) => tools.includes(t.name));
     if (!chosen.length) return fail(SaveConnection, "no-tools", {});
+    // what is not said of one that is there stays: nothing it is held to goes unnoticed
+    const fixed = given.fixed ?? known?.fixed ?? {};
+    const hidden = given.hidden ?? known?.hidden ?? [];
+    const { reads = known?.reads, writes = known?.writes } = given;
     const names = Object.keys(fixed);
     const loose = chosen.filter((t) => !takes(t, names));
     if (loose.length)
@@ -323,8 +330,8 @@ export const commands = () => [
       tools: chosen.map((t) => t.name),
       fixed,
       hidden: [...new Set(hidden.map((h) => h.trim()).filter((h) => h))],
-      ...(reads ? { reads } : {}),
-      ...(writes ? { writes } : {}),
+      ...(reads && reads !== AS_POLICY ? { reads } : {}),
+      ...(writes && writes !== AS_POLICY ? { writes } : {}),
       ...(restricted ? { restricted } : {}),
     };
     const answer = await ctx.get(Servers).connect(id, connection, !!known);

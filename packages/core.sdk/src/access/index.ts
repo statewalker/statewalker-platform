@@ -15,5 +15,6 @@ export {
   mayConnect,
   pathOf,
   sameAgent,
+  sameAgentAs,
   WITHOUT_COLLECTIONS,
 } from "./scope.js";

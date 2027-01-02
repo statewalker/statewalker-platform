@@ -106,16 +106,15 @@ export function typedValue(tools: readonly OutsideTool[], name: string, text: st
   }
 }
 
-/** Whether `path`, from the top, ends with the names of `field`. */
-const ends = (path: readonly string[], field: readonly string[]) =>
-  field.length <= path.length &&
-  field.every((name, i) => path[path.length - field.length + i] === name);
+/** Whether `path`, from the top, ends with the names of `field`. A dot may be in a name too: an answer
+ * may be flat, with `author.email` as one name. */
+const ends = (path: string, field: string) => path === field || path.endsWith(`.${field}`);
 
 /** `text` without the fields of `hidden`, at any depth: `email`, or `author.email` for that of an
  * author alone. A text within it that is data itself is searched too. Undefined when `text` is no
  * object or list: nothing says where its fields are. */
 export function hide(text: string, hidden: readonly string[]): string | undefined {
-  const fields = hidden.map((h) => h.toLowerCase().split("."));
+  const fields = hidden.map((h) => h.toLowerCase());
   const data = (said: string): object | undefined => {
     if (!/^\s*[[{]/.test(said)) return undefined;
     try {
@@ -124,7 +123,7 @@ export function hide(text: string, hidden: readonly string[]): string | undefine
       return undefined;
     }
   };
-  const without = (value: unknown, path: readonly string[]): unknown => {
+  const without = (value: unknown, path: string): unknown => {
     if (typeof value === "string") {
       const inner = data(value);
       return inner ? JSON.stringify(without(inner, path)) : value;
@@ -133,13 +132,13 @@ export function hide(text: string, hidden: readonly string[]): string | undefine
     if (!value || typeof value !== "object") return value;
     return Object.fromEntries(
       Object.entries(value).flatMap(([name, v]) => {
-        const at = [...path, name.toLowerCase()];
+        const at = path ? `${path}.${name.toLowerCase()}` : name.toLowerCase();
         return fields.some((f) => ends(at, f)) ? [] : [[name, without(v, at)]];
       }),
     );
   };
   const top = data(text);
-  return top && JSON.stringify(without(top, []));
+  return top && JSON.stringify(without(top, ""));
 }
 
 /** In place of an answer whose hidden fields can't be told: it is not shown. */

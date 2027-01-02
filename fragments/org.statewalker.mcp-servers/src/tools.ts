@@ -32,11 +32,16 @@ export const secretOf = async (ctx: Ctx, server: KeptServer): Promise<{ key?: st
 
 export const reasonOf = (e: unknown) => String((e as Error)?.message ?? e);
 
+/** What a conversation is given to have them: a connection, or a whole server. Never used again, so
+ * that what was given of one is no other's that comes to have its name. */
+const wayOf = (server: KeptServer, connection?: { slug: string }) =>
+  connection?.slug ?? `${server.slug}-${server.id.slice(0, 6)}`;
+
 /** The command of a tool, a server's or a connection's. `ctx`: the runtime's own; whose call it is is
  * checked here. */
 function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): Command {
   const id = commandId(server, tool, connection);
-  const { slug } = connection ?? server;
+  const way = wayOf(server, connection);
   const no = (code: keyof typeof TOOL_ERRORS, reason: string): never => {
     throw new CommandFailure(id, { code, message: reason, data: { reason } });
   };
@@ -46,7 +51,7 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
     title: `${tool.title} (${connection ? `${server.name}, ${connection.name}` : server.name})`,
     description: tool.description,
     categories: [CATEGORY],
-    tags: [`${OUTSIDE}.${slug}`],
+    tags: [`${OUTSIDE}.${way}`],
     access: tool.reads ? "read" : "write",
     expose: ["agent"],
     ...(server.user === undefined ? {} : { only: server.user }),
@@ -58,9 +63,9 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
       // an agent held to chosen files answers from them alone, and sends nothing of them away
       if ((server.user !== undefined && user !== server.user) || agentOf(agent).within.length)
         throw new AuthError(404, `No command "${id}"`);
-      // one that its conversation was not given, whatever ran it: a script's call, a job's
-      if (!mayConnect(agent, slug))
-        throw new AuthError(403, `This conversation was not given the connection ${slug}`);
+      // one that its conversation was not given, whatever ran it: another command's call, a job's
+      if (!mayConnect(agent, way))
+        throw new AuthError(403, `This conversation was not given the connection ${way}`);
       const key = await secretOf(ctx, server).catch((e) => no("vault", reasonOf(e)));
       const answer = await ctx.get(Servers).call(
         {
@@ -83,7 +88,7 @@ function commandOf(ctx: Ctx, server: KeptServer, { connection, tool }: Offer): C
 /** What a conversation can be given of a server: its connections, or all of it while it has none. */
 export const waysOf = (server: KeptServer): OutsideConnection[] =>
   server.connections === undefined
-    ? [{ id: server.slug, title: server.name, about: new URL(server.address).host }]
+    ? [{ id: wayOf(server), title: server.name, about: new URL(server.address).host }]
     : connectionsOf(server).map(({ slug, name, fixed, restricted }) => ({
         id: slug,
         title: name,

@@ -110,8 +110,17 @@ test("an agent uses the connections of its conversation alone, by its token", as
   const { server, m, token, agent, id, all } = await tracker();
   // of a server without a connection, the server is the way
   const list = all[0]?.command ?? "";
-  const way = /\/(.+)--/.exec(list)?.[1] ?? "";
+  const way = `tracker-${id.slice(0, 6)}`;
   expect((await agent(list, SHOP, withConnections(token, []))).status).toBe(403);
+  expect((await agent(list, SHOP, withConnections(token, [way]))).status).toBe(200);
+
+  // one that comes to have its name was given to nobody
+  await m.removeServer({ id, confirm: false });
+  const other = await m.addServer({ name: "Tracker", address: server.address });
+  expect(other.server?.tools[0]?.command).toBe(list);
+  expect((await agent(list, SHOP, withConnections(token, [way]))).status).toBe(403);
+  await m.removeServer({ id: other.server?.id ?? "", confirm: false });
+  await m.restoreServer({ id });
   expect((await agent(list, SHOP, withConnections(token, [way]))).status).toBe(200);
 
   const made = await m.saveConnection({ server: id, tools: ["list_issues"], fixed: SHOP });
@@ -183,9 +192,34 @@ test("fields are hidden at any depth, in data written as a text too", () => {
     '{"author":{},"email":2}',
   );
   expect(hide('{"body":"{\\"email\\":1,\\"x\\":2}"}', ["email"])).toBe('{"body":"{\\"x\\":2}"}');
+  // a name may have the dot itself
+  expect(hide('{"author.email":1,"author.login":2,"xauthor.email":3}', ["author.email"])).toBe(
+    '{"author.login":2,"xauthor.email":3}',
+  );
+  expect(hide('{"author.email":1,"femail":2}', ["email"])).toBe('{"femail":2}');
   for (const text of ["eve", '"eve"', "3", "[not data"])
     expect(hide(text, ["email"])).toBeUndefined();
 });
+
+test("changing one thing of a connection leaves the rest as it was", async () => {
+  const { m, id } = await tracker();
+  const made = await m.saveConnection({
+    server: id,
+    tools: ["list_issues"],
+    fixed: SHOP,
+    hidden: ["email"],
+    reads: "ask",
+    writes: "block",
+  });
+  const { id: connection = "" } = made.server?.connections?.[0] ?? {};
+  const of = { server: id, id: connection, tools: ["list_issues", "create_issue"] };
+  const changed = (await m.saveConnection({ ...of, reads: "policy" })).server?.connections?.[0];
+  expect(changed).toMatchObject({ fixed: SHOP, hidden: ["email"], writes: "block" });
+  expect(changed?.reads).toBeUndefined();
+  expect(changed?.tools).toHaveLength(2);
+  const cleared = await m.saveConnection({ ...of, fixed: {}, hidden: [] });
+  expect(cleared.server?.connections?.[0]).toMatchObject({ fixed: {}, hidden: [] });
+}, 60_000);
 
 test("a removed connection gives nothing else back, and comes back by Undo", async () => {
   const { app, m, found, id } = await tracker();

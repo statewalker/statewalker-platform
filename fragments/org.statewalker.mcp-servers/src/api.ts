@@ -30,6 +30,9 @@ const Reads = s.enum(["allow", "ask", "block"], {
 const Writes = s.enum(CHOICES, {
   description: "What its changes do; as the policy says of writes when absent",
 });
+/** To take back what a connection says of them. */
+export const AS_POLICY = "policy";
+const AS_IT_WAS = "`policy`: as the policy says. Absent: as it was";
 
 const IsRestricted = s.boolean({
   description:
@@ -203,7 +206,7 @@ const TooMany = (what: string) =>
 export const SaveConnection = command("save-connection", {
   title: "Connect Agents to…",
   description:
-    "Gives agents one resource of an outside server: the tools allowed on it, arguments that are fixed (a repository, a project), the fields left out of its answers. Agents no longer have the server's other tools.",
+    "Gives agents one resource of an outside server: the tools allowed on it, arguments that are fixed (a repository, a project), the fields left out of its answers. Of one that is there (`id`), what is not said stays as it was. Agents no longer have the server's other tools.",
   categories: ["Assistant"],
   tags: ["servers.manage"],
   input: {
@@ -215,8 +218,14 @@ export const SaveConnection = command("save-connection", {
     ),
     fixed: s.optional(Fixed),
     hidden: s.optional(Hidden),
-    reads: s.optional(Reads),
-    writes: s.optional(Writes),
+    reads: s.optional(
+      s.enum(["allow", "ask", "block", AS_POLICY], {
+        description: `What its reads do; ${AS_IT_WAS}`,
+      }),
+    ),
+    writes: s.optional(
+      s.enum([...CHOICES, AS_POLICY], { description: `What its changes do; ${AS_IT_WAS}` }),
+    ),
     restricted: s.optional(IsRestricted),
   },
   output: s.object({ server: s.optional(ServerSchema), cancelled: s.optional(s.boolean()) }),

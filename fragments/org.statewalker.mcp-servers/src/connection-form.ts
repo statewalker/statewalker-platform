@@ -3,7 +3,7 @@
 
 import type { ArgsOf, Ctx, ResultOf } from "@statewalker/core.sdk";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
-import { CHOICES, type Choice, SaveConnection } from "./api.js";
+import { AS_POLICY, CHOICES, type Choice, SaveConnection } from "./api.js";
 import { type KeptConnection, shown, takes, typedValue } from "./connections.js";
 import type { KeptServer } from "./servers.js";
 
@@ -21,6 +21,8 @@ function pairsOf(text: string): { pairs: [string, string][] } | { wrong: string 
   return { pairs };
 }
 
+const choiceOf = (said: Given["writes"]) => (said === undefined || said === AS_POLICY ? "" : said);
+
 export async function askedConnection(
   ctx: Ctx,
   server: KeptServer,
@@ -35,8 +37,8 @@ export async function askedConnection(
       .map(([name, value]) => `${name}: ${shown(value)}`)
       .join("\n"),
     hidden: (from.hidden ?? []).join(", "),
-    reads: from.reads ?? "",
-    writes: from.writes ?? "",
+    reads: choiceOf(from.reads),
+    writes: choiceOf(from.writes),
   };
   let restricted = from.restricted ?? false;
   let tools = known?.tools;
@@ -195,8 +197,8 @@ export async function askedConnection(
         .split(",")
         .map((h) => h.trim())
         .filter((h) => h),
-      ...(reads ? { reads } : {}),
-      ...(writes ? { writes } : {}),
+      reads: reads ?? AS_POLICY,
+      writes: writes ?? AS_POLICY,
       restricted,
     });
     if ("value" in done) return done.value;

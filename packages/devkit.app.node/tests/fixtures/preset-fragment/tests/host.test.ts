@@ -33,3 +33,30 @@ test("a stranger is refused, and so is their connection", async () => {
   await expect(app.runAs("mallory", Count)).rejects.toMatchObject({ status: 403 });
   await expect(app.connect("mallory")).rejects.toMatchObject({ status: 403 });
 });
+
+test("a call of an object asks Vitest for no module, so one after the last test fails no run", async () => {
+  const app = await testApplication([fragment], { owner: "alice" });
+  await app.run(Add);
+  const { __vitest_worker__: worker } = globalThis as unknown as {
+    __vitest_worker__: { rpc: { resolve(id: string, ...more: unknown[]): Promise<unknown> } };
+  };
+  const { rpc } = worker;
+  const asked: string[] = [];
+  worker.rpc = new Proxy(rpc, {
+    get: (to, name) =>
+      name === "resolve"
+        ? (id: string, ...more: unknown[]) => {
+            asked.push(id);
+            return to.resolve(id, ...more);
+          }
+        : Reflect.get(to, name),
+  });
+  try {
+    await app.run(Add);
+    app.sleep();
+    expect(await app.run(Count)).toEqual({ count: 2 });
+  } finally {
+    worker.rpc = rpc;
+  }
+  expect(asked).toEqual([]);
+});
