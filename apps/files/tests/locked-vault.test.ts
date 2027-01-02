@@ -157,3 +157,27 @@ test("unsaved text goes with its file when that moves", async () => {
   expect(await text(FILE)).toBeUndefined();
   h.sleep();
 }, 60_000);
+
+test("what changes while the open files come back is remembered, should the runtime sleep again", async () => {
+  const { h, bucket, run, page, surfaceId } = await asleepWithTyping();
+  let answer = () => {};
+  page(
+    () =>
+      new Promise((done) => {
+        answer = () => done("correct horse");
+      }),
+  );
+  const note = "resource://notes/meanwhile.txt";
+  await run(WriteFile, { uri: note, text: "saved" });
+  const { surfaceId: other } = await run(OpenResource, { uri: note });
+  h.sleep();
+  answer();
+
+  const woken = new Subscriber("woken", h.connect(RT));
+  bucket.full = false;
+  page(async () => "correct horse");
+  await woken.until(() => woken.model(surfaceId)?.text !== undefined);
+  expect(woken.model(surfaceId).text).toBe("typed");
+  await woken.until(() => woken.model(other)?.text === "saved");
+  h.sleep();
+}, 60_000);

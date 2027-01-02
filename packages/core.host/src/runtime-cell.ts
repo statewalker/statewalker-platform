@@ -1379,11 +1379,7 @@ export class RuntimeCell {
       hub.onServed = () => this.#membersChanged();
       const kept = this.kv.get<ViewSnapshot>("views") ?? [];
       hub.expect(kept);
-      await this.#ready(); // the user's mounts, before the views reopen on them
-      this.#ws; // assemble before the first load
-      await hub.restore(kept);
       const save = () => this.kv.put("views", hub.snapshot());
-      save();
       // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered
       // typing included (it changes no field: the hub's events alone would miss it).
       // Once for all that changes in one go: a click changes ten fields, and the snapshot copies
@@ -1397,6 +1393,11 @@ export class RuntimeCell {
           save();
         });
       });
+      // (from now on: what changes while the views open again is stored with those still to come)
+      await this.#ready(); // the user's mounts, before the views reopen on them
+      this.#ws; // assemble before the first load
+      await hub.restore(kept);
+      save();
       return hub;
     })();
     return this.#hub;
