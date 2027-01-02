@@ -79,6 +79,12 @@ export async function perspectiveOf(ctx: Ctx, user: string | undefined): Promise
   return (user && of(await read<string>(ctx, PERSPECTIVES_SETTING), user)) || null;
 }
 
+/** Who works in the perspective `id`, but `user`. */
+export const othersIn = async (ctx: Ctx, id: string, user: string): Promise<string[]> =>
+  Object.entries(await read<string>(ctx, PERSPECTIVES_SETTING))
+    .filter(([who, chosen]) => who !== user && chosen === id && levelOf(ctx.runtime, who))
+    .map(([who]) => who);
+
 /** Keeps what `user` chose; without one (the runtime's own work) there is nobody to keep it for. */
 export async function choosePerspective(
   ctx: Ctx,

@@ -170,6 +170,7 @@
   "dialog.rename": "Umbenennen",
   "openAsProject.do": "Als Projekt öffnen",
   "found.kind": "Datei",
+  "found.chosen": "Die ausgewählten Dateien",
   "providers.system.files/text-editor": "Texteditor",
   "storages.database.name": "Datenbank",
   "storages.folder.name": "lokaler Ordner",

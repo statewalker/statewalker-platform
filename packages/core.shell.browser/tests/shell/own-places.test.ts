@@ -9,7 +9,15 @@ import {
 import type { ClientStub } from "@statewalker/webrun-views";
 import { beforeEach, expect, it, vi } from "vitest";
 import { appPlaces } from "../../src/shell/app-places.js";
-import { ownEntries, placeEntries, resetViews } from "../../src/shell/own-places.js";
+import { arrangeViews, ownEntries, placeEntries, resetViews } from "../../src/shell/own-places.js";
+import type { Picker, PickerItem } from "../../src/shell/picker.js";
+
+const shown = vi.hoisted(() => ({ picker: undefined as unknown }));
+vi.mock("../../src/shell/picker.js", () => ({
+  openPicker: (picker: unknown) => {
+    shown.picker = picker;
+  },
+}));
 
 const PLACES = [
   { id: "files", title: "Files", icon: "files", views: ["x/explorer"] },
@@ -113,4 +121,19 @@ it("the places are saved under a name; one's own alone is shared and deleted", (
   expect(labels(page("read").client)).toEqual([...all, "Delete “Mine”…"]);
   appPlaces.own({ perspectives: [{ ...mine, mine: false, shared: true }], placed: {} });
   expect(labels(client)).toEqual(all);
+});
+
+it("the views to arrange come by name, each with its place and the view it is a tab of", async () => {
+  const { client } = page();
+  const about = { title: "About This File", icon: "info", tabs: ["x/git"] };
+  const places = [{ ...PLACES[1], title: "Files", views: [about, "x/explorer"] }] as typeof PLACES;
+  appPlaces.start({ places, perspectives: [{ ...perspective, places }] }, "alice/arrange");
+  const model = client.model("workbench") as { menus: { bar: { items: object[] }[] } };
+  model.menus.bar[0]?.items.reverse();
+  arrangeViews(client, texts);
+  const items = (await (shown.picker as Picker).items()) as PickerItem[];
+  expect(items.map(({ label, detail }) => [label, detail])).toEqual([
+    ["explorer", "Files"],
+    ["git", "Files › About This File"],
+  ]);
 });

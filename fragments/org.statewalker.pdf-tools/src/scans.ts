@@ -115,7 +115,7 @@ const makeSearchable = command(
               : "The text of {pages} scanned pages is being recognized. You are told when the copy is there.",
             { pages: pages.length },
           ),
-          userOf(ctx),
+          { ...userOf(ctx), job },
         );
     return { job, pages: pages.length };
   }),

@@ -24,18 +24,30 @@ async function fieldsIn(ctx: Ctx, pdf: Pdf) {
 }
 
 /** A copy made with a task, and what the person is told when a digital signature is gone. */
-async function copied(ctx: Ctx, pdfs: Pdf[], task: Task, into: string, stem: string, more = "") {
-  const { uri, pages, signed } = await makeFile(ctx, pdfs, task, into, stem, async (made) =>
-    [
+async function copied(
+  ctx: Ctx,
+  pdfs: Pdf[],
+  task: Task,
+  into: string,
+  stem: string,
+  more = "",
+  missing = "",
+) {
+  const { uri, pages, signed } = await makeFile(ctx, pdfs, task, into, stem, async (made) => {
+    const text = [
       await ctx.t("redact.made", "{name} is made", { name: nameOf(made.uri) }),
       more,
+      missing &&
+        (await ctx.t("fill.missing", "Needed, and still empty: {fields}", { fields: missing })),
       made.signed
         ? await ctx.t("sign.gone", "The digital signature of the original is not in the copy")
         : "",
-    ]
-      .filter(Boolean)
-      .join(". "),
-  );
+    ];
+    return {
+      text: text.filter(Boolean).join(". "),
+      ...(missing ? { level: "warning" as const } : {}),
+    };
+  });
   return { uri, pages, ...(signed ? { signed } : {}) };
 }
 
@@ -60,8 +72,8 @@ const fill = command(
     const [pdf] = (await pdfsAt(ctx, [file ?? ((await selected(ctx))[0] as string)])) as [Pdf];
     const into = await folderFor(ctx, pdf, folder);
     const own = await ctx.t("filled", "{name}, filled in", { name: pdf.short });
-    const make = (answers: Record<string, Answer>, fixed: boolean, stem?: string) =>
-      copied(ctx, [pdf], { do: "fill", answers, fixed }, into, stem || own);
+    const make = (answers: Record<string, Answer>, fixed: boolean, stem?: string, missing = "") =>
+      copied(ctx, [pdf], { do: "fill", answers, fixed }, into, stem || own, "", missing);
     if (!choose) return make(answers, fixed, stemOf(name));
 
     const { fields, signed } = await fieldsIn(ctx, pdf);
@@ -112,7 +124,13 @@ const fill = command(
           if (JSON.stringify(answer) !== JSON.stringify(field.value)) given[field.name] = answer;
           else delete given[field.name];
         }
-        return make(given, values.fixed === "true", stemOf(values.name));
+        // a form may be filled in bit by bit: it is made, and the person told what it lacks
+        const missing = open.filter(({ name, value, required }) => {
+          const its = given[name] ?? value;
+          return required && !(Array.isArray(its) ? its.length : its);
+        });
+        const names = missing.map(({ label, name }) => label ?? name).join(", ");
+        return make(given, values.fixed === "true", stemOf(values.name), names);
       },
     );
     return made ?? cancelled;
@@ -216,8 +234,12 @@ const sign = command(
         value:
           picture ??
           beside.find((uri) => /sign|unterschr|подпис/i.test(nameOf(uri))) ??
-          (beside[0] as string),
-        options: beside.map((uri) => ({ value: uri, label: nameOf(uri) })),
+          // any other picture is rather none of a signature
+          "",
+        options: [
+          { value: "", label: await ctx.t("sign.picture.none", "(choose one)") },
+          ...beside.map((uri) => ({ value: uri, label: nameOf(uri) })),
+        ],
         help: await ctx.t(
           "sign.picture.help",
           "A PNG without a background looks best. The pictures beside the PDF are listed.",
@@ -250,13 +272,24 @@ const sign = command(
       SignPdf,
       {
         title: await ctx.t("sign.title", "Place a Signature"),
-        message: [pdf.name, `${picturesOnly}.`, held?.signed ? await warning(ctx, pdf) : ""]
+        message: [
+          pdf.name,
+          `${picturesOnly}.`,
+          strokes
+            ? ""
+            : await ctx.t(
+                "sign.by-hand",
+                "To draw your signature instead, open the PDF and choose “Sign by hand” above it.",
+              ),
+          held?.signed ? await warning(ctx, pdf) : "",
+        ]
           .filter(Boolean)
           .join("\n"),
         ok: await ctx.t("sign.ok", "Place It"),
         inputs,
       },
-      (values) => {
+      async (values) => {
+        if (!strokes && !values.picture) throw new Refusing("picture-needed");
         const on = Number(values.page ?? 1);
         if (!Number.isInteger(on) || on < 1)
           throw new Refusing("no-page", { page: values.page, count: held?.count ?? 1 });

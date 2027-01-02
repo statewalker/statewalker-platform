@@ -22,6 +22,7 @@ import {
 } from "@statewalker/core.sdk";
 
 import { s } from "@statewalker/core.sdk/schema";
+import { Workbench } from "@statewalker/system.workbench/api";
 export const STAND_IN = "test.jobs-work";
 
 export interface WorkParams {
@@ -103,7 +104,7 @@ export const StartWork = commandToken(`${STAND_IN}/start`, {
   title: "Start",
   access: "read",
   expose: ["agent"],
-  input: s.json<WorkParams & { title: string }>({ type: "object" }),
+  input: s.json<WorkParams & { title: string; said?: string }>({ type: "object" }),
   output: s.json<{ job: string }>({ type: "object" }),
 });
 export const Go = commandToken(`${STAND_IN}/go`, {
@@ -134,9 +135,12 @@ export const standIn = defineFragment({
     adapter(Worker, forward("start", "go", "terminate")),
     command(
       StartWork,
-      async (ctx, { title, ...params }) => ({
-        job: await ctx.get(Worker).start(String(title), params),
-      }),
+      async (ctx, { title, said, ...params }) => {
+        const job = await ctx.get(Worker).start(String(title), params);
+        const user = ctx.runtime.principal({ caller: ctx.caller as string }).user;
+        if (said) ctx.get(Workbench).notify("info", said, { user, job });
+        return { job };
+      },
       { title: "Start work" },
     ),
     command(

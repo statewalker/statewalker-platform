@@ -191,6 +191,8 @@ export interface NotifyOptions {
   /** What it is about, for its sender: it takes the place of an earlier one of the same key, and
    * `withdraw` takes it back. Namespace it with the fragment's id. */
   key?: string;
+  /** The job it tells of ("… is being translated"): it is taken back when that job ends. */
+  job?: string;
 }
 
 /** A member's page: `page` is what the page sends with each `run` action, and a call's
@@ -264,6 +266,8 @@ export interface FoundThing {
 /** What a `Findable` looks with: it acts as who asks. */
 export interface FindScope {
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
+  /** Who asks: what is theirs on the page (the file they chose); undefined for the runtime itself. */
+  caller?: string;
   /** The texts of a fragment, by its id, in the reader's language. */
   texts(fragment: string): Promise<(key: string, english: string) => string>;
 }
@@ -661,6 +665,7 @@ export const SharePerspective = command("share-perspective", {
   input: {
     perspective: s.string({ maxLength: 128, description: "One of the caller's" }),
     shared: s.boolean({ description: "Whether everyone here may choose it" }),
+    confirm: s.optional(s.boolean({ description: "false: the caller asked already" })),
   },
   output: s.object({ shared: s.boolean() }),
   errors: { "not-yours": s.object({}, { description: "Somebody else made this perspective" }) },

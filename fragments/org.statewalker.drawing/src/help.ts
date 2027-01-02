@@ -10,7 +10,7 @@ export const drawingHelp: HelpContribution = {
       group: "start",
       order: 6,
       title: "Draw and plan together",
-      text: `A file whose name ends in **.drawing** opens as a drawing that several people and assistants change at the same time. Every change is saved at once. To start one, make a new file with such a name.
+      text: `A file whose name ends in **.drawing** opens as a drawing that several people and assistants change at the same time. Every change is saved at once. To start one, choose **New Drawing** in the File menu or in the menu of a folder.
 
 - The strip at the edge has what the pointer makes: **Rectangle** (\`R\`), **Ellipse** (\`E\`), **Arrow** (\`A\`), **Path** (\`P\`) and **Text** (\`T\`). Drag to draw, or click. Without a pointer, the arrow keys move a cross and \`Enter\` sets its points.
 - An arrow that starts or ends on a shape holds on to it and follows it. Pull its end away to let go, and its middle to bend it.
@@ -21,7 +21,7 @@ export const drawingHelp: HelpContribution = {
 - The handles change its size, the round one over it turns it. \`Shift\` at a corner keeps its proportions, \`Alt\` at a side slants it.
 - Drag from an empty place to select several shapes, or click with \`Shift\`. \`Ctrl+G\` groups them, and a double-click goes into a group.
 - \`Ctrl+Z\` takes back your own changes only. What others did stays.
-- **Properties**, in the View menu, has the exact values. **Layers**, in the same menu (**Outline**), hides, locks and reorders shapes.
+- **Properties** has the exact values. Places are measured from the dotted zero lines, which are there while something is selected. **Outline** lists the shapes as layers: it hides, locks and reorders them. **Find a Command** opens either by its name.
 - The wheel moves the view, \`Ctrl\` and the wheel bring it closer. Hold the space bar to move the view by hand. On a touch screen use two fingers.
 - **Cut Out of the Others** takes the area of the selected shape away from all that it touches.
 - **Save as SVG**, in the File menu, writes a picture beside the drawing.
