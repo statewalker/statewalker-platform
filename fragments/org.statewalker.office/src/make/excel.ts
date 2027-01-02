@@ -48,6 +48,8 @@ interface Value {
   /** An address the whole cell links to. */
   href?: string;
   head?: boolean;
+  /** A text, also where it reads as a number or a date. */
+  plain?: boolean;
 }
 interface Sheet {
   name: string;
@@ -177,7 +179,34 @@ export function makeExcel(markdown: string): { bytes: Uint8Array; left: string[]
       heads: 0,
     });
   }
+  return { bytes: bookOf(sheets, left), left: left.all };
+}
 
+/** A table of its own sheet: its columns, and its cells as texts, "" for an empty one. Those of a
+ * `typed` column are numbers and dates where Excel can hold them whole. */
+export interface ExcelTable {
+  name: string;
+  columns: readonly { name: string; typed?: boolean }[];
+  rows: readonly (readonly string[])[];
+}
+
+/** Tables as a workbook, a sheet for each. A text that begins as a formula does stays a text. */
+export function excelOf(tables: readonly ExcelTable[]): Uint8Array {
+  const taken = new Set<string>();
+  return bookOf(
+    tables.map(({ name, columns, rows }) => ({
+      name: nameFor(name, taken),
+      rows: [
+        columns.map((c) => ({ text: c.name })),
+        ...rows.map((row) => row.map((text, i) => ({ text, plain: !columns[i]?.typed }))),
+      ],
+      heads: 1,
+    })),
+    new Left(),
+  );
+}
+
+function bookOf(sheets: readonly Sheet[], left: Left): Uint8Array {
   const file = new NewFile("xl/workbook.xml");
   const listed = sheets.map((sheet, i) => {
     const part = `xl/worksheets/sheet${i + 1}.xml`;
@@ -192,7 +221,7 @@ export function makeExcel(markdown: string): { bytes: Uint8Array; left: string[]
     "spreadsheetml.sheet.main",
     `<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${listed.join("")}</sheets></workbook>`,
   );
-  return { bytes: file.bytes(), left: left.all };
+  return file.bytes();
 }
 
 function sheetXml(sheet: Sheet, part: string, file: NewFile, left: Left, first: boolean): string {
@@ -203,7 +232,7 @@ function sheetXml(sheet: Sheet, part: string, file: NewFile, left: Left, first: 
   const widths: number[] = [];
   const links: string[] = [];
   const lines = rows.map((row, r) => {
-    const cells = row.map(({ text, href: address, head }, c) => {
+    const cells = row.map(({ text, href: address, head, plain }, c) => {
       if (!text) return "";
       const href = address && address.length <= LIMITS.href ? address : undefined;
       if (address && !href) left.add("a link longer than Excel takes");
@@ -212,7 +241,7 @@ function sheetXml(sheet: Sheet, part: string, file: NewFile, left: Left, first: 
       if (href && links.length < LIMITS.links)
         links.push(`<hyperlink ref="${at}" r:id="${file.relate(part, "hyperlink", href, true)}"/>`);
       const heading = head || r < heads;
-      const as = heading || href ? undefined : typed(text);
+      const as = heading || href || plain ? undefined : typed(text);
       if (as) return `<c r="${at}" s="${as.style}"><v>${as.value}</v></c>`;
       if (text.length > LIMITS.cell) left.add(`the end of ${at} of "${sheet.name}"`);
       const style = heading ? STYLE.head : href ? STYLE.link : STYLE.text;

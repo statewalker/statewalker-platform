@@ -11,7 +11,13 @@ const shared = {
 export default defineConfig([
   {
     ...shared,
-    entry: ["src/index.ts", "src/api.ts", "src/package.ts", "src/l10n/index.ts"],
+    entry: [
+      "src/index.ts",
+      "src/api.ts",
+      "src/package.ts",
+      "src/make/excel.ts",
+      "src/l10n/index.ts",
+    ],
     unbundle: true,
     clean: true,
   },

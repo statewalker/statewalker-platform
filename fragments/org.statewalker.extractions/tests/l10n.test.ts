@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import { TEXTS } from "../src/texts.js";
+import { LABELS, TEXTS } from "../src/texts.js";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const SIDECAR = join(SRC, "l10n");
@@ -23,6 +23,7 @@ const KEYS = [
     ...asked,
     ...errors,
     ...Object.keys(TEXTS),
+    ...Object.keys(LABELS),
     "help.extractions.title",
     "help.extractions.text",
     "help.extractions.keywords",

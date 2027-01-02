@@ -28,6 +28,8 @@
 @source "../../../fragments/org.statewalker.compare/client";
 @source "../../../fragments/org.statewalker.doc-versions/src";
 @source "../../../fragments/org.statewalker.doc-versions/client";
+@source "../../../fragments/org.statewalker.extractions/src";
+@source "../../../fragments/org.statewalker.extractions/client";
 @source "../../../fragments/org.statewalker.file-sync/src";
 @source "../../../fragments/org.statewalker.folder-sync/src";
 @source "../../../fragments/org.statewalker.fsm-process/src";

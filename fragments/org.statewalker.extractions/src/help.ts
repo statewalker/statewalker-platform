@@ -19,7 +19,9 @@ The fast model reads each text once. Fill the tables again after a change: only 
 
 For rare things in many files, searches under "find" choose the files that the model reads. Some of the others are read all the same as a sample, and the view says how much is missed at most. The assistant writes and corrects these searches for you.
 
-Double-click the file to see how its tables stand. With "update": "auto" they follow their files, once an administrator allows it there and says how many tokens a month may take: a changed file is read when nobody has written in it for two minutes.
+Double-click the file to see its rows, one file after the other, and what reading the rest costs. A column is added with its name and what to find, and changed, moved or removed from the menu in its head. Try on Three Files shows the answers before you pay for all of them. Click a value, and its document opens at the words it was copied from. An empty cell with a dash: the file does not say it. A red one: what the model answered did not pass the checks. Not opened: no search chose the file, so nobody looked. The buttons above the grid export the tables to Excel or CSV.
+
+With "update": "auto" they follow their files, once an administrator allows it there and says how many tokens a month may take: a changed file is read when nobody has written in it for two minutes.
 
 A value the file does not say stays empty. A right quote can still come with a wrong value, so look at a few rows before you rely on them.`,
       keywords: ["extract", "extraction", "table", "fields", "parquet", "structured data"],

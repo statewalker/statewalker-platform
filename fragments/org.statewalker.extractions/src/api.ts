@@ -3,6 +3,7 @@
 
 import { declare, type Infer, s } from "@statewalker/core.sdk/schema";
 import { type ModelUse, NoModel } from "@statewalker/system.agents/api";
+import type { SectionPlace } from "@statewalker/system.files/api";
 import { AGENT_ASKED } from "@statewalker/system.workbench/api";
 
 export const ID = "org.statewalker.extractions";
@@ -345,6 +346,141 @@ export const Try = command("try", {
   },
 });
 
+const FieldName = s.string({ minLength: 1, maxLength: 63, description: "A column there is" });
+const TableName = s.string({ minLength: 1, maxLength: 63, description: "One of its tables" });
+const NoTable = s.object(
+  { table: s.string() },
+  { description: "The definition has no table {table}" },
+);
+const NoField = s.object(
+  { table: s.string(), field: s.string() },
+  { description: "The table {table} has no column {field} any more: look again" },
+);
+
+/** The most files of which the grid gets the rows at once. */
+export const MAX_SHOWN = 200;
+
+/** What is known of one file for a table, as the grid shows it (`cells.ts`). */
+export interface GridFile {
+  uri: string;
+  /** `<project>/<path>` */
+  path: string;
+  state: FileState;
+  problem?: string;
+  /** The rows are those of an earlier text: the file changed, and was not read since. */
+  old?: true;
+  rows: Row[];
+  /** The words behind the values, and what is missing, by the place of the row in `rows`. */
+  evidence: Pick<Evidence, "row" | "field" | "quote">[];
+  problems: Pick<ExtractionProblem, "row" | "field" | "message">[];
+  /** Columns with no answer of this file: not read yet, or not looked for, as no search matches it. */
+  open: Record<string, "waiting" | "not opened">;
+}
+
+/** The rows of a table, file by file, with the words behind each value. */
+export const Grid = command("grid", {
+  title: "Tables from Files: Rows",
+  description:
+    "Tells the rows of a table of an .extraction.json by file, as far as they are known, with the words behind each value and what is missing. It asks no model.",
+  categories: ["Files"],
+  tags: ["extractions.read"],
+  access: "read",
+  input: {
+    definition: Uri,
+    table: s.optional(TableName),
+    from: s.optional(s.integer({ minimum: 0, description: "The place of the first file" })),
+  },
+  output: s.object({
+    tables: s.json<Tables>({ type: "object" }),
+    table: s.string(),
+    files: s.array(s.json<GridFile>({ type: "object" })),
+    count: s.integer({ description: "How many files there are" }),
+    chosen: s.array(s.string(), { description: "The files that the definition names" }),
+    write: s.boolean({ description: "Whether the caller may change the definition" }),
+    unreachable: s.array(s.string(), { description: "Projects that can't be read now" }),
+  }),
+  errors: { "not-found": NotFound, "not-a-definition": NotOne, "no-table": NoTable },
+});
+
+/** Changes one column in the definition's file, and nothing else of it. */
+export const ChangeColumn = command("change-column", {
+  title: "Change a Column of Tables from Files",
+  description:
+    "Adds, changes, moves or removes a column of a table of an .extraction.json. With `put` alone it is added; with `column` and `put`, changed; with `column` and `at`, moved; with `column` alone, removed once its person said yes.",
+  categories: ["Files"],
+  tags: ["extractions.write"],
+  input: {
+    definition: Uri,
+    table: TableName,
+    column: s.optional(FieldName),
+    put: s.optional(
+      s.json<Field>({ type: "object", description: "What the column is from now on" }),
+    ),
+    at: s.optional(s.integer({ minimum: 0, description: "Its place among the columns" })),
+    confirm: s.optional(
+      s.boolean({ description: "false: whoever asks for its removal was asked already" }),
+    ),
+  },
+  output: s.object({ cancelled: s.optional(s.literal(true)) }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-definition": NotOne,
+    "no-table": NoTable,
+    "no-column": NoField,
+    "no-change": s.object(
+      { reason: s.string() },
+      { description: "The column can't be so: {reason}" },
+    ),
+    "nobody-to-ask": s.object({}, { description: "No page is open to ask whether to remove it" }),
+  },
+});
+
+/** A place to open a document at (core.sdk's `DocumentPlace`), and the words to mark there. */
+export interface ValuePlace extends SectionPlace {
+  section: string;
+  found?: { pattern: string; flags: string; near: string };
+}
+
+/** Where the words behind a value stand in a file, as it is now. */
+export const Locate = command("locate", {
+  title: "Tables from Files: Find a Value's Words",
+  description: "Tells where words that a table was filled from stand in their file.",
+  categories: ["Files"],
+  tags: ["extractions.read"],
+  access: "read",
+  input: {
+    uri: s.string({ description: "The file (resource://…)" }),
+    quote: s.string({ minLength: 1, maxLength: 20_000, description: "The words behind a value" }),
+  },
+  output: s.object({
+    place: s.optional(
+      s.json<ValuePlace>({ type: "object", description: "None when they are there no more" }),
+    ),
+  }),
+});
+
+/** The tables as a file to keep: what they hold now, and nothing is asked. */
+export const Export = command("export", {
+  title: "Export Tables from Files",
+  description:
+    "Gives the tables of an .extraction.json as far as they are filled: one as CSV, or all of them as an Excel workbook.",
+  categories: ["Files"],
+  tags: ["extractions.read"],
+  access: "read",
+  input: {
+    definition: Uri,
+    as: s.enum(["csv", "xlsx"], { description: "csv: one table; xlsx: all of them" }),
+    table: s.optional(TableName),
+  },
+  output: s.object({ name: s.string(), base64: s.string() }),
+  errors: {
+    "not-found": NotFound,
+    "not-a-definition": NotOne,
+    "no-table": NoTable,
+    "out-of-reach": OutOfReach,
+  },
+});
+
 const AutoSchema = s.object(
   {
     asked: s.boolean({ description: 'Whether the definition says "update": "auto"' }),
@@ -413,6 +549,8 @@ export const ExtractionsChanged = change<{ definition: string }>("extractions-ch
 
 /** The view of a definition, one a file. */
 export const DEFINITION_TYPE = key("definition");
+/** What draws it (client/). */
+export const GRID_PANEL = "ExtractionGrid";
 
 const FileSchema = s.object({
   uri: s.string(),

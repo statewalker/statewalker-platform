@@ -43,6 +43,12 @@
       "import": "./dist/package.js",
       "default": "./dist/package.js"
     },
+    "./excel": {
+      "source": "./src/make/excel.ts",
+      "types": "./dist/make/excel.d.ts",
+      "import": "./dist/make/excel.js",
+      "default": "./dist/make/excel.js"
+    },
     "./l10n": {
       "source": "./src/l10n/index.ts",
       "types": "./dist/l10n/index.d.ts",
