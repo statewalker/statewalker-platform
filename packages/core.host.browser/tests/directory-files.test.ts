@@ -163,6 +163,12 @@ test("a folder that can't be moved whole stays where it is, with its .git", asyn
   const own: Tree = { old: { ".git": { HEAD: 3 }, "a.txt": 1 } };
   expect(await picked(own, false).move("/old", "/new")).toBe(true);
   expect(own).toEqual({ new: { ".git": { HEAD: 3 }, "a.txt": 1 } });
+  // a worktree's .git is a file
+  const tree2: Tree = { old: { ".git": 3, sub: { ".git": 4 } } };
+  await expect(picked(tree2).move("/old", "/new")).rejects.toMatchObject(refused);
+  expect(tree2).toEqual({ old: { ".git": 3, sub: { ".git": 4 } } });
+  expect(await picked(tree2, false).move("/old", "/new")).toBe(true);
+  expect(tree2).toEqual({ new: { ".git": 3, sub: { ".git": 4 } } });
 });
 
 /** Has `handle`'s files answer one after the other, `ms` each, as a slow disk does. */

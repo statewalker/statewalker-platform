@@ -91,9 +91,9 @@ export class DirectoryFiles extends BrowserFilesApi {
     const names = listInPathOrder(source, (dir) => this.#names(dir, new WeakMap()), {
       recursive: true,
     });
-    for await (const { path } of names)
+    for await (const { kind, path } of names)
       if (isGit(path.split("/").pop() ?? "")) {
-        await this.#mayHold(target + path.slice(source.length));
+        await this.#mayHold(target + path.slice(source.length), kind);
         break;
       }
     if (!(await super.copy(source, target))) return false;
@@ -110,17 +110,20 @@ export class DirectoryFiles extends BrowserFilesApi {
     return true;
   }
 
-  /** Makes the folder `git`, a `.git`; where the browser forbids it, throws so, and the folders made
+  /** Makes `git`, a `.git` (a file in a worktree); where the browser forbids it, throws so, and the folders made
    * on the way go again, unless something is in them by now. */
-  async #mayHold(git: string): Promise<void> {
+  async #mayHold(git: string, kind: FileInfo["kind"]): Promise<void> {
     const made: [FileSystemDirectoryHandle, string][] = [];
     let folder = this.#root;
     try {
-      for (const name of git.split("/").filter(Boolean)) {
+      const names = git.split("/").filter(Boolean);
+      const last = kind === "file" ? names.pop() : undefined;
+      for (const name of names) {
         const there = await folder.getDirectoryHandle(name).catch(() => undefined);
         if (!there) made.unshift([folder, name]);
         folder = there ?? (await folder.getDirectoryHandle(name, { create: true }));
       }
+      if (last) await folder.getFileHandle(last, { create: true });
     } catch (e) {
       // (not recursive: the browser removes an empty folder only)
       for (const [parent, name] of made) await parent.removeEntry(name).catch(() => {});
