@@ -1377,9 +1377,11 @@ export class RuntimeCell {
           places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
         );
       hub.onServed = () => this.#membersChanged();
+      const kept = this.kv.get<ViewSnapshot>("views") ?? [];
+      hub.expect(kept);
       await this.#ready(); // the user's mounts, before the views reopen on them
       this.#ws; // assemble before the first load
-      await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
+      await hub.restore(kept);
       const save = () => this.kv.put("views", hub.snapshot());
       save();
       // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered

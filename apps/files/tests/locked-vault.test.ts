@@ -28,7 +28,9 @@ class Bucket extends MemFilesApi {
   }
 }
 
-test("unsaved text survives a restart with a locked vault, whatever pages come and go", async () => {
+/** A runtime that sleeps with "typed" in an editor of the bucket's file, which holds "saved": the
+ * bucket took no write. */
+async function asleepWithTyping() {
   const bucket = new Bucket();
   registerFilesBackend("s3", async () => bucket);
   const h = localHost(catalog);
@@ -62,7 +64,11 @@ test("unsaved text survives a restart with a locked vault, whatever pages come a
   await new Promise((r) => setTimeout(r, 1500)); // past the autosave, refused
   first.close();
   h.sleep();
+  return { h, bucket, run, page, surfaceId };
+}
 
+test("unsaved text survives a restart with a locked vault, whatever pages come and go", async () => {
+  const { h, page, surfaceId } = await asleepWithTyping();
   let asked = 0;
   const closed = page(() => {
     asked++;
@@ -73,6 +79,41 @@ test("unsaved text survives a restart with a locked vault, whatever pages come a
   await new Promise((r) => setTimeout(r, 2000)); // longer than the page's start waits
   closed.close();
   page(async () => "correct horse");
+  await woken.until(() => woken.model(surfaceId)?.text !== undefined);
+  expect(woken.model(surfaceId).text).toBe("typed");
+  h.sleep();
+}, 60_000);
+
+test("unsaved text survives restarts with no page to open the vault, and comes back with one", async () => {
+  const { h, bucket, page, run, surfaceId } = await asleepWithTyping();
+  for (let n = 0; n < 2; n++) {
+    const woken = new Subscriber(`woken-${n}`, h.connect(RT));
+    await expect(run(OpenResource, { uri: FILE })).rejects.toThrow();
+    expect(woken.surfaces()).not.toContain(surfaceId);
+    h.sleep();
+  }
+
+  const last = new Subscriber("last", h.connect(RT));
+  await expect(run(OpenResource, { uri: FILE })).rejects.toThrow();
+  bucket.full = false;
+  page(async () => "correct horse");
+  // by itself, and saved now that the bucket takes it
+  await last.until(() => last.model(surfaceId)?.text !== undefined);
+  expect(last.model(surfaceId).text).toBe("typed");
+  await expect
+    .poll(() => h.api("runtime", RT, "call", FILE, "system.files/content", "text"))
+    .toBe("typed");
+  h.sleep();
+}, 60_000);
+
+test("a file opened while its unsaved text is still on its way opens with it", async () => {
+  const { h, page, run, surfaceId } = await asleepWithTyping();
+  page(async () => {
+    await new Promise((r) => setTimeout(r, 1000));
+    return "correct horse";
+  });
+  const woken = new Subscriber("woken", h.connect(RT));
+  await run(OpenResource, { uri: FILE });
   await woken.until(() => woken.model(surfaceId)?.text !== undefined);
   expect(woken.model(surfaceId).text).toBe("typed");
   h.sleep();
