@@ -58,5 +58,7 @@
   "providers.org.statewalker.collections/editor": "Sammlung",
   "remove.title": "Sammlung „{title}“ löschen?",
   "remove.message": "Ihre Dokumente bleiben, wo sie sind.",
-  "remove.yes": "Sammlung löschen"
+  "remove.yes": "Sammlung löschen",
+  "commands.list.title": "Sammlungen",
+  "commands.documents.title": "Dokumente einer Sammlung"
 }

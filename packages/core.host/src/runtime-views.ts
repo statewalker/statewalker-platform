@@ -25,6 +25,9 @@
 //   - slots (`ViewType.slots`): a view a call opens in another view's slot is a copy of its own,
 //     named in its `/surface` (`in`), seen by whoever sees the view it is in and removed with it;
 //     what is in what, and how views are kept from being shown inside themselves, is view-slots.ts;
+//   - unsaved typing whose view does not load when the hub comes back (its storage is locked, or
+//     away) is kept, in the snapshot too, until the view opens again: when its resource, or what
+//     holds it, changes, or when somebody opens it (statewalker/statewalker-platform#1152);
 //   - what a member's pages keep of the views they draw (`keepState`): a view object of theirs per
 //     view, out of the list and the snapshot, stored apart (view-states.ts);
 //   - `socketPort`, a WebSocket as the hub's `Port`.
@@ -38,6 +41,7 @@ import {
   resultType,
   Texts,
   withCaller,
+  within,
 } from "@statewalker/core.sdk";
 import type { Component } from "@statewalker/core.sdk/a2ui";
 import {
@@ -279,6 +283,8 @@ function declarative(
   declared: WeakMap<ViewType, DeclarativeType<CommandScope>>,
   placed: ReadonlyMap<string, Placed>,
   onLoaded: (id: string) => void,
+  onFailed: (e: unknown, caller: string | undefined) => void,
+  onUnread: (id: string, error: unknown) => void,
 ): DeclarativeType<CommandScope> {
   let out = declared.get(type);
   if (!out) {
@@ -289,7 +295,12 @@ function declarative(
       ...type,
       data: [...new Set([...(type.data ?? []), "surface"])],
       async load(view, scope) {
-        await type.load?.(view, scope);
+        try {
+          await type.load?.(view, scope);
+        } catch (e) {
+          onUnread(view.id, e);
+          throw e;
+        }
         // a type with neither leaves the tab's name to the page, whatever `title` its data holds
         const named = title !== undefined || icon !== undefined;
         const loaded = named && typeof view.data.title === "string" ? view.data.title : title;
@@ -317,7 +328,10 @@ function declarative(
               // it waited its turn: the id it came under may be another connection's by now
               if (askers.has(rest.input) && askers.get(rest.input) !== context.caller)
                 throw new Error(GONE);
-              return run({ ...rest, scope: context });
+              const done = run({ ...rest, scope: context });
+              // the page says it; who ran it finds it again in their list
+              Promise.resolve(done).catch((e) => onFailed(e, context.caller));
+              return done;
             },
           ]),
         ),
@@ -416,7 +430,12 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       // Looked up live: the types come and go with the runtime's fragments.
       types: (name) => {
         const type = Object.hasOwn(own, name) ? own[name] : types(name);
-        return type && declarative(type, declared, placed, (id) => this.#loaded(id));
+        if (!type) return undefined;
+        const failed = (e: unknown, caller: string | undefined) => this.failed(e, caller);
+        const unread = (id: string, error: unknown) => {
+          if (this.#unsaved.has(id)) this.#failures.set(id, error);
+        };
+        return declarative(type, declared, placed, (id) => this.#loaded(id), failed, unread);
       },
       context: scope,
       // View objects are shared, so an action acts for the connection that ran it.
@@ -942,6 +961,8 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   /** Whether a place of the application names a command (`Application.places`). */
   inPlace: (command: string) => boolean = () => false;
+  /** Hears that an action failed, with its error and whose it was. */
+  failed: (e: unknown, caller: string | undefined) => void = () => {};
 
   /** Opens `ref`, told to be one of the command `by` when a place of the application names that. */
   async #openBy(ref: ViewRef, by: string | undefined): Promise<string> {
@@ -1042,7 +1063,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         left -= size;
         return true;
       });
-    return kept.reverse().map((entry) => ({ ...entry, ...this.#placed.get(entry.id) }));
+    return [
+      ...kept.reverse().map((entry) => ({ ...entry, ...this.#placed.get(entry.id) })),
+      ...[...this.#unsaved.values()].filter(({ id }) => !this.hub.get(id)),
+    ];
   }
 
   /** How long the params of the views of answers are, as JSON, by their ids, which stand for them:
@@ -1066,11 +1090,119 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
           ...(place ? { place } : {}),
           ...(by ? { by } : {}),
         });
-    await super.restore(snapshot.map(({ filling: _, place: __, by: ___, ...entry }) => entry));
+    this.expect(snapshot);
+    for (const entry of snapshot)
+      if (!this.#expected.has(entry)) await super.restore([entry]);
+      // (else it was opened, moved or deleted meanwhile)
+      else if (this.#unsaved.has(entry.id)) await this.#comeBack(entry.id);
     // a view that no longer loads takes with it what it held
     for (const { id, filling } of snapshot)
       if (!this.hub.get(id)) this.#forgetPlace(id);
       else if (filling && !this.hub.get(filling.in)) this.hub.remove(id);
+  }
+
+  // ---- unsaved typing whose view did not load ------------------------------------------------
+
+  /** The views with unsaved typing that did not open since the hub came back, as the snapshot had
+   * them, and why each did not load. */
+  readonly #unsaved = new Map<string, RuntimeSnapshot[number]>();
+  readonly #failures = new Map<string, unknown>();
+  readonly #comingBack = new Map<string, Promise<void>>();
+
+  /** The unsaved typing of `snapshot`, which `restore` brings back later: a view opened before then
+   * has it already. */
+  expect(snapshot: RuntimeSnapshot): void {
+    for (const entry of snapshot)
+      if (entry.unsaved && !entry.filling && !this.#expected.has(entry)) {
+        this.#expected.add(entry);
+        this.#unsaved.set(entry.id, entry);
+      }
+  }
+  /** The entries `expect` took, each once. */
+  readonly #expected = new WeakSet<RuntimeSnapshot[number]>();
+
+  /** Opens the view `id` with its unsaved typing; it stays kept when it does not load. */
+  #comeBack(id: string): Promise<void> {
+    let coming = this.#comingBack.get(id);
+    if (!coming) {
+      coming = this.#bringBack(id).finally(() => this.#comingBack.delete(id));
+      this.#comingBack.set(id, coming);
+    }
+    return coming;
+  }
+
+  async #bringBack(id: string): Promise<void> {
+    const entry = this.#unsaved.get(id);
+    if (!entry) return;
+    const { place, by } = entry;
+    if ((place || by) && !this.#placed.has(id))
+      this.#place(id, { ...(place ? { place } : {}), ...(by ? { by } : {}) });
+    this.#failures.delete(id);
+    await super.restore([entry]);
+    if (!this.hub.get(id)) return this.#forgetPlace(id);
+    // its file was moved or deleted while it loaded
+    if (this.#unsaved.get(id) !== entry) this.hub.remove(id);
+    else this.#unsaved.delete(id);
+  }
+
+  /** `ViewsApi.moveUnsaved`. */
+  moveUnsaved(from: string, to?: string): void {
+    let changed = false;
+    for (const [id, entry] of [...this.#unsaved]) {
+      const uri = entry.params?.uri;
+      if (typeof uri !== "string" || !within(uri, from)) continue;
+      this.#unsaved.delete(id);
+      changed = true;
+      if (to === undefined) continue;
+      const at = to + uri.slice(from.length);
+      const moved = { ...entry, id: id.replace(uri, at), params: { ...entry.params, uri: at } };
+      this.#unsaved.set(moved.id, moved);
+    }
+    if (changed) for (const listener of [...this.#snapshotListeners]) listener();
+  }
+
+  /** Told of `moveUnsaved` too, which changes no open view. */
+  override subscribeSnapshot(listener: () => void): () => void {
+    this.#snapshotListeners.add(listener);
+    const end = super.subscribeSnapshot(listener);
+    return () => {
+      this.#snapshotListeners.delete(listener);
+      end();
+    };
+  }
+  readonly #snapshotListeners = new Set<() => void>();
+
+  /** The typing kept as `id` goes to the view `ref` opens now, as the one it was made in is no more
+   * (its fragment was removed); false when that one has other fields. */
+  #handOver(ref: ViewRef): boolean {
+    const entry = this.#unsaved.get(ref.id);
+    const type = this.#types(ref.type);
+    const fields = new Set(type?.autosave ? type.fields : []);
+    if (!entry || !Object.keys(entry.fields).every((name) => fields.has(name))) return false;
+    this.#unsaved.set(ref.id, { ...entry, type: ref.type, params: ref.params ?? {} });
+    return true;
+  }
+
+  /** Whoever opens a view whose unsaved typing is kept gets it with that typing, or not at all: a
+   * view opened without it would take its place. */
+  override async open(ref: ViewRef, fields?: Json): Promise<string> {
+    const kept = this.#unsaved.get(ref.id);
+    if (kept && (this.#types(kept.type) || this.#handOver(ref))) {
+      await this.#comeBack(ref.id);
+      if (!this.hub.get(ref.id))
+        throw this.#failures.get(ref.id) ?? new Error(`View "${ref.id}" does not open`);
+      return ref.id;
+    }
+    return super.open(ref, fields);
+  }
+
+  override async resourceChanged(uri: string): Promise<void> {
+    for (const [id, { params }] of this.#unsaved) {
+      const own = params?.uri;
+      // nobody waits for it: its storage may ask for a password first
+      if (typeof own === "string" && within(own, uri)) void this.#comeBack(id);
+    }
+    await super.resourceChanged(uri);
   }
 
   /** View `id` and its copies in slots: those with its params, or all while it is not open itself. */

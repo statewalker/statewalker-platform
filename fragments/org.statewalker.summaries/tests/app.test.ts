@@ -14,7 +14,7 @@ import searchRuntime from "@statewalker/fragment.search";
 import { GetBlock, type Hit, Reindex, Search } from "@statewalker/fragment.search/api";
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import filesRuntime from "@statewalker/system.files";
-import { Delete, WriteFile } from "@statewalker/system.files/api";
+import { Delete, FilesInfo, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import jobs from "@statewalker/system.jobs";
 import { CancelJob, ListJobs } from "@statewalker/system.jobs/api";
@@ -152,6 +152,51 @@ test("an overview: the folders and the files, each with what it is about", async
   ]);
   await expect(c.overview({ uri: "resource://nowhere/x" })).rejects.toThrow("Nothing there");
   await rested();
+}, 60_000);
+
+test("a person reads them: the list of a project, its folders, and the properties of a file", async () => {
+  const { app, on } = await start();
+  await app.call("share", "bob", "viewer");
+  await on();
+  const page = new Subscriber("bob", await app.connect("bob"));
+  const { surfaceId } = await app.runAs("bob", api.ShowAbout, { uri: N });
+  const view = () => page.model(surfaceId);
+  await vi.waitFor(() =>
+    expect(view()).toMatchObject({
+      summary: "A set: house/garden.md, house/roof.md, trips/lisbon.md, list.txt",
+      entries: [
+        { name: "house/", files: "Files with text: 2" },
+        { name: "trips/", summary: "no summary" },
+        { name: "list.txt", summary: "Milk, bread and 12 eggs." },
+      ],
+    }),
+  );
+  await page.act(surfaceId, "open", { uri: `${N}/house`, kind: "folder" });
+  await vi.waitFor(() =>
+    expect((view().entries as { summary: string }[]).map((e) => e.summary)).toEqual([
+      "About Garden plan with a pond",
+      "About Roof repairs in spring",
+    ]),
+  );
+  await page.act(surfaceId, "up");
+  await page.act(surfaceId, "up");
+  await vi.waitFor(() =>
+    expect(view()).toMatchObject({ name: "All projects", up: [], entries: [{ uri: N }] }),
+  );
+  await expect(app.runAs("bob", api.ShowAbout, { uri: "resource://no/x" })).rejects.toThrow(
+    "Nothing there",
+  );
+
+  // the owner's view leads there, a row of a list does not show it, the properties do
+  const owner = new Subscriber("alice", await app.connect("alice"));
+  const { surfaceId: summaries } = await app.run(api.ShowSummaries, {});
+  await owner.act(summaries, "about", { project: N });
+  await vi.waitFor(() => expect(owner.model(api.aboutView("alice"))?.uri).toBe(N));
+  const uri = `${N}/house/roof.md`;
+  const fields = async (detailed: boolean) =>
+    (await app.runAs("bob", FilesInfo, { uris: [uri], detailed })).files;
+  expect(JSON.stringify(await fields(false))).not.toContain("About Roof");
+  expect(JSON.stringify(await fields(true))).toContain('"value":"About Roof repairs in spring"');
 }, 60_000);
 
 test("only what changed is asked again; the same text, wherever it lies, never", async () => {

@@ -3,7 +3,7 @@
 
 import type { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { found, openPicker } from "../../src/shell/picker.js";
 import { fileOf, opened } from "../../src/shell/recent.js";
@@ -241,6 +241,48 @@ it("finds by every word, accents and case aside, a name starting with it first",
   const views = [item("PeerShare Invite"), { ...item("Team"), words: ["invite", "people"] }];
   expect(found(views, "invite").map((i) => i.label)).toEqual(["Team", "PeerShare Invite"]);
   expect(found(views, "peop").map((i) => i.label)).toEqual(["Team"]);
+  // the name itself first; what makes or deletes something never before a name that holds it
+  // (statewalker-platform#1162)
+  const acting = (label: string, ...words: string[]) => ({ ...item(label), words, acts: true });
+  const commands = [acting("Daily Note", "diary"), acting("Delete", "trash"), item("Trash")];
+  const files = [item("old diary.md"), item("diary.md"), item("plan.md", "the diary's folder")];
+  const all = (q: string, more = files) => found(commands, q, more).map((i) => i.label);
+  expect(all("trash", [])).toEqual(["Trash", "Delete"]);
+  expect(all("diary")).toEqual(["diary.md", "old diary.md", "Daily Note", "plan.md"]);
+  expect(all("diary", [])).toEqual(["Daily Note"]);
+});
+
+it("Enter takes the best one, also when it is found last, until another is chosen", async () => {
+  const chosen = vi.fn();
+  const item = (label: string, more = {}) => ({
+    id: label,
+    label,
+    choose: () => chosen(label),
+    ...more,
+  });
+  const title = ["x.files", "Files"] as const;
+  const shown = () =>
+    act(() =>
+      openPicker({
+        title,
+        placeholder: title,
+        items: () => [item("Daily Note", { words: ["diary"], acts: true })],
+        more: async () => [item("diary.md")],
+      }),
+    );
+  workbench();
+  for (const arrow of [false, true]) {
+    shown();
+    const box = await screen.findByPlaceholderText("Files");
+    fireEvent.change(box, { target: { value: "diary" } });
+    await screen.findByRole("option", { name: /diary\.md/ });
+    await waitFor(() =>
+      expect(screen.getByRole("option", { selected: true }).textContent).toBe("diary.md"),
+    );
+    if (arrow) fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "Enter" });
+  }
+  expect(chosen.mock.calls).toEqual([["diary.md"], ["Daily Note"]]);
 });
 
 it("remembers the files last opened, the last one first, per runtime", () => {

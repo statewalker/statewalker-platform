@@ -7,8 +7,8 @@ import {
   XlsxViewer,
   XlsxViewerProvider,
 } from "@extend-ai/react-xlsx";
-import type { DocumentPlace } from "@statewalker/core.sdk/client";
-import { useDocument, useViewState } from "@statewalker/core.shell.browser";
+import { type DocumentPlace, untilMovedOn } from "@statewalker/core.sdk/client";
+import { keysFollow, useDocument, useViewState } from "@statewalker/core.shell.browser";
 import {
   Alert,
   AlertDescription,
@@ -20,8 +20,17 @@ import {
 import { OpenWith } from "@statewalker/system.files/api";
 import { decodeText, parseCsv } from "@statewalker/system.files/csv";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { rowOfLine, workbookOf } from "./csv.js";
+import { foundCells } from "./found-cells.js";
 import {
   currentPage,
   Failed,
@@ -60,6 +69,11 @@ const writes = (e: KeyboardEvent) =>
   !e.altKey &&
   (e.key.length === 1 ? e.key !== " " : ["F2", "Backspace", "Delete"].includes(e.key));
 
+/** The cells that hold what was found, in the colours of the other documents' marks, where rows are
+ * in those of the engine. */
+const FOUND_CELLS =
+  "data-found:[--xlsx-highlight-fill:color-mix(in_srgb,var(--sw-found-nearest)_45%,transparent)] data-found:[--xlsx-highlight-border:1px_solid_var(--sw-found-nearest)]";
+
 /** The workbook to show: the file itself, or the one made of a CSV's rows. */
 function workbook({ name, bytes }: OfficeFile): Book | undefined {
   if (!/\.(csv|tsv)$/i.test(name)) return { bytes };
@@ -74,6 +88,7 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
   const book = useMemo(() => workbook(file), [file]);
   /** What comes after the cells: Tab goes on from there. */
   const after = useRef<HTMLDivElement>(null);
+  const cells = useRef<HTMLDivElement>(null);
   /** The cells have the keys, which came by the keyboard: they say how to leave them. */
   const [keyed, setKeyed] = useState(false);
   /** Someone tried to write in it. */
@@ -113,10 +128,11 @@ function Sheet({ surfaceId, file, t }: { surfaceId: string; file: OfficeFile; t:
           </div>
         }
       >
-        <SheetDocument surfaceId={surfaceId} t={t} rows={book.rows} />
+        <SheetDocument surfaceId={surfaceId} t={t} book={book} cells={cells} />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: it hears what the grid in it lets by */}
         <div
-          className="flex min-h-0 min-w-0 flex-1"
+          ref={cells}
+          className={`flex min-h-0 min-w-0 flex-1 ${FOUND_CELLS}`}
           onDoubleClick={() => setTried(true)}
           onFocus={(e) => setKeyed(e.target.matches(":focus-visible"))}
           onBlur={() => setKeyed(false)}
@@ -170,9 +186,10 @@ function ReadOnlyNote({ t, uri, close }: { t: Translate; uri?: string; close(): 
           <Button
             variant="outline"
             size="sm"
-            onClick={() =>
-              void currentPage()?.run(OpenWith.id, { uri, editor: TEXT_EDITOR }).catch(notify)
-            }
+            onClick={() => {
+              keysFollow();
+              void currentPage()?.run(OpenWith.id, { uri, editor: TEXT_EDITOR }).catch(notify);
+            }}
           >
             {t("sheet.asText")}
           </Button>
@@ -202,19 +219,23 @@ function useSheetZoom(surfaceId: string) {
 function SheetDocument({
   surfaceId,
   t,
-  rows,
+  book,
+  cells,
 }: {
   surfaceId: string;
   t: Translate;
-  rows?: string[][];
+  book: Book;
+  cells: RefObject<HTMLDivElement | null>;
 }) {
+  const { rows } = book;
   const zoom = useSheetZoom(surfaceId);
   const tools = useViewTools(t, { zoom });
   const [leftAt] = useViewState(surfaceId, "zoom", 0);
   const zoomed = useRef(leftAt);
   const setZoom = useRef(zoom.onZoom);
   setZoom.current = zoom.onZoom;
-  const { tabs, activeTabIndex, setActiveTabIndex, highlightRanges } = useXlsxViewer();
+  const { tabs, activeTabIndex, setActiveTabIndex, highlightRanges, clearHighlightedRanges } =
+    useXlsxViewer();
   const names = tabs.map((tab) => tab.name).join("\n");
   // the zoom it was left at, once the engine read the workbook
   const read = tabs.length > 0;
@@ -228,6 +249,11 @@ function SheetDocument({
   show.current = setActiveTabIndex;
   const highlight = useRef(highlightRanges);
   highlight.current = highlightRanges;
+  const unmark = useRef(clearHighlightedRanges);
+  unmark.current = clearHighlightedRanges;
+  /** Stops waiting for the reader to move on from what is marked. */
+  const marked = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => marked.current?.(), []);
   // the sheet it was left on, once the engine read the workbook; before a place asked for
   const [sheet, keepSheet] = useViewState(surfaceId, "sheet", "");
   const wanted = useRef<string | undefined>(sheet);
@@ -248,7 +274,7 @@ function SheetDocument({
     [names, activeTabIndex],
   );
   const goTo = useCallback(
-    ({ sheet, startRow, endRow, startLine, endLine }: DocumentPlace) => {
+    ({ sheet, startRow, endRow, startLine, endLine, found }: DocumentPlace) => {
       const all = names.split("\n");
       const tab = sheet === undefined ? 0 : all.indexOf(sheet);
       // a CSV is found as a text, by its lines
@@ -257,10 +283,18 @@ function SheetDocument({
       if (tab < 0 || (sheet === undefined && !first)) return;
       show.current(tab);
       // shown, and marked, by the engine once it drew the sheet
-      if (first)
-        highlight.current(`'${all[tab]?.replaceAll("'", "''")}'!${first}:${last ?? first}`);
+      if (!first) return;
+      const at = `'${all[tab]?.replaceAll("'", "''")}'!`;
+      const its = found && foundCells(book, sheet, [first, last ?? first], found);
+      cells.current?.toggleAttribute("data-found", !!its?.length);
+      if (its?.length) highlight.current(its.map((cell) => at + cell));
+      else highlight.current(`${at}${first}:${last ?? first}`);
+      marked.current?.();
+      marked.current = cells.current
+        ? untilMovedOn(cells.current, () => unmark.current())
+        : undefined;
     },
-    [names, rows],
+    [names, rows, book, cells],
   );
   useDocument(surfaceId, { tools, outline, goTo: names ? goTo : undefined });
   return null;

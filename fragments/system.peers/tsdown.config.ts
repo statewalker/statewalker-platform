@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/api.ts",
+    "src/l10n/index.ts",
     "src/server.ts",
     "src/host.ts",
     "src/browser.ts",

@@ -60,6 +60,7 @@ import {
   type Translate,
   useAsked,
   useFile,
+  useOutlinePages,
   useViewTools,
   type Zoom,
 } from "@statewalker/fragment.office/frame";
@@ -70,10 +71,11 @@ import type { PageTool } from "../src/api.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
 import { type Engine, newEngine } from "./engine.js";
 import { FindBar } from "./find.js";
+import { FoundLayer, useFound } from "./found.js";
 import { Links } from "./links.js";
 import { Marks, type MarksState, useMarks } from "./marks.js";
 import { type Bookmark, bookmarkAt, flatBookmarks, type Place } from "./targets.js";
-import { PageThumbnail, thumbnailSize } from "./thumbnail.js";
+import { PageThumbnail, PageThumbnails, thumbnailSize } from "./thumbnail.js";
 
 /** The largest file opened (bytes): PDFium holds all of it, and at most 2 GB. */
 const MAX_SIZE = 500 * 1024 * 1024;
@@ -82,6 +84,8 @@ const MAX_PAGES = 20_000;
 /** How long PDFium may take to open a file (ms): a crafted one can keep it busy without end. */
 const OPENING = 30_000;
 const GAP = 16;
+/** What is shown of a page above the words gone to, in its points. */
+const ABOVE = 96;
 const DOCUMENT = "pdf";
 const AUTOMATIC = "automatic" as ZoomLevel;
 
@@ -344,15 +348,22 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
       }),
     [scrolling, zoom, rotate, go, pdf],
   );
+  const found = useFound(engine, pdf);
+  const { show: markFound } = found;
   const goTo = useCallback(
-    ({ page: to }: DocumentPlace) => {
+    ({ page: to, found }: DocumentPlace) => {
       if (!to) return;
       const there = Math.min(to, pdf.pageCount);
-      // the pages are not laid out yet
-      if (from.current) from.current = { ...from.current, page: there, y: 0 };
-      else go({ page: there, y: 0 });
+      const at = (y: number) => {
+        // the pages are not laid out yet
+        if (from.current) from.current = { ...from.current, page: there, y };
+        else go({ page: there, y });
+      };
+      at(0);
+      // what was found further down the page, with some lines above it
+      markFound(there, to === there ? found : undefined, (y) => at(Math.max(0, y - ABOVE)));
     },
-    [go, pdf],
+    [go, pdf, markFound],
   );
   const { zoomLevel } = zoomed;
   const state = useInstanceState(surfaceId);
@@ -405,12 +416,33 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
     [selection],
   );
 
+  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
+  const [thumbnails, setThumbnails] = useState<PageThumbnails>();
+  useEffect(() => {
+    const made = new PageThumbnails(engine, pdf);
+    setThumbnails(made);
+    return () => made.dispose();
+  }, [engine, pdf]);
+  const thumbnail = (i: number) =>
+    thumbnails ? (
+      <PageThumbnail thumbnails={thumbnails} page={pdf.pages[i]} rotation={rotation} />
+    ) : null;
+  const listed = useOutlinePages({
+    t: frameText(t),
+    of: "page",
+    sizes,
+    active: page,
+    onGo: (n) => go({ page: n, y: 0 }),
+    render: thumbnail,
+  });
+  const { pages } = listed;
   const headings = useMemo(() => headingEntries(bookmarks), [bookmarks]);
   const active = headings.ids[asked ?? reading];
   const outline = useMemo(
     () => ({
       entries: headings.entries,
       active,
+      pages,
       go(id: string) {
         const n = headings.ids.indexOf(id);
         const place = bookmarks[n]?.place;
@@ -419,7 +451,7 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
         ask(n);
       },
     }),
-    [headings, active, bookmarks, ask, go],
+    [headings, active, bookmarks, ask, go, pages],
   );
   const own = useMemo<EditorTool[]>(
     () => [
@@ -493,7 +525,6 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
   );
   useDocument(surfaceId, { tools, outline, goTo });
 
-  const sizes = useMemo(() => pdf.pages.map((of) => thumbnailSize(of, rotation)), [pdf, rotation]);
   const renderPage = useCallback(
     ({ pageIndex }: PageLayout) => (
       <Rotate documentId={DOCUMENT} pageIndex={pageIndex}>
@@ -522,13 +553,14 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
             pageIndex={pageIndex}
             className="pointer-events-none"
           />
+          <FoundLayer found={found} documentId={DOCUMENT} page={pageIndex + 1} />
           <SelectionLayer documentId={DOCUMENT} pageIndex={pageIndex} />
           <Links engine={engine} pdf={pdf} documentId={DOCUMENT} pageIndex={pageIndex} onGo={go} />
           <Marks marks={marks} documentId={DOCUMENT} page={pageIndex + 1} />
         </PagePointerProvider>
       </Rotate>
     ),
-    [engine, pdf, go, marks],
+    [engine, pdf, go, marks, found],
   );
 
   return (
@@ -554,9 +586,10 @@ function Pages(p: FileProps & { engine: Engine; pdf: PdfDocumentObject }) {
           onWindow={nothing}
           onGo={(n) => go({ page: n, y: 0 })}
         >
-          {(i) => <PageThumbnail engine={engine} pdf={pdf} index={i} rotation={rotation} />}
+          {thumbnail}
         </Thumbnails>
       ) : null}
+      {listed.drawn}
       <GlobalPointerProvider documentId={DOCUMENT} className="min-w-0 flex-1">
         {/* the pages are placed by the plugin: the browser would follow a clicked link instead */}
         <Viewport

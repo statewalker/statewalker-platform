@@ -94,8 +94,8 @@ test("of its answer, only the ids it was given count, each once, in its order", 
   expect(chosenOf(ids(many).join("\n"), many)).toHaveLength(MAX_CHOSEN);
 });
 
-test("a call of run_command is shown as a call of the command it runs", () => {
-  const named = withCommands(scope(all));
+test("a call of run_command is shown as a call of the command it runs", async () => {
+  const named = await withCommands(scope(all));
   const args = { uri: "resource://notes/a.md" };
   const text = (call: object) => `${RUN} ${JSON.stringify(call)}`;
   const event = (call: object) => ({

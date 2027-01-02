@@ -1,12 +1,14 @@
 // The commands of the summaries. What the files are about is told to each caller as they may read them
 // (overview.ts); the rest is an owner's.
 
-import { type Ctx, command, fail, plainUri, Views } from "@statewalker/core.sdk";
+import { type Ctx, command, fail, isFail, plainUri, Views } from "@statewalker/core.sdk";
 import { noModel } from "@statewalker/system.agents/no-model";
+import { openAbout } from "./about.js";
 import {
   type Choice,
   Overview,
   type ProjectSummaries,
+  ShowAbout,
   ShowSummaries,
   Status,
   Store,
@@ -65,6 +67,10 @@ const trimmed = (all: string[] | undefined, clean: (one: string) => string) => {
   return some.length ? some : undefined;
 };
 
+/** Whose view a command opens: its caller's; the runtime's own work has its own, "". */
+const whose = (ctx: Ctx) =>
+  ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+
 export const commands = () => [
   command(Overview, (ctx, asked) => overview(ctx, asked)),
 
@@ -119,9 +125,22 @@ export const commands = () => [
   }),
 
   command(
+    ShowAbout,
+    async (ctx, { uri }) => {
+      try {
+        return { surfaceId: await openAbout(ctx, whose(ctx), uri) };
+      } catch (e) {
+        if (isFail(e, Overview, "nothing-there")) return fail(ShowAbout, "nothing-there", {});
+        throw e;
+      }
+    },
+    { menu: { menu: "view", icon: "scroll-text" } },
+  ),
+
+  command(
     ShowSummaries,
     async (ctx) => {
-      const user = ctx.caller ? (ctx.runtime.principal({ caller: ctx.caller }).user ?? "") : "";
+      const user = whose(ctx);
       const surfaceId = await ctx
         .get(Views)
         .open({ id: summariesView(user), type: SUMMARIES_TYPE, params: { user } });

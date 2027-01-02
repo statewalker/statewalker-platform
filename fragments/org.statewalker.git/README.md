@@ -10,7 +10,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 | Command | Title | Access | Exposed to | Errors |
 | --- | --- | --- | --- | --- |
 | `show` | Git | read |  | `unknown-project`, `no-project` |
-| `init` | Git: Init | write | agent, mcp | `unknown-project` |
+| `init` | Git: Init | write | agent, mcp | `unknown-project`, `refused` |
 | `status` | Git: Status | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `diff` | Git: Diff | read | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
 | `commit` | Git: Commit | write | agent, mcp | `unknown-project`, `not-a-repository`, `refused` |
@@ -96,6 +96,7 @@ Git for a Project's files: staging, commits, branches, merges and conflicts, pus
 <!-- provides:end -->
 
 - Projects: a command's `project` is a Mount's name (`notes`) or a project's folder inside a Mount, by its URI (`resource://work/apps/site`, a folder with `.project/manifest.json`, or any folder); its `.git` is at that folder, and its files are the folder's. The repository is read and written in git's own layout by webrun-vcs.
+- A folder of the person's computer (a Mount with the backend `page-local` or `local`): the browser lets no page write in a `.git` there, so the workspace keeps the one of a repository made, cloned or imported in it (`system.files`, `ProjectFiles.keepsGit`), and git and the files commands find it in its folder; `init` tells the person. Git on the computer does not see that history: `bundle-export` takes it out as a file that `git clone` reads. A `.git` that a program on the computer made is read there, and a command that writes in it ends with `storage-refused`.
 - A nature, "Git repository": a project whose folder holds `.git` has it; a manifest naming it where the runtime lacks this fragment has the fragment proposed to the owner.
 - The history commands each name their `project` and are exposed to agents and MCP: `status` answers the branch, HEAD and the changed paths with their state; `diff` unified text (`staged`, one `path`); `commit` every change, or `paths` (the caller is the author unless named); `log` (`max`, `path`); `restore` puts `paths` back from the index or a `source` (`staged`); `switch` (`create`; a branch only a remote has is made here, following it) and the branch commands.
 - The index: `stage`, `unstage`, and `commit` with `staged` (what is staged alone) or `amend`. A `status` entry has git's two letters, `staged` and `unstaged`. `discard` puts files back as staged or committed, and deletes new ones as `git clean -fd` does: ignored files and repositories of their own stay. `ignore` adds paths to the project's `.gitignore`.
@@ -177,6 +178,7 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 - `tests/lent-files.test.ts`: the way from the server part to the project's files, by the calls it takes: small files in one, a pack's windows from few blocks, folders asked for once.
 - `tests/mesh.test.ts`: push and pull over HTTPeers through a stand-in `GitMesh` to a peer serving webrun-vcs' `meshGitHandler`; a member's token may not push to main; no mesh, no reach; diverged branches merged; a first pull's files on the change stream.
 - `tests/checkpoints.test.ts`: checkpoints taken, listed and restored (files made since removed, ignored files kept, the restore undone), the project's `.git` untouched as the CLI sees it; an agent's run through the assistant preceded by a checkpoint whose restore undoes what the agent wrote, none with the setting off; an agent's commit only once its person allows it; an agent reaching neither `.git`'s files nor the checkpoints, directly or through its tools.
+- `tests/picked-folder.test.ts`: a folder of the person's computer, whose `.git` the browser protects: its history kept in the workspace, through a commit, a rename, and a bundle out and in; a repository the git CLI made there, read and not written.
 - `tests/projects.test.ts`: a project folder inside a Mount, by its URI (its own `.git`, commit and log, a checkpoint of the folder only); the git nature; the history view listing the folders and going stale when its project's files change.
 - `tests/views.test.ts`: a member's history view, theirs alone, filled as them, its actions run as them (bob's commit refused, alice's seen by the CLI); a project with no repository (a checkpoint, then init); staging and committing, a commit's files, a file's history; what is lost asked for first; a repository in a folder that is no project.
 - `tests/version-folders.test.ts`: a commit, a branch and a tag opened as folders with the files they hold; nobody writes there; a member's hidden paths hidden there too; gone with the repository's mount, or unused for a day; not searched and not exported.

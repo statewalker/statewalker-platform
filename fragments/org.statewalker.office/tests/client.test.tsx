@@ -25,7 +25,7 @@ import { createPortal } from "react-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, start } from "../client/client.js";
 import { OfferedActions, useViewTools } from "../client/frame.js";
-import { type Nodes, sectionStart } from "../client/headings.js";
+import { type Nodes, sectionEnd, sectionStart } from "../client/headings.js";
 import { SHEET_VIEWER, SLIDES_VIEWER } from "../src/api.js";
 import fragment from "../src/index.js";
 import { LABELS, type LabelKey } from "../src/labels.js";
@@ -45,6 +45,7 @@ const book = vi.hoisted(() => {
       for (const draw of drawn) draw();
     },
     highlightRanges: vi.fn(),
+    clearHighlightedRanges: vi.fn(),
   };
   return made;
 });
@@ -97,6 +98,7 @@ vi.mock("@extend-ai/react-xlsx", () => ({
     activeTabIndex: useSyncExternalStore(book.subscribe, () => book.active),
     setActiveTabIndex: book.show,
     highlightRanges: book.highlightRanges,
+    clearHighlightedRanges: book.clearHighlightedRanges,
   }),
   useXlsxViewerZoom: () => ({ zoomScale: 100, setZoomScale() {} }),
 }));
@@ -211,6 +213,17 @@ test("goes to the rows of a CSV a line is in: a field may hold line breaks", asy
   book.highlightRanges.mockClear();
   act(() => told.goTo?.({ startLine: 4, endLine: 6 }));
   expect(book.highlightRanges.mock.calls).toEqual([["'Costs'!2:4"]]);
+  // what was found there: its cells alone, the one that was shown first
+  act(() => told.goTo?.({ startLine: 1, endLine: 6, found: { pattern: "[xy]|two", near: "c,y" } }));
+  expect(book.highlightRanges).toHaveBeenLastCalledWith(["'Costs'!B4", "'Costs'!B2", "'Costs'!B3"]);
+  // until the reader moves on
+  book.clearHighlightedRanges.mockClear();
+  fireEvent.pointerDown(screen.getByText("grid"));
+  fireEvent.pointerDown(screen.getByText("grid"));
+  expect(book.clearHighlightedRanges).toHaveBeenCalledTimes(1);
+  // no more there: the rows, as without it
+  act(() => told.goTo?.({ startLine: 4, endLine: 6, found: { pattern: "gone" } }));
+  expect(book.highlightRanges).toHaveBeenLastCalledWith("'Costs'!2:4");
 });
 
 test("goes to a slide once the first one is drawn, the last one for one there is not", async () => {
@@ -246,8 +259,9 @@ test("the slides are in the View menu, and the slide asked for stays the one rea
   // until the reader scrolls
   fireEvent.wheel(screen.getByText("slides"));
   expect(told.outline?.active).toBe("2");
-  act(() => entry("thumbnails")?.run?.());
   expect(entry("thumbnails")?.pressed).toBe(false);
+  act(() => entry("thumbnails")?.run?.());
+  expect(entry("thumbnails")?.pressed).toBe(true);
   const level = () => entry("zoom")?.value as Extract<ToolValue, { type: "choice" }>;
   act(() => level().set("fit-page"));
   expect(level().is).toBe("fit-page");
@@ -269,6 +283,10 @@ test("a section of a Word document starts at its heading, its notes at the end",
     sectionStart(nodes, key),
   );
   expect(starts).toEqual(["start", 1, 3, "end", "end", undefined]);
+  // each ends at the next heading
+  expect([sectionEnd(nodes, "start"), sectionEnd(nodes, 1), sectionEnd(nodes, 3)]).toEqual([
+    1, 3, 4,
+  ]);
 });
 
 test("a file that cannot be read says so, in the view's language", async () => {

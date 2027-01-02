@@ -151,6 +151,7 @@ import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import peersharePackage from "@statewalker/fragment.peershare/package.json" with { type: "json" };
 import { server as peershareServer } from "@statewalker/fragment.peershare/server";
 import portableText from "@statewalker/fragment.portable-text";
+import portableTextTexts from "@statewalker/fragment.portable-text/l10n";
 import preview from "@statewalker/fragment.preview";
 import previewTexts from "@statewalker/fragment.preview/l10n";
 import reportsRuntime from "@statewalker/fragment.reports";
@@ -181,6 +182,7 @@ import summariesTexts from "@statewalker/fragment.summaries/l10n";
 import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
 import { server as summariesServer } from "@statewalker/fragment.summaries/server";
 import todosRuntime from "@statewalker/fragment.todos";
+import todosTexts from "@statewalker/fragment.todos/l10n";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
 import { server as todosServer } from "@statewalker/fragment.todos/server";
 import typescriptRuntime from "@statewalker/fragment.typescript";
@@ -222,6 +224,7 @@ import l10nTexts from "@statewalker/system.l10n/l10n";
 import members from "@statewalker/system.members";
 import membersTexts from "@statewalker/system.members/l10n";
 import peersRuntime from "@statewalker/system.peers";
+import peersTexts from "@statewalker/system.peers/l10n";
 import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
 import { server as peersServer } from "@statewalker/system.peers/server";
 import s3 from "@statewalker/system.s3";
@@ -323,9 +326,11 @@ export const catalog = newCatalog(
     explorer,
     s3,
     peers,
+    peersTexts,
     fragments,
     markdown,
     portableText,
+    portableTextTexts,
     typescript,
     javascript,
     image,
@@ -371,6 +376,7 @@ export const catalog = newCatalog(
     notes,
     notesExport,
     todos,
+    todosTexts,
     fsmProcess,
     matrix,
     household,

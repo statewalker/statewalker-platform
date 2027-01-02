@@ -17,5 +17,10 @@
   "help.extractions.text": "Un fichier dont le nom finit par .extraction.json nomme des fichiers et décrit ce qu'il faut y trouver : des tableaux et leurs champs, avec un type et une description. Faites un clic droit dessus et choisissez Remplir les tableaux… : vous apprenez d'abord combien de fichiers le modèle doit lire, et environ combien de texte cela fait.\n\nLes tableaux apparaissent dans un dossier à côté, en fichiers Parquet avec une base qui les nomme : une requête, une page de requêtes ou un notebook s'en servent par leur nom. Chaque ligne dit de quel fichier elle vient, _evidence contient les mots exacts derrière chaque valeur, et _files dit où en est chaque fichier.\n\nLe modèle rapide lit chaque texte une fois. Remplissez de nouveau les tableaux après un changement : seuls les fichiers dont le texte a changé sont lus, et seulement pour les champs ajoutés ou reformulés. Avec \"larger\": true, le modèle fort confirme aussi chaque oui et aide là où une réponse échoue aux contrôles.\n\nUne valeur que le fichier ne donne pas reste vide. Une citation juste peut accompagner une valeur fausse : regardez quelques lignes avant de vous y fier.",
   "help.extractions.title": "Tableaux à partir de fichiers",
   "job.fill": "Tableaux à partir de fichiers : {name}",
-  "job.left-out": "Fichiers laissés de côté, car certains de ceux qui peuvent lire les tableaux ne peuvent pas les lire ({count}) :"
+  "job.left-out": "Fichiers laissés de côté, car certains de ceux qui peuvent lire les tableaux ne peuvent pas les lire ({count}) :",
+  "told.begun": "Les tableaux de {name} se remplissent : {files} fichiers à lire.",
+  "told.done": "Les tableaux de {name} sont remplis : {rows} lignes de {files} fichiers.",
+  "told.empty": "Rien trouvé pour : {fields}.",
+  "told.unread": "{count} fichiers n'ont pas pu être lus : la table _files dit pourquoi.",
+  "told.open": "Ouvrir les tableaux"
 }

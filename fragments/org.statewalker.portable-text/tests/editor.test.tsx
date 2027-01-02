@@ -4,7 +4,7 @@
 
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { close, later, opened } from "./opened.js";
 
 const NOTE = "---\ntags: [plan]\n---\n\nTitle\n=====\n\n* a *star*\n\n- [ ] do it\n\n3. third\n";
@@ -179,6 +179,66 @@ test("a key typed in the text runs its tool; in a field only the note's own do",
   expect(tool("reading")?.pressed).toBe(true);
 });
 
+test("the page's keys work on a view in the text; Tab leaves a block that is no text", async () => {
+  const pressed = vi.fn();
+  const note = await opened("before\n\n![costs](costs.chart)\n\nafter\n", {
+    embed: (at: HTMLElement) => {
+      at.innerHTML = "<button>Refresh</button><input aria-label='Cell'>";
+      return () => at.replaceChildren();
+    },
+  });
+  const press = (at: HTMLElement, init: object) => act(async () => fireEvent.keyDown(at, init));
+  const onKey = (e: KeyboardEvent) => {
+    pressed(e.key, (e.target as Element).tagName);
+    if (e.key === "p") e.preventDefault();
+  };
+  addEventListener("keydown", onKey);
+  try {
+    const refresh = await screen.findByRole("button", { name: "Refresh" });
+    // the page took it, so the browser does not print
+    expect(await press(refresh, { key: "p", ctrlKey: true })).toBe(false);
+    expect(await press(refresh, { key: "x" })).toBe(true);
+    await press(screen.getByRole("textbox", { name: "Cell" }), { key: "e", altKey: true });
+    expect(pressed.mock.calls).toEqual([
+      ["p", "DIV"],
+      ["e", "INPUT"],
+    ]);
+  } finally {
+    removeEventListener("keydown", onKey);
+  }
+  const text = screen.getByTestId("pt-editable");
+  const [, chart] = note.value();
+  const on = { path: [{ _key: chart?._key }], offset: 0 };
+  await note.send({ type: "select", at: { anchor: on, focus: on } } as never);
+  // not prevented: the browser goes on with it
+  expect(await press(text, { key: "Tab", code: "Tab" })).toBe(true);
+  expect(await press(text, { key: "Tab", code: "Tab", shiftKey: true })).toBe(true);
+});
+
+test("Ctrl+Enter opens the link the cursor is in; the menu Insert and / after a word offer one", async () => {
+  const open = vi.fn(async () => undefined);
+  const note = await opened("See [the plan](../plan.md) now\n", { open });
+  const text = screen.getByTestId("pt-editable");
+  const [block] = note.value() as { _key: string; children: { _key: string }[] }[];
+  const at = (child: number, offset: number) => {
+    const path = [{ _key: block?._key }, "children", { _key: block?.children[child]?._key }];
+    const point = { path, offset };
+    return note.send({ type: "select", at: { anchor: point, focus: point } } as never);
+  };
+  await at(1, 3);
+  const keys = { key: "Enter", code: "Enter", ctrlKey: true };
+  expect(await act(async () => fireEvent.keyDown(text, keys))).toBe(false);
+  await waitFor(() => expect(open).toHaveBeenCalledWith("resource://p/plan.md", expect.anything()));
+  await at(2, 4);
+  expect(note.tools()).not.toContain("open-link");
+  expect(note.tools()).toContain("link-to");
+  await note.type(" /");
+  const names = () => screen.getAllByRole("option").map((o) => o.textContent);
+  await waitFor(() => expect(names()).toEqual(["Link to a note[[", "Picture or note!["]));
+  await note.type("lin");
+  await waitFor(() => expect(names()).toEqual(["Link to a note[["]));
+});
+
 test("a key typed in a code block's field formats nothing of the note", async () => {
   const { written } = await opened("# Para\n\n```js\none()\n```\n\nlast\n");
   const content = screen.getByRole("textbox", { name: "Code" });
@@ -341,4 +401,24 @@ test("Picture… left with Escape leaves the page as it was; one typed stays", a
   await type("![");
   fireEvent.keyDown(window, { key: "Escape" });
   expect(text()).toContain("![");
+});
+
+test("the head of a kept web page reads as a person's: names, a day, and no mark (#1170)", async () => {
+  document.documentElement.lang = "de";
+  const texts = JSON.stringify({ "property.address": "Adresse", "property.read": "Gelesen am" });
+  const at = "2027-01-02T12:14:53.979Z";
+  const note = `---\ntitle: Stoves\naddress: https://x.org/\nread: ${at}\nmark: a6771242\n---\n\nText.\n`;
+  await opened(note, { texts });
+  const head = screen.getByTestId("pt-properties");
+  expect([...head.querySelectorAll("[data-property] > span")].map((e) => e.textContent)).toEqual([
+    "Title",
+    "Adresse",
+    "Gelesen am",
+  ]);
+  const read = screen.getByLabelText<HTMLInputElement>("Gelesen am");
+  expect(read.value).toContain("2. Januar 2027");
+  fireEvent.focus(read);
+  expect(read.value).toBe(at);
+  fireEvent.blur(read);
+  document.documentElement.lang = "";
 });

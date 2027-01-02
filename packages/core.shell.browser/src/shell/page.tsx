@@ -42,6 +42,7 @@ import {
   cn,
   fileIconName,
   Icon,
+  nameDialogClose,
   PointMenu,
   setAssetBase,
   toast,
@@ -56,6 +57,7 @@ import {
   KeepViewState,
   OpenViewStates,
   PLACE_VIEW,
+  ShowOutline,
   ShowSettings,
   ShowWorkbench,
   YOU_VIEW,
@@ -78,6 +80,7 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import {
+  type ComponentProps,
   createContext,
   useCallback,
   useContext,
@@ -131,8 +134,10 @@ import {
 import { pageVault } from "../vault/index.js";
 import { appPlaces, type DescribedPlaces, inLocale } from "./app-places.js";
 import { applyAppearance, startAppearance } from "./appearance.js";
+import { goToArea } from "./areas.js";
 import { Bell } from "./bell.js";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
+import { InBrowserLanguage } from "./browser-language.js";
 import { keepCentre } from "./centre.js";
 import { type ColumnProps, ColumnRows, NamesColumn } from "./column.js";
 import { pageRegistry } from "./components.js";
@@ -170,7 +175,8 @@ import {
   setFrame,
   useOpen,
 } from "./frame.js";
-import { openLayout } from "./layout.js";
+import { keepKeys } from "./keys-kept.js";
+import { openLayout, soon } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { useLeaving } from "./leaving.js";
 import { LinkToast, useLink } from "./link.js";
@@ -179,6 +185,7 @@ import { onMayWrite, tellRefused, useMemberView } from "./member.js";
 import type { Placed } from "./menus.js";
 import { newViews } from "./new-views.js";
 import { hideOpening, isOpening, keepOpening } from "./opening.js";
+import { isOutline, outlineComes } from "./outline-comes.js";
 import { pageOutlines } from "./outlines.js";
 import { pageTabs } from "./page-tabs.js";
 import { CENTRE, PanelId } from "./panel.js";
@@ -190,6 +197,7 @@ import {
   arrangeAs,
   arrangementOf,
   asViews,
+  bringsFirst,
   centreViews,
   isHere,
   openedBy,
@@ -210,17 +218,19 @@ import { BACK_KEY, FORWARD_KEY, goIn, TabHistory } from "./tab-history.js";
 import { apartFrom, filePath, fileTitle } from "./tab-titles.js";
 import { keptTabs } from "./tabs.js";
 import { Toolbox } from "./toolbox.js";
-import { pageTools } from "./tools.js";
+import { pageTools, panelAt } from "./tools.js";
 import { VaultDialog } from "./vault-dialog.js";
 import type { ChosenZone } from "./view-place.js";
 import { useKeptScroll } from "./view-scroll.js";
 import { viewStates } from "./view-states.js";
 import {
   argsOf,
+  askedHere,
   commandList,
   focusRequest,
   type MenuItem,
   OnlyReadNote,
+  openBehind,
   PAGE,
   PageItems,
   PageTexts,
@@ -344,9 +354,8 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
-type GroupPlace = Side | "main" | "floating";
-function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace {
+/** What `read` says of a group, read again as the page's layout changes. */
+function useGroup<T>(api: DockviewApi, read: () => T): T {
   const subscribe = useCallback(
     (cb: () => void) => {
       const offs = [api.onDidLayoutChange(cb), api.onDidActivePanelChange(cb)];
@@ -356,16 +365,21 @@ function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): Group
     },
     [api],
   );
-  return useSyncExternalStore(subscribe, () => {
+  return useSyncExternalStore(subscribe, read);
+}
+
+/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
+type GroupPlace = Side | "main" | "floating";
+const useGroupPlace = (api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace =>
+  useGroup(api, () => {
     const at = group();
     return at.api.location.type === "grid" ? placeOfGroup(at, pageSides) : "floating";
   });
-}
 
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
  * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
  * key or Shift+F10. */
-function SurfaceTab({
+export function SurfaceTab({
   api,
   containerApi,
   params: made,
@@ -404,36 +418,39 @@ function SurfaceTab({
         {title}
       </span>
       {compact ? null : (
-        <>
-          <button
-            type="button"
-            className="dv-default-tab-action"
-            tabIndex={-1}
-            aria-haspopup="menu"
-            aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              const { left, bottom } = e.currentTarget.getBoundingClientRect();
-              openMenu(api.id, { x: left, y: bottom });
-            }}
-          >
-            <Icon name="chevron-down" plain className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            className="dv-default-tab-action"
-            tabIndex={-1}
-            aria-label="Close"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              api.close();
-            }}
-          >
-            <Icon name="x" plain className="size-3.5" />
-          </button>
-        </>
+        <button
+          type="button"
+          className="dv-default-tab-action"
+          tabIndex={-1}
+          aria-haspopup="menu"
+          aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            const { left, bottom } = e.currentTarget.getBoundingClientRect();
+            openMenu(api.id, { x: left, y: bottom });
+          }}
+        >
+          <Icon name="chevron-down" plain className="size-3.5" />
+        </button>
+      )}
+      {/* the one view at the start is its icon's to hide, a window's row has its own */}
+      {place === "start" || place === "floating" ? null : (
+        <button
+          type="button"
+          // at the end and below it shows on the tab in front, and under the pointer (styles.css)
+          className={cn("dv-default-tab-action", compact && "sw-tab-close")}
+          tabIndex={-1}
+          aria-label={t("tab.closeView", "Close")}
+          title={t("tab.closeView", "Close")}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            api.close();
+          }}
+        >
+          <Icon name="x" plain className="size-3.5" />
+        </button>
       )}
     </div>
   );
@@ -601,12 +618,18 @@ function useFocus(
   show: (id: string, keys: boolean) => void,
   onFile: (tab: string, keys: boolean) => void,
 ) {
-  const latest = useRef<(asked: string, model: unknown) => void>(() => {});
-  latest.current = (asked, model) => {
+  const latest = useRef<(asked: string, model: unknown, own: boolean) => void>(() => {});
+  latest.current = (asked, model, own) => {
     // a view in a slot comes to the front with the view it is in
     const id = pageSurfaces.outermost(asked, (s) => client.model(s));
-    if (!isEditor(id)) return show(id, takesKeys(model));
-    onFile(pageTabs.show(id), takesKeys(model));
+    if (!isEditor(id)) {
+      if (askedHere(model)) outlineComes.use(id);
+      return show(id, takesKeys(model, own));
+    }
+    const tab = pageTabs.show(id);
+    // one an agent opens, or another page, was not asked for here
+    if (askedHere(model)) pageTabs.opened(tab);
+    onFile(tab, takesKeys(model, own));
   };
   useEffect(() => {
     // what was asked before this page showed anything is not asked of it
@@ -614,7 +637,7 @@ function useFocus(
     return client.onChange((id) => {
       const own = id.startsWith(DIALOGS_VIEW_PREFIX);
       const view = own || id === WORKBENCH ? focusRequest(client.model(id), own) : undefined;
-      if (view) latest.current(view, client.model(id));
+      if (view) latest.current(view, client.model(id), own);
     });
   }, [client]);
 }
@@ -668,11 +691,13 @@ function GroupStart({ activePanel, group, containerApi }: IDockviewHeaderActions
 /** Puts a view back in the page, where it would open by itself. */
 const DockBack = createContext<(panelId: string) => void>(() => {});
 
-/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), in a
- * window those that dock it again and close it. */
-function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
+/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), at its end
+ * and below the one that folds the side away, in a window those that dock it again and close it. */
+export function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
   const t = useT();
   const place = useGroupPlace(containerApi, () => group);
+  // one between the documents, or below some of them, is of no side that folds
+  const side = useGroup(containerApi, () => pageSides.at(group.id));
   const dockBack = useContext(DockBack);
   const row = useRef<HTMLDivElement>(null);
   const id = activePanel?.id;
@@ -682,7 +707,7 @@ function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsPr
   );
   if (place === "start")
     return <div ref={row} data-title-tools className="flex h-full items-center pe-1" />;
-  if (place !== "floating" || !activePanel) return null;
+  if (place === "main" || !activePanel) return null;
   const button = (icon: string, label: string, onClick: () => void) => (
     <Button
       variant="ghost"
@@ -696,6 +721,16 @@ function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsPr
       <Icon name={icon} plain />
     </Button>
   );
+  if (place !== "floating")
+    return side !== place ? null : (
+      <div className="flex h-full items-center pe-1">
+        {button(
+          side === "below" ? "chevron-down" : "panel-right-close",
+          t("side.hide", "Hide These Panels"),
+          () => toggleSide(side),
+        )}
+      </div>
+    );
   return (
     <div className="flex h-full items-center gap-0.5 pe-1">
       {button("panel-right-close", t("tab.dock", "Put back in the page"), () =>
@@ -749,16 +784,18 @@ function revealAt(api: DockviewApi, { position }: Spot, dir: TextDirection) {
 }
 
 /** The side a view the application's layout opens is folded at: what stands at the end and below
- * waits for its icon (at the start too, in the assistant's page), unless that side is open already. */
+ * waits for its icon (at the start too, in the assistant's page), unless that side is open already.
+ * So does an Outline that another page opened by itself. */
 function foldsAt(surfaceId: string, zone: string): Side | undefined {
-  if (!pageSurfaces.laidOut().includes(surfaceId)) return undefined;
+  const waits = outlineComes.waits(surfaceId);
+  if (!waits && !pageSurfaces.laidOut().includes(surfaceId)) return undefined;
   const side =
     zone === "aside"
       ? "end"
       : zone === "below"
         ? "below"
         : // its names are in the assistant's column
-          zone === "side" && pageFrame() === "assistant"
+          zone === "side" && (waits || pageFrame() === "assistant")
           ? "start"
           : undefined;
   return side && (pageSides.isFolded(side) || !pageSides.has(side)) ? side : undefined;
@@ -782,15 +819,17 @@ function useAppPlaces(
     appPlaces.settle(told, views);
     newViews.seen(told.map(({ by }) => by));
   }, [client, open, withModel]);
-  /** Enters a place; the first time, or when nothing of it is open, its first view comes. */
+  /** Enters a place; the first time, when nothing of it is open, or when it is in front already, its
+   * first view comes. */
   const enter = (id: string) => {
+    const again = id === appPlaces.front()?.id;
     appPlaces.enter(id);
-    fill();
+    fill(again);
   };
-  const fill = () => {
+  const fill = (again = false) => {
     const has = open.some((panel) => !pageTabs.get(panel) && isHere(client, panel));
     const [first] = appPlaces.commands();
-    if (first && !(has && appPlaces.left(mode)))
+    if (first && bringsFirst({ again, has, left: !!appPlaces.left(mode) }))
       void runCommand(client, WORKBENCH, { command: first });
   };
   const views = () => open.filter((id) => !pageTabs.get(id));
@@ -937,10 +976,23 @@ function Dock({
   dir: TextDirection;
 }) {
   const t = useT();
+  const texts = useContext(PageTexts);
   const [api, setApi] = useState<DockviewApi>();
   const surfaces = useSurfaceIds(mirror);
   const open = usePanels(surfaces);
   const withModel = useWithModel(client, surfaces);
+  // what a screen reader is told as the panels move
+  const said = useMemo(
+    (): ComponentProps<typeof DockviewReact>["messages"] => ({
+      panelOpened: (title) => t("panels.opened", "{title} opened", { title }),
+      panelClosed: (title) => t("panels.closed", "{title} closed", { title }),
+      groupMaximized: (title) => t("panels.maximized", "{title} maximized", { title }),
+      groupRestored: (title) => t("panels.restored", "{title} restored", { title }),
+      groupFloated: (title) => t("panels.floated", "{title} in a window of its own", { title }),
+      groupDocked: (title) => t("panels.docked", "{title} docked", { title }),
+    }),
+    [texts],
+  );
   const places = useAppPlaces(client, open, withModel, mode);
   const ids = shownHere(open, client, (id) => {
     const panel = api?.getPanel(id);
@@ -959,6 +1011,7 @@ function Dock({
   const restored = useRef(false);
   const dock = useRef<HTMLDivElement>(null);
   const bring = (id: string, keys = false) => {
+    outlineComes.shown(id);
     if (pageSurfaces.inColumn(id)) column.set(true);
     const panel = api?.getPanel(id);
     if (appPlaces.on && !panel) {
@@ -981,6 +1034,38 @@ function Dock({
   });
   useReveal(bring);
   useEffect(followWriting, []);
+  useEffect(keepKeys, []);
+  useEffect(
+    () =>
+      api &&
+      outlineComes.connect({
+        api,
+        outlines: pageOutlines,
+        sides: pageSides,
+        runtime: RUNTIME,
+        mayOpen: () =>
+          mode === "desktop" &&
+          pageFrame() === "workbench" &&
+          (!appPlaces.on || appPlaces.commands().includes(ShowOutline.id)),
+        open: () => openBehind(client, ShowOutline.id),
+      }),
+    [api, client, mode],
+  );
+  useEffect(() => pageTabs.onOpened((tab, changes) => outlineComes.opened(tab, changes)), []);
+  // the views the person uses: one they use at its side stays in front
+  useEffect(() => {
+    const element = dock.current;
+    const used = (e: Event) => {
+      const at = e.target as Element;
+      const tab = at.closest(".dv-tab")?.querySelector<HTMLElement>("[data-tab]");
+      outlineComes.use(tab?.dataset.panelId ?? panelAt(at));
+    };
+    const events = ["pointerdown", "keydown"];
+    for (const type of events) element?.addEventListener(type, used, true);
+    return () => {
+      for (const type of events) element?.removeEventListener(type, used, true);
+    };
+  }, []);
 
   const [menu, setMenu] = useState<{ id: string; at: Point }>();
   const openMenu = useCallback((id: string, at: Point) => setMenu({ id, at }), []);
@@ -1276,13 +1361,14 @@ function Dock({
       const folds = was ? undefined : foldsAt(surfaceId, spot.zone ?? pageSurfaces.zone(surfaceId));
       if (!folds) revealAt(api, spot, dir);
       const half = halfOf(api, surfaceId, spot, assistant);
+      const quiet = outlineComes.behind(surfaceId);
       const added = addBeside(
         api,
         () =>
           api.addPanel({
             id,
             ...(half ? { initialWidth: half } : {}),
-            ...(opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
+            ...(quiet || opensBehind(api, surfaceId, spot, fresh) ? { inactive: true } : {}),
             component: "surface",
             title: titleOf(surfaceId, t, client),
             tabComponent: "surface",
@@ -1298,6 +1384,7 @@ function Dock({
         spot,
         dir,
       );
+      if (quiet) outlineComes.arrived(added);
       const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
       const homePanel = homeId ? api.getPanel(homeId) : undefined;
       if (homeWidth && homeInPlace(homePanel) && (id === homeId || (!spot.editor && home)))
@@ -1399,6 +1486,7 @@ function Dock({
     const off = api?.onDidRemovePanel((panel) => {
       if (panel.id === CENTRE || closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home)
         return;
+      outlineComes.closed(panel);
       if (pageTabs.get(panel.id)) pageTabs.close(panel.id);
       else if (client.surface(panel.id)) void client.run(panel.id, { name: "close" });
     });
@@ -1443,6 +1531,7 @@ function Dock({
               floatingGroupDragHandle="tabbar"
               theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
               components={{ surface: SurfacePanel, centre: EmptyCentre }}
+              messages={said}
               tabComponents={{ surface: SurfaceTab, centre: () => <span data-centre /> }}
               prefixHeaderActionsComponent={GroupStart}
               rightHeaderActionsComponent={GroupEnd}
@@ -1652,7 +1741,15 @@ function DockRail({
       icon: icon(id),
       pressed,
       apart: i > 0 && side !== shown[i - 1]?.side,
-      onClick: () => (pressed ? pageSides.fold(side) : bring(id)),
+      onClick: () => {
+        if (pressed) {
+          outlineComes.folds(side);
+          pageSides.fold(side);
+        } else {
+          bring(id);
+          outlineComes.use(id);
+        }
+      },
       onMenu: (at) => openMenu(id, at),
     }),
   );
@@ -1873,7 +1970,15 @@ function Stack({
     const saved = first
       ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
-    const next = stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() });
+    const next = stackFront({
+      ids,
+      seen,
+      active,
+      home,
+      saved,
+      layout: pageSurfaces.laidOut(),
+      behind: isOutline,
+    });
     // the views there at the start open no drawer; of those that come with a place, the one asked for
     // is shown, not the last
     const asked = !!awaited && ids.includes(awaited.id);
@@ -2226,6 +2331,13 @@ const sideIcon = (side: Side, dir: TextDirection) =>
 const useSide = (side: Side) =>
   useSyncExternalStore(pageSides.subscribe, () => pageSides.stateOf(side));
 
+/** The person folds a side, or shows it again. */
+function toggleSide(side: Side) {
+  if (!pageSides.isFolded(side)) outlineComes.folds(side);
+  pageSides.toggle(side);
+  if (!pageSides.isFolded(side)) outlineComes.unfolds(side);
+}
+
 /** Folds a side of the page away, and back; nothing where there is no such side. */
 function SideButton({ side, className }: { side: Side; className?: string }) {
   const t = useT();
@@ -2241,7 +2353,7 @@ function SideButton({ side, className }: { side: Side; className?: string }) {
       aria-label={label}
       aria-pressed={state === "open"}
       title={label}
-      onClick={() => pageSides.toggle(side)}
+      onClick={() => toggleSide(side)}
     >
       <Icon name={sideIcon(side, dir)} className="size-4" />
     </Button>
@@ -2332,7 +2444,7 @@ function usePageItems(): Record<string, Placed[]> {
             icon: sideIcon(side, dir),
             group: "appearance",
             order: 10 + i,
-            onSelect: () => pageSides.toggle(side),
+            onSelect: () => toggleSide(side),
           },
         ]
       : [],
@@ -2385,6 +2497,24 @@ function usePageItems(): Record<string, Placed[]> {
       ...arrangement,
       ...names,
       ...sides,
+      ...(narrow
+        ? []
+        : [
+            {
+              label: t("areas.next", "Next Area"),
+              hint: "F6",
+              group: "history",
+              order: 3,
+              onSelect: () => goToArea(1),
+            },
+            {
+              label: t("areas.previous", "Previous Area"),
+              hint: "Shift+F6",
+              group: "history",
+              order: 4,
+              onSelect: () => goToArea(-1),
+            },
+          ]),
       ...way("back", t("tab.back", "Back"), BACK_KEY, 1),
       ...way("forward", t("tab.forward", "Forward"), FORWARD_KEY, 2),
     ],
@@ -2422,6 +2552,7 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   const texts = wb.texts as Record<string, string> | undefined;
   const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
   const { theme, style, accent } = useLook(client).look;
+  nameDialogClose(texts?.["page.tab.closeView"] ?? "Close");
   // not before the settings are here: until then the page is drawn as this browser kept it
   useEffect(() => {
     if (theme !== undefined) applyAppearance({ theme, style, accent });
@@ -2588,28 +2719,30 @@ async function signedIn(): Promise<void> {
     );
   const signed = await new Promise<SignedIn>((onSignedIn) =>
     root.render(
-      linking ? (
-        <NewDevice
-          given={linking}
-          resumed={pending}
-          current={current}
-          who={person}
-          onSignedIn={onSignedIn}
-        />
-      ) : (
-        <SignIn
-          invited={ended ? undefined : invited}
-          invitation={invitation}
-          ended={ended}
-          current={current}
-          refused={refused}
-          enroll={(invite) => person.enroll(invite)}
-          decline={(invite) => person.decline(invite)}
-          passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
-          addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
-          onSignedIn={onSignedIn}
-        />
-      ),
+      <InBrowserLanguage>
+        {linking ? (
+          <NewDevice
+            given={linking}
+            resumed={pending}
+            current={current}
+            who={person}
+            onSignedIn={onSignedIn}
+          />
+        ) : (
+          <SignIn
+            invited={ended ? undefined : invited}
+            invitation={invitation}
+            ended={ended}
+            current={current}
+            refused={refused}
+            enroll={(invite) => person.enroll(invite)}
+            decline={(invite) => person.decline(invite)}
+            passkey={person.hasPasskeys() ? () => person.openWithPasskey() : undefined}
+            addPasskey={person.hasPasskeys() ? () => person.addPasskey() : undefined}
+            onSignedIn={onSignedIn}
+          />
+        )}
+      </InBrowserLanguage>,
     ),
   );
   root.unmount();
@@ -2631,7 +2764,8 @@ async function startTabs(
   if (kept) pageTabs.restore(kept);
   const free = await pageTabs.tell();
   passOver(pageTabs.asked());
-  if (kept) return await pageTabs.reopen();
+  // a file whose storage is not ready comes later; its tab is there
+  if (kept) return await soon(pageTabs.reopen());
   for (const id of new Set([...first, ...free])) pageTabs.show(id);
 }
 
@@ -2651,7 +2785,11 @@ async function startStates(client: ClientStub) {
     if (document.visibilityState === "hidden") viewStates.tellAll();
   });
   try {
-    const { opened } = (await rt("run", OpenViewStates.id, {})) as { opened: string[] };
+    const answer = (await soon(rt("run", OpenViewStates.id, {}))) as
+      | { opened: string[] }
+      | undefined;
+    if (!answer) return;
+    const { opened } = answer;
     // with what it holds: an object arrives before its values
     const here = () => opened.every((id) => client.surface(id) && client.model(id)?.state);
     if (here()) return;
@@ -2883,7 +3021,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
-  for (const begin of starts) await begin({ run: link.run, content, request, narrow });
+  for (const begin of starts)
+    await soon(Promise.resolve(begin({ run: link.run, content, request, narrow })));
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );
@@ -2973,15 +3112,17 @@ function showFailure(error: unknown) {
   const root = document.getElementById("root") as HTMLElement;
   if (isOpening(root))
     createRoot(root).render(
-      error instanceof NoAccess ? (
-        <AccessEnded />
-      ) : error instanceof Moved ? (
-        <MovedAway note={error.note} />
-      ) : error instanceof Taken ? (
-        <TakenAway away={error.away} />
-      ) : (
-        <Failure error={error} />
-      ),
+      <InBrowserLanguage>
+        {error instanceof NoAccess ? (
+          <AccessEnded />
+        ) : error instanceof Moved ? (
+          <MovedAway note={error.note} />
+        ) : error instanceof Taken ? (
+          <TakenAway away={error.away} />
+        ) : (
+          <Failure error={error} />
+        )}
+      </InBrowserLanguage>,
     );
 }
 

@@ -114,9 +114,12 @@ export const commands = () => [
     const agents = await ready(ctx, Send);
     const { ended, failed, modeNow, ...host } = turnHost(ctx, said);
     const events = await ended(
-      withCommands(ctx)(
+      (await withCommands(ctx))(
         await agents
-          .send(memberOf(ctx), said, progressOf(ctx, stream), { ...host, mode: await modeNow() })
+          .send(memberOf(ctx), said, await progressOf(ctx, stream), {
+            ...host,
+            mode: await modeNow(),
+          })
           .catch(over(failed, why(Send))),
       ),
     );
@@ -134,9 +137,9 @@ export const commands = () => [
     const user = whose(ctx);
     const { ended, failed, modeNow, ...host } = turnHost(ctx, "", undefined, { answering: true });
     const events = await ended(
-      withCommands(ctx)(
+      (await withCommands(ctx))(
         await agents
-          .answer(memberOf(ctx), id, allow, progressOf(ctx, stream), {
+          .answer(memberOf(ctx), id, allow, await progressOf(ctx, stream), {
             ...host,
             mode: await modeNow(),
           })
@@ -272,12 +275,12 @@ export const commands = () => [
     // statewalker/statewalker-root#943); none: the caller's current session
     const { ended, failed, modeNow, ...host } = turnHost(scope, said, thread);
     const events = await ended(
-      withCommands(ctx)(
+      (await withCommands(ctx))(
         await agents
           .send(
             memberOf(scope),
             said,
-            progressOf(ctx, stream),
+            await progressOf(ctx, stream),
             { ...host, mode: await modeNow() },
             ...(thread ? [thread] : []),
           )
@@ -316,7 +319,7 @@ export const commands = () => [
     const { agents } = await agentsOf(ctx);
     if (agents && ctx.caller) {
       const events = await agents.history(memberOf(ctx));
-      return { events: withCommands(ctx)(events) };
+      return { events: (await withCommands(ctx))(events) };
     }
     return { events: [] };
   }),

@@ -1,7 +1,7 @@
 // What the search fragment's panels share: how they ask the runtime as the page's member, their texts
 // filled in, where a section is in its file, and the files an index left out.
 
-import type { ClientContext } from "@statewalker/core.sdk/client";
+import type { ClientContext, FoundText } from "@statewalker/core.sdk/client";
 import {
   Button,
   Collapsible,
@@ -36,6 +36,12 @@ export function wordsPattern(query: string, parts = false): RegExp | undefined {
   if (!marked) return undefined;
   return new RegExp(parts ? marked : `(?<![\\p{L}\\p{N}_])(?:${marked})[\\p{L}\\p{N}_]*`, "giu");
 }
+
+/** What is marked in a text here, for the document it opens to mark there. */
+export const foundAs = (pattern: RegExp | undefined, near: string): { found?: FoundText } =>
+  pattern
+    ? { found: { pattern: pattern.source, flags: pattern.flags.replace("g", ""), near } }
+    : {};
 
 /** The months as English, German and French texts write them, by their first three letters. */
 const MONTHS = [

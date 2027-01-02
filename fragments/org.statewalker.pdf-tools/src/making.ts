@@ -2,7 +2,7 @@
 
 import { type Ctx, nameOf } from "@statewalker/core.sdk";
 import { ID } from "./api.js";
-import { selectedOf, telling as tellingOf } from "./asking.js";
+import { type Done, selectedOf, telling as tellingOf } from "./asking.js";
 import { type Pdf, run, withFreeName } from "./files.js";
 import type { Piece, Report, Task } from "./job.js";
 import { removeEmpty } from "./lend.js";
@@ -16,7 +16,7 @@ export const selected = (ctx: Ctx, kind = /\.pdf$/i, none = "no-selection") =>
 const telling = async <T>(
   ctx: Ctx,
   work: () => Promise<T>,
-  done: (made: T) => Promise<{ text: string; open: string }>,
+  done: (made: T) => Promise<Done>,
 ) =>
   tellingOf(
     ctx,
@@ -46,7 +46,7 @@ export const makeFile = (
   task: Task,
   folder: string,
   stem: string,
-  said: (made: MadeFile) => Promise<string>,
+  said: (made: MadeFile) => Promise<string | { text: string; level?: "warning" }>,
 ) =>
   telling(
     ctx,
@@ -67,7 +67,10 @@ export const makeFile = (
       );
       return made;
     },
-    async (made) => ({ text: await said(made), open: made.uri }),
+    async (made) => {
+      const its = await said(made);
+      return { ...(typeof its === "string" ? { text: its } : its), open: made.uri };
+    },
   );
 
 /** As makeFile: the person is told its pages. */

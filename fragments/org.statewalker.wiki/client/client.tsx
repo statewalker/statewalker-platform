@@ -759,7 +759,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.surface?.({
     match: (id) => id.startsWith(WIKI_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Wiki"),
-    icon: "library",
+    icon: "book-open",
     zone: "main",
   });
 }
