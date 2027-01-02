@@ -33,6 +33,8 @@ import pdfPackage from "@statewalker/fragment.pdf/package.json" with { type: "js
 import { server as pdfServer } from "@statewalker/fragment.pdf/server";
 import portableText from "@statewalker/fragment.portable-text";
 import portableTextTexts from "@statewalker/fragment.portable-text/l10n";
+import svg from "@statewalker/fragment.svg";
+import svgTexts from "@statewalker/fragment.svg/l10n";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import filesRuntime from "@statewalker/system.files";
@@ -84,6 +86,7 @@ export const catalog = newCatalog(
     folderSync,
     git,
     image,
+    svg,
     javascript,
     markdown,
     office,
@@ -103,6 +106,7 @@ export const catalog = newCatalog(
     folderSyncTexts,
     gitTexts,
     imageTexts,
+    svgTexts,
     officeTexts,
     pdfTexts,
     markdownTexts,

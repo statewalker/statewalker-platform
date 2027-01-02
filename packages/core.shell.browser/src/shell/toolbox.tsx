@@ -1,6 +1,7 @@
 // The toolbox of a panel, over its view: the tools of the document it shows (tools.tsx), and its own
 // controls. There is none over a view without tools. Tools that find no room are in its "…" menu:
-// those of the View menu last, and a number or a text, which a menu can't show, never.
+// those of the View menu last, and a number or a text, which a menu can't show, never. A group of
+// them can be pulled out, to stand over the document (palettes-view.tsx).
 
 import type { EditorTool } from "@statewalker/core.sdk/client";
 import {
@@ -13,7 +14,10 @@ import {
 } from "@statewalker/core.ui.view-shadcn";
 import { useCallback, useRef, useState } from "react";
 import { useFitting } from "./fitting.js";
+import { groupOf } from "./palettes.js";
+import { inBar, usePalettes, usePullOut } from "./palettes-view.js";
 import { SelectionTools } from "./selection-tools.js";
+import { ColorValue } from "./tool-color.js";
 import { NumberValue } from "./tool-number.js";
 import { choicesOf, pageTools, titleOfTool, useToolsOf } from "./tools.js";
 import { useT } from "./workbench.js";
@@ -23,18 +27,23 @@ import { useT } from "./workbench.js";
 export function Toolbox({
   panelId,
   tools = pageTools,
+  fixed,
   className,
 }: {
   panelId: string;
+  /** No group of it stands over the document: a phone has no room for that. */
+  fixed?: boolean;
   tools?: typeof pageTools;
   className?: string;
 }) {
   const t = useT();
   const items = useToolsOf(panelId, tools);
   const row = useRef<HTMLDivElement>(null);
+  const { places } = usePalettes(panelId);
   const buttons = (items ?? []).filter(
-    (i) => !i.menuOnly && !(i.value?.type === "text" && !i.value.is),
+    (i) => inBar(i) && !i.inHand && (fixed || !places[groupOf(i)]),
   );
+  const { menu, ...pull } = usePullOut(panelId, buttons);
   // how the document is looked at stays in reach
   const kept = buttons.filter((i) => i.menu === "view");
   const rest = buttons.filter((i) => i.menu !== "view");
@@ -77,7 +86,9 @@ export function Toolbox({
         !buttons.length && "has-[>[data-tool-controls]:empty]:hidden",
         className,
       )}
+      {...(fixed ? {} : pull)}
     >
+      {menu}
       {buttons.length ? (
         <ToolbarRow aria-label={t("tools.label", "Tools")} className="shrink-0 flex-nowrap gap-0.5">
           {(others.length ? shown.filter((tool) => !kept.includes(tool)) : shown).map(button)}
@@ -104,7 +115,7 @@ export function Toolbox({
       {/* no box of its own: the controls follow the tools on their row and go on from the next
           one's start, where a box beside the tools would stack them and leave a gap around these */}
       <div ref={slot} data-tool-controls className="contents *:shrink-0" />
-      <SelectionTools panelId={panelId} tools={tools} />
+      <SelectionTools panelId={panelId} tools={tools} {...(fixed ? { fixed } : {})} />
       {more ? (
         <PointMenu
           label={t("tools.more", "More Tools")}
@@ -133,18 +144,22 @@ export function Toolbox({
 export function ToolItem({
   tool,
   apart,
+  down,
   done,
 }: {
   tool: EditorTool;
   apart?: boolean;
+  /** In a column. */
+  down?: boolean;
   done?(tool: EditorTool): void;
 }) {
   const t = useT();
   const title = titleOfTool(tool, t);
   const { value } = tool;
+  const gap = apart && (down ? "mt-2" : "ms-2");
   if (value)
     return (
-      <span data-fit={tool.id} className={cn("flex shrink-0 items-center", apart && "ms-2")}>
+      <span data-fit={tool.id} className={cn("flex shrink-0 items-center", gap)}>
         {value.type === "choice" ? (
           <ToolbarSelect
             aria-label={title}
@@ -166,6 +181,8 @@ export function ToolItem({
           </ToolbarSelect>
         ) : value.type === "number" ? (
           <NumberValue title={title} value={value} enabled={tool.enabled !== false} />
+        ) : value.type === "color" ? (
+          <ColorValue title={title} value={value} enabled={tool.enabled !== false} />
         ) : (
           // `title` is what it is about: what it says is read by itself
           <span role="status" className="px-1 text-xs text-muted-foreground" title={title}>
@@ -181,7 +198,7 @@ export function ToolItem({
       className={cn(
         "h-7",
         tool.icon && "w-7 text-muted-foreground",
-        apart && "ms-2",
+        gap,
         "aria-pressed:bg-selected aria-pressed:text-primary",
       )}
       title={tool.key ? `${title} (${tool.key})` : title}

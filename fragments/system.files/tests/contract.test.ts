@@ -62,6 +62,7 @@ test("its tokens are those of the API before declare(ID) and core.sdk's schemas"
     "RestoreFromTrash",
     "ShowTrash",
     "TrashChanged",
+    "Picture",
   ];
   const known = tokens.filter(([name]) => !since.includes(name));
   expect(known.map(([name]) => name).sort()).toEqual(

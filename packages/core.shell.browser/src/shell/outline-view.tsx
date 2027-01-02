@@ -3,7 +3,7 @@
 // data: what an editor shows, unsaved typing included, only its page knows (outlines.ts). A document
 // with pages has them in a section of their own, by their thumbnails.
 
-import type { OutlineEntry } from "@statewalker/core.sdk/client";
+import type { DocumentOutline, OutlineEntry } from "@statewalker/core.sdk/client";
 import {
   cn,
   Icon,
@@ -30,10 +30,60 @@ function parentsOf(entries: readonly OutlineEntry[]) {
   return parents;
 }
 
-function Entry({ entry }: { entry: OutlineEntry }) {
+/** What can be done with an entry's part, where its editor can. */
+function Acts({ entry, of }: { entry: OutlineEntry; of: DocumentOutline }) {
+  const t = useT();
+  const { id, label, hidden = false, locked = false } = entry;
+  const act = (icon: string, title: string, run: () => void, pressed?: boolean) => (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={title}
+      aria-pressed={pressed}
+      title={title}
+      // seen on the row pointed at or chosen; what is out of the ordinary always
+      className="flex size-5 items-center justify-center rounded-sm opacity-0 hover:bg-accent group-hover/part:opacity-100 group-data-[active]/part:opacity-100 aria-pressed:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
+      onClick={(e) => {
+        // the row would be gone to
+        e.stopPropagation();
+        run();
+      }}
+    >
+      <Icon name={icon} className="size-3.5" />
+    </button>
+  );
+  const { move, lock, hide } = of;
+  return (
+    <span className="ms-auto flex shrink-0 items-center text-muted-foreground">
+      {move ? act("arrow-up", t("outline.up", "Move Up"), () => move(id, "up")) : null}
+      {move ? act("arrow-down", t("outline.down", "Move Down"), () => move(id, "down")) : null}
+      {lock
+        ? act(
+            "lock",
+            t("outline.lock", "Lock {name}", { name: label }),
+            () => lock(id, !locked),
+            locked,
+          )
+        : null}
+      {hide
+        ? act(
+            hidden ? "eye-off" : "eye",
+            t("outline.hide", "Hide {name}", { name: label }),
+            () => hide(id, !hidden),
+            hidden,
+          )
+        : null}
+    </span>
+  );
+}
+
+function Entry({ entry, of }: { entry: OutlineEntry; of: DocumentOutline }) {
   return (
     <TreeItem value={entry.id}>
-      <TreeItemContent>
+      <TreeItemContent
+        className={cn("group/part", entry.hidden && "text-muted-foreground")}
+        data-active={of.active === entry.id || undefined}
+      >
         <span className="min-w-0 truncate" dir="auto" title={entry.label}>
           {entry.label}
         </span>
@@ -42,11 +92,12 @@ function Entry({ entry }: { entry: OutlineEntry }) {
             {entry.kind}
           </span>
         ) : null}
+        {of.hide || of.lock || of.move ? <Acts entry={entry} of={of} /> : null}
       </TreeItemContent>
       {entry.children?.length ? (
         <TreeGroup>
           {entry.children.map((c) => (
-            <Entry key={c.id} entry={c} />
+            <Entry key={c.id} entry={c} of={of} />
           ))}
         </TreeGroup>
       ) : null}
@@ -145,7 +196,20 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
     <div ref={root} className={cn("flex flex-col gap-2", pages && "min-h-0 overflow-y-auto")}>
       <Tree
         key={shown.panelId}
-        aria-label={t("outline.label", "Outline")}
+        aria-label={
+          shown.value.layers ? t("outline.layers", "Layers") : t("outline.label", "Outline")
+        }
+        onKeyDown={(e) => {
+          // as a block of a text is moved
+          const to = { ArrowUp: "up", ArrowDown: "down" }[e.key] as "up" | "down" | undefined;
+          const { move } = shown.value;
+          const id = (e.target as HTMLElement)
+            .closest("[role=treeitem]")
+            ?.getAttribute("data-value");
+          if (!move || !to || !id || !e.altKey || !e.shiftKey) return;
+          e.preventDefault();
+          move(id, to);
+        }}
         selected={at ? [at] : []}
         expanded={[...parents.keys()].filter((id) => !closed.includes(id))}
         onExpandedChange={(open) =>
@@ -157,7 +221,7 @@ export function OutlineView({ outlines = pageOutlines }: { outlines?: Outlines }
         onActivate={(id) => outlines.go(id)}
       >
         {entries.map((e) => (
-          <Entry key={e.id} entry={e} />
+          <Entry key={e.id} entry={e} of={shown.value} />
         ))}
       </Tree>
       {shown.value.more ? (

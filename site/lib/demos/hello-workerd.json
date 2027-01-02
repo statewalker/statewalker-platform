@@ -176,6 +176,11 @@
               "title": "Outline"
             },
             {
+              "id": "system.workbench/properties",
+              "source": "system.workbench",
+              "title": "Properties"
+            },
+            {
               "id": "system.workbench/settings",
               "source": "system.workbench",
               "title": "Settings"

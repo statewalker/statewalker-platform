@@ -1904,6 +1904,7 @@ export const WELL_KNOWN_VIEWS: readonly string[] = [
   "text",
   "html",
   "thumb",
+  "picture",
   "meta",
   "ast",
   "editor",

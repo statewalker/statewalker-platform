@@ -20,8 +20,10 @@ import { ID as DEVELOPER } from "@statewalker/fragment.developer/api";
 import { ID as DEVELOPMENT } from "@statewalker/fragment.development/api";
 import { ID as DOC_VERSIONS } from "@statewalker/fragment.doc-versions/api";
 import { ID as DOCUMENT_TOOLS } from "@statewalker/fragment.document-tools/api";
+import { ID as DRAWING } from "@statewalker/fragment.drawing/api";
 import { ID as EXTRACTIONS } from "@statewalker/fragment.extractions/api";
 import { ID as FILE_SYNC, ShowSync } from "@statewalker/fragment.file-sync/api";
+import { ID as FLOOR_PLAN } from "@statewalker/fragment.floor-plan/api";
 import { ID as FOLDER_SYNC, ShowPairs } from "@statewalker/fragment.folder-sync/api";
 import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
@@ -49,6 +51,7 @@ import { ShowSites, ID as SITES } from "@statewalker/fragment.sites/api";
 import { ID as SQL_PAGES } from "@statewalker/fragment.sql-pages/api";
 import { ID as SQL } from "@statewalker/fragment.sql-tables/api";
 import { ID as SUMMARIES } from "@statewalker/fragment.summaries/api";
+import { ID as SVG } from "@statewalker/fragment.svg/api";
 import { ShowTodos, ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as TRANSCRIPTS } from "@statewalker/fragment.transcripts/api";
 import { ID as TRANSLATE } from "@statewalker/fragment.translate/api";
@@ -90,6 +93,7 @@ export const kitchenSinkApp: Application = {
     TYPESCRIPT,
     JAVASCRIPT,
     IMAGE,
+    SVG,
     IMAGE_TOOLS,
     DOCUMENT_TOOLS,
     OFFICE,
@@ -135,6 +139,8 @@ export const kitchenSinkApp: Application = {
     REPORTS,
     SUMMARIES,
     EXTRACTIONS,
+    DRAWING,
+    FLOOR_PLAN,
     // notes, todos, processes, Matrix rooms
     NOTES,
     NOTES_EXPORT,

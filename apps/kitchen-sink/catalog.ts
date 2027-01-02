@@ -74,6 +74,10 @@ import documentToolsPackage from "@statewalker/fragment.document-tools/package.j
   type: "json",
 };
 import { server as documentToolsServer } from "@statewalker/fragment.document-tools/server";
+import drawingRuntime from "@statewalker/fragment.drawing";
+import drawingTexts from "@statewalker/fragment.drawing/l10n";
+import drawingPackage from "@statewalker/fragment.drawing/package.json" with { type: "json" };
+import { server as drawingServer } from "@statewalker/fragment.drawing/server";
 import extractionsRuntime from "@statewalker/fragment.extractions";
 import extractionsTexts from "@statewalker/fragment.extractions/l10n";
 import extractionsPackage from "@statewalker/fragment.extractions/package.json" with {
@@ -84,6 +88,8 @@ import fileSyncRuntime from "@statewalker/fragment.file-sync";
 import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import fileSyncPackage from "@statewalker/fragment.file-sync/package.json" with { type: "json" };
 import { server as fileSyncServer } from "@statewalker/fragment.file-sync/server";
+import floorPlan from "@statewalker/fragment.floor-plan";
+import floorPlanTexts from "@statewalker/fragment.floor-plan/l10n";
 import folderSyncRuntime from "@statewalker/fragment.folder-sync";
 import folderSyncTexts from "@statewalker/fragment.folder-sync/l10n";
 import folderSyncPackage from "@statewalker/fragment.folder-sync/package.json" with {
@@ -181,6 +187,8 @@ import summariesRuntime from "@statewalker/fragment.summaries";
 import summariesTexts from "@statewalker/fragment.summaries/l10n";
 import summariesPackage from "@statewalker/fragment.summaries/package.json" with { type: "json" };
 import { server as summariesServer } from "@statewalker/fragment.summaries/server";
+import svg from "@statewalker/fragment.svg";
+import svgTexts from "@statewalker/fragment.svg/l10n";
 import todosRuntime from "@statewalker/fragment.todos";
 import todosTexts from "@statewalker/fragment.todos/l10n";
 import todosPackage from "@statewalker/fragment.todos/package.json" with { type: "json" };
@@ -321,6 +329,7 @@ const summaries = withServer(summariesRuntime, summariesServer, {
 const extractions = withServer(extractionsRuntime, extractionsServer, {
   version: extractionsPackage.version,
 });
+const drawing = withServer(drawingRuntime, drawingServer, { version: drawingPackage.version });
 const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
 const notesExport = withServer(notesExportRuntime, notesExportServer, {
   version: notesExportPackage.version,
@@ -350,6 +359,7 @@ export const catalog = newCatalog(
     typescript,
     javascript,
     image,
+    svg,
     office,
     pdf,
     imageTools,
@@ -391,6 +401,8 @@ export const catalog = newCatalog(
     reports,
     summaries,
     extractions,
+    drawing,
+    floorPlan,
     notes,
     notesExport,
     todos,
@@ -412,6 +424,7 @@ export const catalog = newCatalog(
     markdownTexts,
     typescriptTexts,
     imageTexts,
+    svgTexts,
     officeTexts,
     pdfTexts,
     imageToolsTexts,
@@ -453,6 +466,8 @@ export const catalog = newCatalog(
     reportsTexts,
     summariesTexts,
     extractionsTexts,
+    drawingTexts,
+    floorPlanTexts,
     notesTexts,
     notesExportTexts,
     fsmProcessTexts,
