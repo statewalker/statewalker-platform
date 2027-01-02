@@ -105,6 +105,8 @@ export const RUNTIME_ENTRYPOINT = "RuntimeEntrypoint";
  * runtime forges nothing. */
 export const RUNTIME_SERVICE_METHODS: readonly string[] = [
   "accessCheck",
+  "trusts",
+  "standing",
   "instanceEvent",
   "objectCall",
   "jobStarted",

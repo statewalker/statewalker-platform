@@ -53,9 +53,11 @@ const PASSED = [
   "AUTH_HOST",
   "AUTH_INVITES",
   "AUTH_SETUP",
+  "AUTH_OPEN",
   "AUTH_ARRIVALS",
   "PUBLIC_ORIGIN",
   "RUNTIME_REMOVAL_DAYS",
+  "TRUSTED_PROXIES",
 ];
 
 /** What the operator turns on for code of the workspaces' own, read from this process's
@@ -113,6 +115,9 @@ PORT=8080
 # 1: while nobody has come yet, whoever opens the address first takes a name and keeps the server:
 # they invite the others in Settings > People. Once somebody has come, it does nothing
 AUTH_SETUP=1
+# 1: whoever opens the address may start, without an invite, once the server has its keeper. A keeper
+# trusts them in Settings > People; until then no code of theirs runs here. Not with PRIVATE_NETWORK=1
+AUTH_OPEN=0
 # 1: the owner of a workspace may invite people who have no name here yet
 AUTH_INVITES=0
 # Who may move an application that runs in their browser to this server, running: 1, everybody who
@@ -172,10 +177,14 @@ export async function startServer(
 ): Promise<{ port: number; close(): Promise<void> }> {
   const settings = settingsOf(folder, app);
   builtIn(app);
+  // a workspace asks the addresses its people type: a stranger's would reach what is on this network
+  if (settings.AUTH_OPEN === "1" && settings.PRIVATE_NETWORK === "1")
+    throw new Error("AUTH_OPEN=1 lets strangers in, so PRIVATE_NETWORK has to be 0");
   const release = hold(folder);
   // somebody came by an invite before the host kept its people: it has no first visitor any more
   if (readFileSync(join(folder, "names.txt"), "utf8").trim()) delete settings.AUTH_SETUP;
-  for (const name of SWITCHES) if (settings[name]) process.env[name] = settings[name];
+  // said both ways: where it is off, no fragment runs code of a project (core.host's trust.ts)
+  for (const name of SWITCHES) process.env[name] = settings[name] === "on" ? "on" : "off";
   try {
     const passed = PASSED.flatMap((name) => (settings[name] ? [[name, settings[name]]] : []));
     const host = await cellbHost(

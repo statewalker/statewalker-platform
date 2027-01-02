@@ -14,6 +14,8 @@ import {
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
+import { mayConnect } from "@statewalker/core.sdk/access";
+import { connectionOf } from "@statewalker/fragment.assistant/api";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
 import { isGrantable, mayWrite, namesOf, type ScriptGrant } from "./grant.js";
@@ -105,6 +107,7 @@ async function perform(
   grant: ScriptGrant,
   ask: ActAsk,
   { to, key }: Asked = {},
+  agent?: string,
 ) {
   if (ask[0] === "source") {
     const [, name, its] = ask;
@@ -123,6 +126,11 @@ async function perform(
       );
     if (!command || !isGrantable(command))
       throw new Error(`The command "${target}" is not offered to scripts here`);
+    const outside = connectionOf(command);
+    if (agent && outside !== undefined && !mayConnect(agent, outside))
+      throw new Error(
+        `The conversation of the agent that runs this was not given the connection ${outside}`,
+      );
     const answer = await ctx.runtime.run(
       { id: target } as CommandToken<unknown, unknown>,
       ask[2] ?? {},
@@ -163,19 +171,21 @@ async function onFile(
   return content.bytes();
 }
 
-/** Does what a run of a script of the project at `uri` asks, under `grant`. */
+/** Does what a run of a script of the project at `uri` asks, under `grant`. `agent`: who started it,
+ * when an agent did: it reaches no outside service through a script that its conversation has not. */
 export async function act(
   ctx: Ctx,
   uri: string,
   grant: ScriptGrant,
   ask: ActAsk,
   source?: Asked,
+  agent?: string,
 ): Promise<Answered> {
   const named = ask[0] === "run" ? namedBy(ctx, uri, ask[1], ask[2]) : [];
   const before = await versionsOf(ctx, uri, named);
   let answer: Answered;
   try {
-    answer = { value: await perform(ctx, uri, grant, ask, source) };
+    answer = { value: await perform(ctx, uri, grant, ask, source, agent) };
   } catch (e) {
     answer = { refused: String((e as Error)?.message ?? e) };
   }

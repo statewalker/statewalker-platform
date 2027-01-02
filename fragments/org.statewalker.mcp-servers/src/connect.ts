@@ -18,6 +18,7 @@ import {
   type Resolver,
 } from "@statewalker/ai-environment";
 import { MAX_ANSWER } from "./api.js";
+import { HIDDEN, hide } from "./connections.js";
 import { line, type OutsideTool, toolsOf } from "./tool-schema.js";
 
 /** Where a server is, and the header with its key, when it has one. */
@@ -230,8 +231,18 @@ export const listTools = (way: Way, name: string) =>
     return toolsOf(tools, name);
   });
 
-/** Calls a tool: the text of its answer. What the server says of a failure is its answer too. */
-export const callTool = (way: Way, tool: OutsideTool, args: Record<string, unknown>) =>
+/** What is said of a failure in place of the server's words, where fields are hidden in them. */
+const FAILED =
+  "The server says that the call failed. Its words are not shown: they may hold a field that is hidden in this connection.";
+
+/** Calls a tool: the text of its answer. What the server says of a failure is its answer too. The
+ * fields of `hidden` are in neither: `HIDDEN` for an answer that is no data. */
+export const callTool = (
+  way: Way,
+  tool: OutsideTool,
+  args: Record<string, unknown>,
+  hidden: readonly string[] = [],
+) =>
   connected(way, CALL_TIME, async (client) => {
     let answer: { text: string; failed?: boolean };
     try {
@@ -242,11 +253,14 @@ export const callTool = (way: Way, tool: OutsideTool, args: Record<string, unkno
           toolDefinition: { name: tool.name, inputSchema: tool.input as Tool["inputSchema"] },
         },
       );
-      answer = { text: textOf(result), ...(result.isError === true ? { failed: true } : {}) };
+      const text = textOf(result, hidden);
+      if (result.isError === true) answer = { text: text ?? FAILED, failed: true };
+      else if (text === undefined) return HIDDEN;
+      else answer = { text };
     } catch (e) {
       // the protocol's own errors carry the server's words
       if ((e as Error)?.name !== "ProtocolError") throw e;
-      answer = { text: String((e as Error).message), failed: true };
+      answer = { text: hidden.length ? FAILED : String((e as Error).message), failed: true };
     }
     const text = without(way.key, answer.text);
     return text.length > MAX_ANSWER
@@ -256,16 +270,22 @@ export const callTool = (way: Way, tool: OutsideTool, args: Record<string, unkno
 
 type Content = Awaited<ReturnType<Client["callTool"]>>;
 
-/** A result's texts; what is no text is only named. */
-function textOf(result: Content): string {
+/** A result's texts, without the fields of `hidden`; what is no text is only named. Undefined when a
+ * text is no data, so that nobody knows which fields are in it. */
+function textOf(result: Content, hidden: readonly string[]): string | undefined {
+  const held = hidden.length > 0;
+  const shown = (text: string) => (held ? hide(text, hidden) : text);
   const parts = result.content.map((c) => {
-    if (c.type === "text") return c.text;
-    if (c.type === "resource")
-      return "text" in c.resource ? c.resource.text : `[a file: ${c.resource.uri}]`;
-    if (c.type === "resource_link") return `[a link: ${c.name} ${c.uri}]`;
+    if (c.type === "text") return shown(c.text);
+    if (c.type === "resource" && "text" in c.resource) return shown(c.resource.text);
+    // a name or an address may hold what is hidden
+    if (c.type === "resource") return held ? "[a file]" : `[a file: ${c.resource.uri}]`;
+    if (c.type === "resource_link") return held ? "[a link]" : `[a link: ${c.name} ${c.uri}]`;
     return `[${c.type}: ${c.mimeType}, not shown]`;
   });
-  if (!parts.length && result.structuredContent !== undefined)
-    return JSON.stringify(result.structuredContent);
-  return parts.join("\n\n");
+  // a server gives its data both as such and as a text, which may be one for people
+  const data = result.structuredContent;
+  if (data !== undefined && (!parts.length || parts.includes(undefined)))
+    return shown(JSON.stringify(data));
+  return parts.includes(undefined) ? undefined : parts.join("\n\n");
 }

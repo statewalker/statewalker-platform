@@ -22,6 +22,7 @@ const KEYS = [
   ...new Set([
     ...asked,
     ...errors,
+    ...Object.keys(api.TOOL_ERRORS).map((code) => `error.${code}`),
     "menus.settings.org.statewalker.mcp-servers/show",
     "views.servers",
   ]),

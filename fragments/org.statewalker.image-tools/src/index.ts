@@ -19,7 +19,7 @@ export default defineFragment({
   id: ID,
   title: "Picture Tools",
   requires: [FileContent, L10n, Workbench],
-  bindings: { loader: true },
+  bindings: { loader: "own" },
   // its server part asks for ranges of the files, and gives back what was made
   answer,
   contributes: [

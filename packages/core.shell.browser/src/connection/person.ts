@@ -6,6 +6,7 @@ import { failureOf } from "@statewalker/core.sdk";
 import { passkeyChallenge, passkeyName } from "@statewalker/core.sdk/access/passkey";
 import {
   deviceSubject,
+  ENTER,
   type KeeperAsk,
   type ProofSubject,
   proofOf,
@@ -14,7 +15,8 @@ import {
 import { exportPersonKey, generatePersonKey, type PersonKey } from "@statewalker/httpeers-person";
 import { browserPasskeys, PasskeyError } from "./passkey.js";
 
-/** Who this browser signs in as: the name on this host and the key that opens it. */
+/** Who this browser signs in as: the name on this host and the key that opens it. An empty name: the
+ * host was asked for one (`start`), and its answer did not come. */
 export interface KeptPerson {
   name: string;
   key: PersonKey;
@@ -109,11 +111,20 @@ export interface SignedIn {
   runtime?: string;
   /** They keep the host: they invite others and block them. */
   keeper?: boolean;
+  /** They came by themselves, and no keeper trusts them yet. */
+  visitor?: boolean;
 }
 
 /** The people of the host and the invites that wait, as a keeper sees them. */
 export interface HostPeople {
-  people: { name: string; keeper?: boolean; added: number; seen?: number; blocked?: number }[];
+  people: {
+    name: string;
+    keeper?: boolean;
+    visitor?: boolean;
+    added: number;
+    seen?: number;
+    blocked?: number;
+  }[];
   invites: {
     id: string;
     name: string;
@@ -475,6 +486,14 @@ export function personAt(
             invite,
             label: label(),
           })) as SignedIn,
+      ),
+    /** Starts on an open host, without an invite: with the key kept here, or one made now, whose name
+     * the host makes. */
+    start: () =>
+      become(
+        "",
+        async (key) =>
+          (await prove("/auth/enter", key, "enroll", ENTER, { label: label() })) as SignedIn,
       ),
     /** Takes `name` on a new host that nobody has come to, as its keeper. */
     setUp: (name: string): Promise<SignedIn> =>

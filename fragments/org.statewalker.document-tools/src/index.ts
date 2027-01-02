@@ -19,7 +19,7 @@ export default defineFragment({
   id: ID,
   title: "Document Tools",
   requires: [FileContent, L10n, Workbench],
-  bindings: { loader: true },
+  bindings: { loader: "own" },
   // its server part asks for the text and the pictures, and gives back what was made
   answer,
   contributes: [

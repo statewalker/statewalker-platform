@@ -18,5 +18,6 @@ export * from "./runtime-cell.js";
 export * from "./runtime-views.js";
 export * from "./server-facet.js";
 export * from "./tables.js";
-export { peerOf, tellVisitor } from "./visitor-address.js";
+export * from "./trust.js";
+export { networkOf, peerOf, tellVisitor } from "./visitor-address.js";
 export * from "./workflows.js";

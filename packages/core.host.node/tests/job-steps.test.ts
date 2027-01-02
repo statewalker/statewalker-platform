@@ -25,6 +25,8 @@ import {
   type WorkflowStep,
   workflowOf,
 } from "@statewalker/core.sdk";
+import { mayConnect } from "@statewalker/core.sdk/access";
+import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
 import { s } from "@statewalker/core.sdk/schema";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
@@ -114,6 +116,7 @@ const t = {
   Who: commandToken(`${ID}/who`, {
     title: "Who",
     access: "read",
+    expose: ["agent"],
     input: s.json<{ uri: string }>({ type: "object" }),
     output: s.json<string>({}),
   }),
@@ -164,11 +167,15 @@ const fragment = defineFragment({
     },
     /** Who the step acts as, and what they may do at `resource://<uri>` (a path: a command naming
      * a URI hidden from its caller is refused at the entry). */
-    who: ({ workspace, runtime, caller, job }, uri: string) => ({
-      starter: job.starter,
-      user: caller ? (runtime.principal({ caller }).user ?? null) : null,
-      access: caller ? workspace.require(Access).of({ caller })(`resource://${uri}`) : "runtime",
-    }),
+    who: ({ workspace, runtime, caller, job }, uri: string) => {
+      const { user = null, agent } = caller ? runtime.principal({ caller }) : {};
+      return {
+        starter: job.starter,
+        user,
+        access: caller ? workspace.require(Access).of({ caller })(`resource://${uri}`) : "runtime",
+        ...(agent ? { connections: ["shop", "wiki"].filter((id) => mayConnect(agent, id)) } : {}),
+      };
+    },
   },
   contributes: [
     // the server part as the caller (a job of theirs), and as the runtime
@@ -286,8 +293,14 @@ test("the runtime refuses a step of a job it does not hold, of another fragment,
 }, 60_000);
 
 /** A command run through the edge as `user` (signed in by the development issuer). */
-async function runAs(h: ReturnType<typeof localHost>, user: string, id: string, args: object) {
-  const token = await h.login(user);
+async function runAs(
+  h: ReturnType<typeof localHost>,
+  user: string,
+  id: string,
+  args: object,
+  as = (token: string) => token,
+) {
+  const token = as(await h.login(user));
   const res = await h.fetch(
     new Request("http://local/api/runtime/run", {
       method: "POST",
@@ -371,6 +384,25 @@ test("a step's handle is no token: refused for a command in its step, and dead o
       }),
     );
     expect(res.status).toBe(401);
+  } finally {
+    await h.close();
+  }
+}, 60_000);
+
+test("a job an agent started has the connections its conversation had, and no others", async () => {
+  const h = localHost(catalog);
+  try {
+    const rt = on(h);
+    await rt.create();
+    const as = (token: string) => withConnections(asAgent(token, "assistant"), ["shop"]);
+    const job = (await runAs(h, "alice", t.Who.id, { uri: "w/a.txt" }, as)) as string;
+    await until(async () => (await rt.status("who", job))?.status === "waiting");
+    await rt.run(t.Go, { id: job });
+    await until(async () => (await rt.status("who", job))?.status === "complete");
+    expect((await rt.status("who", job)).output.after).toMatchObject({
+      user: "alice",
+      connections: ["shop"],
+    });
   } finally {
     await h.close();
   }

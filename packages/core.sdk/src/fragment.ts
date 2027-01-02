@@ -212,8 +212,10 @@ export interface InstanceFacets {
 
 /** The host bindings a fragment declares (`Fragment.bindings`). */
 export interface BindingDeclarations {
-  /** A Worker Loader, as `ctx.loader`. */
-  loader?: true;
+  /** A Worker Loader, as `ctx.loader`. `"own"`: for nothing but code that the fragment ships, which
+   * runs for everybody. `true`: for code that people wrote or chose too, which a host runs only for
+   * those it trusts. */
+  loader?: true | "own";
   /** Workflows, each `{ name, class }` (a `WorkflowEntrypoint` exported from the server module),
    * reached by value as `workflowOf(ctx, class)` (workflows.ts). */
   workflows?: readonly WorkflowDeclaration[];
@@ -299,6 +301,11 @@ export function bindingsOf(
   return out;
 }
 
+/** What somebody is to the host: a `keeper` of it (in an application that a keeper owns; the owner,
+ * where nobody keeps the host, as in a browser tab), a `person` whom a keeper let in, or a
+ * `visitor` who came by themselves and whom no keeper trusts yet. */
+export type Standing = "keeper" | "person" | "visitor";
+
 /** What a server method gets first: the instance's own storage and the host's files backends.
  * `D`: the server part's stored state, as declared (`defineServer(methods, { state })`), which
  * types `state`. */
@@ -326,6 +333,10 @@ export interface ServerContext<D = {}> {
    * host has a store for them; undefined otherwise, as for a fragment installed at run time. They
    * are the same for every app runtime and every user: the fragment decides who may do what. */
   bigFiles?: BigFiles;
+  /** What the caller, or the app runtime's owner for its own work, is to the host: for what is the
+   * host's and not one application's, such as `bigFiles`. Undefined for a fragment installed at run
+   * time. */
+  standing?(): Promise<Standing>;
   /** The fragment's Workflows started as the platform's jobs (jobs.ts): recorded in the app
    * runtime's job index as the call's principal's (and agent's), followed and cancelled through
    * the `Jobs` adapter; undefined where `workflows` is. */

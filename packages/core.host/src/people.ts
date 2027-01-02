@@ -6,7 +6,13 @@
 // is then whole: a name that is not on it has no profile, and none is made by asking for it. On a
 // host that had people before this list, each comes on it with their next sign-in.
 
+// On an open host (`AUTH_OPEN`) whoever comes gets a name that is made here, for the key of their
+// browser (`enter`). Such a visitor is not trusted: their code does not run on the host until a
+// keeper says so. Everybody else was brought in by somebody, so they are.
+
 import type { Kv } from "@statewalker/core.sdk";
+import { KEY_PREFIX } from "@statewalker/core.sdk/access";
+import { newName } from "./visitor-names.js";
 
 /** The name of the profile object that holds the list: no person's, which have no colon. */
 export const PEOPLE = "host:people";
@@ -19,6 +25,8 @@ export interface HostPerson {
   /** When they came on the list, and when they last signed in (ms since the epoch). */
   added: number;
   seen?: number;
+  /** They came by themselves, and no keeper trusts them yet. */
+  visitor?: true;
   /** Since when they may not come in. */
   blocked?: number;
 }
@@ -45,7 +53,8 @@ export type KeeperAct =
   | { do: "list" }
   | { do: "invite"; invite: Omit<HostInvite, "by"> }
   | { do: "cancel"; id: string }
-  | { do: "keeper" | "block"; name: string; yes: boolean };
+  | { do: "keeper" | "block"; name: string; yes: boolean }
+  | { do: "trust"; name: string };
 
 /** What an invite of the host says of who takes it. */
 export interface Joining {
@@ -60,6 +69,11 @@ interface Claim {
   name: string;
   person: string;
 }
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** How many new visitors a host takes from one network in an hour, and in all in a day. */
+export const VISITORS = { network: 10, all: 500 };
 
 export class People {
   constructor(private readonly kv: Kv) {}
@@ -117,6 +131,57 @@ export class People {
     return true;
   }
 
+  /** Whether the key `person` may enter from `network` (../visitor-address `networkOf`): the name it
+   * has already, or true, which counts as a new visitor from there; false when too many came. */
+  mayEnter(person: string, network: string, now = Date.now()): string | boolean {
+    const name = this.kv.get<string>(`people/visitor/${person}`);
+    if (name) return name;
+    let all = 0;
+    for (const [k, v] of this.kv.list("people/came/")) {
+      const since = (v as number[]).filter((at) => at > now - DAY);
+      if (since.length) this.kv.put(k, since);
+      else this.kv.delete(k);
+      all += since.length;
+    }
+    const came = this.kv.get<number[]>(`people/came/${network}`) ?? [];
+    if (all >= VISITORS.all) return false;
+    if (came.filter((at) => at > now - HOUR).length >= VISITORS.network) return false;
+    this.kv.put(`people/came/${network}`, [...came, now]);
+    return true;
+  }
+
+  /** Takes the key `person` in as a visitor: the name it has from now on. */
+  enter(person: string, now = Date.now()): string {
+    const kept = this.kv.get<string>(`people/visitor/${person}`);
+    if (kept) return kept;
+    const invited = new Set(this.#invites(now).map((i) => i.name));
+    let name = newName();
+    while (this.#person(name) || invited.has(name)) name = newName();
+    this.kv.put(`people/visitor/${person}`, name);
+    this.#keep({ name, visitor: true, added: now });
+    return name;
+  }
+
+  /** Whether code of `who`'s own runs on the host: a name, or the key of a person as the access
+   * lists hold it (`key:…`). */
+  trusts(who: string): boolean {
+    const name = who.startsWith(KEY_PREFIX)
+      ? this.kv.get<string>(`people/visitor/${who.slice(KEY_PREFIX.length)}`)
+      : who;
+    return name === undefined || !this.#person(name)?.visitor;
+  }
+
+  /** Whether `name` keeps the host now. */
+  keeps(name: string): boolean {
+    const person = this.#person(name);
+    return !!person?.keeper && !person.blocked;
+  }
+
+  /** Whether the host has a keeper: one in a browser tab, or of a single person, has none. */
+  isKept(): boolean {
+    return this.#all().some((p) => p.keeper);
+  }
+
   /** What `name` is here: "unknown" only where the list is whole. */
   standing(name: string): "ok" | "blocked" | "unknown" {
     const person = this.#person(name);
@@ -150,7 +215,8 @@ export class People {
     const before = this.#person(name);
     // blocked meanwhile, they stay so; a first visitor who never got in leaves nothing of theirs
     const known = before?.blocked || (before?.seen && !anew) ? before : undefined;
-    this.#keep({ ...(known ?? { name, added: now }), ...(keeper ? { keeper } : {}) });
+    const { visitor, ...its } = known ?? ({ name, added: now } as HostPerson);
+    this.#keep({ ...its, ...(keeper ? { keeper } : visitor && { visitor }) });
   }
 
   /** An invite a keeper made that waits; undefined for any other. */
@@ -171,12 +237,17 @@ export class People {
     else if (act.do !== "list") {
       const person = this.#person(act.name);
       if (!person) return "unknown";
-      const leaves = act.do === "block" ? act.yes : !act.yes;
+      const leaves = act.do === "keeper" ? !act.yes : act.do === "block" && act.yes;
       if (leaves && keepers.length === 1 && keepers[0]?.name === act.name) return "last";
-      const { keeper, blocked, ...rest } = person;
+      const { keeper, blocked, visitor, ...known } = person;
+      // a keeper is trusted
+      const trusted = act.do === "trust" || (act.do === "keeper" && act.yes);
+      const rest = { ...known, ...(visitor && !trusted && { visitor }) };
       // the links they made would bring them back
       if (leaves) this.#end((i) => i.by === act.name, now);
-      if (act.do === "keeper")
+      if (act.do === "trust")
+        this.#keep({ ...rest, ...(keeper && { keeper }), ...(blocked && { blocked }) });
+      else if (act.do === "keeper")
         this.#keep({
           ...rest,
           ...(blocked ? { blocked } : {}),

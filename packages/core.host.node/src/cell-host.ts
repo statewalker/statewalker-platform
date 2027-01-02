@@ -335,7 +335,8 @@ export function cellHost(
     runtime = project.runtime;
     return runtime;
   });
-  ready.catch(() => {}); // seen by every call that awaits it
+  const started = ready.then(() => undefined);
+  started.catch(() => {}); // seen by every call that awaits it
   const cells = async () => {
     if (closed) throw new Error("The host is closed");
     return ready;
@@ -362,7 +363,7 @@ export function cellHost(
       return (runtime?.env ?? vars) as unknown as Env;
     },
     /** Settles once the runtime is up (every call waits for it by itself). */
-    ready: ready.then(() => undefined),
+    ready: started,
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       call(kind, name, method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */

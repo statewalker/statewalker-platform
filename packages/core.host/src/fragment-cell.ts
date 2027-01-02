@@ -33,6 +33,7 @@ import {
   type ServerContext,
   type ServerInstances,
   type ServerJobs,
+  type Standing,
   type ServerMethods,
   type State,
   scopedWorkflow,
@@ -57,6 +58,7 @@ import { databaseSize, type InstanceParts } from "./parts.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 import { callWorkflow, type FacetCall, type FacetHost } from "./server-facet.js";
+import { CODE_OFF, codeIsOff, folderRefused, isOfHost, noLoader, UNTRUSTED } from "./trust.js";
 
 /** A fragment's server half loaded at run time, in a facet of the instance's supervisor
  * (server-facet.ts; statewalker/statewalker-root#981). */
@@ -255,9 +257,25 @@ export class FragmentCell {
       );
     }
     // Workflows and jobs start from the main instance only (their runs call it back)
+    /** Whether code that people chose is theirs to run here; with `folders`, whether the folders
+     * of this machine are theirs to open (trust.ts). */
+    const trusted = async (folders = false) =>
+      !runtimes ||
+      ((await runtimes
+        .getByName(appRuntime)
+        .call("trusts", [envelope.principal, folders])) as boolean);
+    const loads = fragment?.bindings?.loader === true && this.#bindings.loader;
+    const withheld = loads && (codeIsOff() ? CODE_OFF : (await trusted()) ? undefined : UNTRUSTED);
+    const host = withheld
+      ? { ...this.#bindings, loader: noLoader(withheld), facets: undefined }
+      : this.#bindings;
+    const open = async (spec: FilesSpec) => {
+      if (isOfHost(spec.backend) && !(await trusted(true))) throw folderRefused();
+      return this.#open(spec);
+    };
     const { workflows, facets, ...others } = bindingsOf(
       fragment,
-      this.#bindings,
+      host,
       appRuntime,
       (workflow, ids) => this.#jobs.created(workflow, ids),
     );
@@ -271,12 +289,18 @@ export class FragmentCell {
       // its declared state, over the same kv; checked by core.sdk's validator here, in the host
       state: this.#stateOf(fragmentId, fragment?.server),
       storage: this.#storage,
-      files: (spec) => this.#open(spec),
+      files: open,
       reopen: (spec) => {
         this.#files.delete(JSON.stringify(spec));
-        return this.#open(spec);
+        return open(spec);
       },
-      watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
+      watch: async (spec, onChange) => watchFiles(spec, await open(spec), onChange),
+      standing: async () =>
+        runtimes
+          ? ((await runtimes
+              .getByName(appRuntime)
+              .call("standing", envelope.principal ? [envelope.principal] : [])) as Standing)
+          : "person",
     };
     return (fn as (...a: unknown[]) => unknown)(ctx, ...args);
   }

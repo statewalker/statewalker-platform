@@ -29,7 +29,7 @@ export async function passkeyCheck(browser: Browser) {
   });
   const blank = localHost(catalog, {
     data: mkdtempSync(`${tmpdir()}/notes-setup-`),
-    env: { AUTH_DEV: "0", AUTH_SETUP: "1" },
+    env: { AUTH_DEV: "0", AUTH_SETUP: "1", AUTH_OPEN: "1" },
   });
   const newServer = await servePage(app, 0, blank.fetch, async (name, kind, token) => {
     const port = (await blank.connectWith(token, name, kind)) as MessagePort;
@@ -139,6 +139,7 @@ export async function passkeyCheck(browser: Browser) {
     await first.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
     const second = await person();
     await second.page.goto(there);
+    await second.page.getByRole("button", { name: "I Have an Invite Link" }).click();
     await second.page.getByLabel("Invite link").waitFor();
     assert.equal(await second.page.getByLabel("Your name").count(), 0);
     await first.page.keyboard.press("Control+,");
@@ -157,6 +158,27 @@ export async function passkeyCheck(browser: Browser) {
     await second.page.getByRole("button", { name: "Create a Passkey" }).click();
     await second.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
     console.log("   the first visitor of a new server keeps it, and invites the next one");
+
+    // it is open (statewalker/statewalker-root#1359): whoever comes starts, and is trusted later
+    const visitor = await person();
+    await visitor.page.goto(there);
+    const begin = visitor.page.getByRole("button", { name: "Start", exact: true });
+    await begin.waitFor();
+    await shot(visitor.page, "start");
+    await begin.click();
+    await visitor.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    await visitor.page.reload();
+    await visitor.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    await first.page.reload();
+    await first.page.getByRole("menuitem", { name: "Menu", exact: true }).waitFor();
+    await first.page.keyboard.press("Control+,");
+    await first.page.getByRole("button", { name: "People" }).first().click();
+    await first.page.getByText("came without an invite").waitFor();
+    await first.page.getByRole("button", { name: /^Trust / }).click();
+    await shot(first.page, "trust");
+    await first.page.getByRole("button", { name: /^Trust [a-z]+-[a-z]+-\d{4}$/ }).click();
+    await first.page.getByText("came without an invite").waitFor({ state: "detached" });
+    console.log("   somebody without an invite starts there, and its keeper trusts them");
   } finally {
     for (const context of contexts) await context.close();
     server.close();

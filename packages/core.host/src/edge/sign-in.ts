@@ -12,6 +12,8 @@
 //   POST /auth/decline  { invite } -> { state }
 // A new host (AUTH_SETUP) has nobody who could invite: its first visitor takes a name and keeps it.
 //   POST /auth/setup    { name, person, challenge, signature } -> { name, token, keeper }
+// An open host (AUTH_OPEN) takes whoever comes, and makes their name: the key's own, when it has one.
+//   POST /auth/enter    { person, challenge, signature } -> { name, token, visitor }
 // What a keeper asks of the host's people is ./people. Signing in answers with `keeper: true` to one.
 // A person's devices, each with a key of its own, and their passkeys are ./devices.
 // The profile of a name holds its person's public key, and which challenges and invites were used
@@ -20,6 +22,7 @@
 
 import { AuthError, levelOf, type Role } from "@statewalker/core.sdk/access";
 import {
+  ENTER,
   isUserName,
   type ProofSubject,
   provedBy,
@@ -35,7 +38,7 @@ import {
   readChallenge,
   readInvite,
 } from "@statewalker/core.sdk/access/tokens";
-import { type EntryReply, type Env, PEOPLE } from "../index.js";
+import { type EntryReply, type Env, networkOf, PEOPLE } from "../index.js";
 import { jsonOf, TooLong } from "./body.js";
 import { BLOCKED, DEVICE_ROUTES, devices } from "./devices.js";
 import { PEOPLE_ROUTE, people } from "./people.js";
@@ -80,6 +83,9 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
   // blocked within the hour their token lasts: they bring nobody in
   if ((await env.PROFILE.getByName(PEOPLE).call("hostStanding", [by])) === "blocked")
     return { error: BLOCKED, status: 403 };
+  // who is brought in is trusted
+  if (!(await env.PROFILE.getByName(PEOPLE).call("hostTrusts", [by])))
+    return { error: "Only people whom a keeper of this server trusts invite others", status: 403 };
   const body = (await jsonOf(request).catch(notLong)) as Record<string, unknown> | undefined;
   const { runtime, name, role, days = DAYS } = body ?? {};
   if (typeof runtime !== "string" || !runtime) return { error: "invite: runtime", status: 400 };
@@ -107,14 +113,22 @@ async function make(request: Request, env: Env, secret: string, enter: Enter): P
 }
 
 /** What the runtime of an invite keeps of it; undefined when it has none, or is gone, or when it
- * waits and who made it is blocked: they bring nobody in. */
+ * waits and who made it is blocked, or not trusted: they bring nobody in. */
 const recordOf = async (env: Env, { id, runtime }: Invite) => {
   if (runtime === undefined) return undefined;
   const kept = await env.RUNTIME.getByName(runtime).call("inviteOf", [id]);
   if (kept?.state !== "waiting") return kept;
-  const by = await env.PROFILE.getByName(PEOPLE).call("hostStanding", [kept.by]);
-  return by === "blocked" ? undefined : kept;
+  const hosts = env.PROFILE.getByName(PEOPLE);
+  if ((await hosts.call("hostStanding", [kept.by])) === "blocked") return undefined;
+  return (await hosts.call("hostTrusts", [kept.by])) ? kept : undefined;
 };
+
+/** Whether whoever comes may start here: not before the host has its keeper, whose place they would
+ * take. */
+export const isOpen = async (env: Env): Promise<boolean> =>
+  !!env.AUTH_SECRET_KEY &&
+  env.AUTH_OPEN === "1" &&
+  !(env.AUTH_SETUP === "1" && (await env.PROFILE.getByName(PEOPLE).call("hostIsEmpty", [])));
 
 /** The profile that answers for every name nobody has: always empty. No person's name has a colon. */
 const NOBODY = "host:nobody";
@@ -131,7 +145,7 @@ const SET_UP = "This server has its keeper already: ask them for an invite";
 const REFUSED = "This key does not open that name here";
 
 const ROUTES = [
-  ...["challenge", "sign-in", "setup", "enroll", "invite", "invited", "decline"].map(
+  ...["challenge", "sign-in", "setup", "enter", "enroll", "invite", "invited", "decline"].map(
     (r) => `/auth/${r}`,
   ),
   PEOPLE_ROUTE,
@@ -209,7 +223,15 @@ export async function signIn(
     const seen = await hosts.call("hostSeen", [name]);
     if (!seen) return { error: BLOCKED, status: 403 };
     const token = issueToken(secret, name, { person: who });
-    return { value: { name, token, ...(seen.keeper ? { keeper: true } : {}), ...more } };
+    return {
+      value: {
+        name,
+        token,
+        ...(seen.keeper ? { keeper: true } : {}),
+        ...(seen.visitor ? { visitor: true } : {}),
+        ...more,
+      },
+    };
   };
   try {
     // where the list of people is whole, another name is nobody's (../people)
@@ -249,6 +271,28 @@ export async function signIn(
       const given = { id: `setup:${id}`, expires, recover: false };
       const taken = await profile.call("enroll", [person, given, text("label")]);
       if (taken !== "enrolled") return { error: SET_UP, status: 409 };
+      return await signedIn(name);
+    }
+    if (route === "/auth/enter") {
+      if (!(await isOpen(env)))
+        return { error: "This server lets nobody in without an invite", status: 403 };
+      const { id, expires } = await proven("enroll", ENTER);
+      // before the key is asked about, which makes its profile
+      const network = networkOf(request.headers, env.TRUSTED_PROXIES);
+      if (!(await hosts.call("hostMayEnter", [person, network])))
+        return {
+          error: "Many new people came from your network, or to this server. Try again later",
+          status: 429,
+        };
+      const of = await nameOfKey(env, person);
+      const name = of ?? (await hosts.call("hostEnter", [person]));
+      const profile = env.PROFILE.getByName(name);
+      if (of === undefined) {
+        const given = { id: `enter:${id}`, expires, recover: false };
+        const taken = await profile.call("enroll", [person, given, text("label")]);
+        if (taken !== "enrolled") return { error: STALE, status: 422 };
+      } else if (!(await profile.call("personOf", [person]))) return { error: STALE, status: 422 }; // it was removed there
+      if (!(await profile.call("spend", [id, expires]))) throw new AuthError(401, REFUSED);
       return await signedIn(name);
     }
     if (route === "/auth/enroll") {
