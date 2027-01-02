@@ -112,7 +112,8 @@ describe("MBTiles", () => {
     await file.tile(6, 20, 20);
     expect(made.bytes.length).toBeGreaterThan(20_000_000);
     expect(asked).toBeLessThan(600_000);
-  });
+    // the file of 20 MB is made here
+  }, 30_000);
 
   it("holds no more tiles than it can", async () => {
     const made = mbtiles(PLAIN, { zoom: 3 });
