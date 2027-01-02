@@ -6,6 +6,7 @@ import {
   type Ctx,
   OF_MEMBERS,
   type PlaceView,
+  placeCommands,
   placesIn,
   type Registry,
   type SavedPerspective,
@@ -127,7 +128,9 @@ export function viewsIn(
 ): ApplicationPlace[] {
   const known = new Set(viewCommands(registry));
   const named = places.map((place) => only(place, known));
-  return placesIn(named, registry, without).map((place) => only(place, known));
+  return placesIn(named, registry, without)
+    .map((place) => only(place, known))
+    .map((place) => ({ ...place, views: place.views.filter((v) => placeCommands(v).length) }));
 }
 
 /** `shown` with the places of `all` that have no view now: one may be put there. */

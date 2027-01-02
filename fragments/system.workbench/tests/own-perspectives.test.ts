@@ -215,7 +215,7 @@ test("what reaches other people's pages is checked, and nobody fills the store",
   const group = { title: "Both", icon: "link", tabs: [at("notes")], takes: ["trash"] };
   const places = [
     // a tag that commands have which open no view
-    { title: "Spy", views: [], takes: ["trash", "appearance"] },
+    { title: "Spy", views: [{ ...group, tabs: [] }], takes: ["trash", "appearance"] },
     {
       id: "desk",
       title: "Desk",
