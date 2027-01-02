@@ -3800,6 +3800,9 @@ export class RuntimeCell {
     // the owner holds the runtime by name: their entry is never a key
     const principal =
       level && who !== this.config.owner ? await this.#principalFor(who) : undefined;
+    // a key that has no name here may come by itself later, as a visitor
+    if (level === "admin" && who.startsWith(KEY_PREFIX) && !this.config.people?.[who])
+      throw new AuthError(403, "An owner is added by the name they have here, not by their key");
     // an owner installs code, opens addresses and moves the application
     if (principal && level === "admin" && !(await this.#trusts(principal)))
       throw new AuthError(403, `${who} can be an editor or a viewer here. ${VISITOR_ROLE}`);

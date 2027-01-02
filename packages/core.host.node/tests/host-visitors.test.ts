@@ -227,12 +227,16 @@ it("makes a visitor no owner of somebody else's application, by name or by key",
   const { name } = (await enter(mine)).body;
   const share = (who: string, role: string) =>
     post("/runtimes/ann/one/api/share", { args: [who, role] }, token);
-  for (const who of [name, `key:${mine.id}`]) {
-    const refused = await share(who, "owner");
-    expect(refused.status).toBe(403);
-    expect(refused.body.error.message).toMatch(/can be an editor or a viewer/);
-  }
+  const refused = await share(name, "owner");
+  expect(refused.status).toBe(403);
+  expect(refused.body.error.message).toMatch(/can be an editor or a viewer/);
+  // a key that has not entered yet may do so later
+  const late = `key:${(await key()).id}`;
+  expect((await share(late, "editor")).status).toBe(200);
+  expect((await share(late, "owner")).status).toBe(403);
   expect((await share(name, "editor")).status).toBe(200);
+  // the same person, by the key that the list has for them
+  expect((await share(`key:${mine.id}`, "owner")).status).toBe(403);
   await asks("ann", ann, "trust", name);
   expect((await share(name, "owner")).status).toBe(200);
 });
