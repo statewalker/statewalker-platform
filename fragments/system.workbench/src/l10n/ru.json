@@ -153,7 +153,7 @@
   "page.link.offline.text": "То, что вы видите, могло устареть, а изменения нельзя сохранить, пока он не вернётся. Страница переподключится сама.",
   "page.link.retry": "Повторить",
   "page.panel.explorer": "Проводник",
-  "page.panel.properties": "Свойства",
+  "page.panel.properties": "Свойства файла",
   "page.panel.storages": "Хранилища S3",
   "page.panel.files": "Панель {n}",
   "page.panel.breadcrumb": "Путь",

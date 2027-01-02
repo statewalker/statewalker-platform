@@ -154,7 +154,7 @@
   "page.link.offline.text": "قد يكون ما تراه قديمًا، ولا يمكن حفظ التغييرات حتى يعود. تعيد هذه الصفحة الاتصال تلقائيًا.",
   "page.link.retry": "إعادة المحاولة",
   "page.panel.explorer": "المستكشف",
-  "page.panel.properties": "الخصائص",
+  "page.panel.properties": "خصائص الملف",
   "page.panel.storages": "مخازن S3",
   "page.panel.files": "اللوحة {n}",
   "page.panel.breadcrumb": "مسار التنقل",

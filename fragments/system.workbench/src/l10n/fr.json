@@ -153,7 +153,7 @@
   "page.link.offline.text": "Ce que vous voyez n'est peut-être plus à jour, et les modifications ne peuvent pas être enregistrées avant son retour. Cette page se reconnecte d'elle-même.",
   "page.link.retry": "Réessayer",
   "page.panel.explorer": "Explorateur",
-  "page.panel.properties": "Propriétés",
+  "page.panel.properties": "Propriétés du fichier",
   "page.panel.storages": "Stockages S3",
   "page.panel.files": "Panneau {n}",
   "page.panel.breadcrumb": "Fil d'Ariane",

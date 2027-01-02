@@ -25,7 +25,10 @@ const REMEMBERED = 20;
 export const visible = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) ?? true;
 export const takes = (e: Element) => e.isConnected && !e.matches(":disabled") && visible(e);
 export const tabbed = (root: Element) =>
-  [...root.querySelectorAll<HTMLElement>(TABBED)].filter((e) => e.tabIndex >= 0 && visible(e));
+  [...root.querySelectorAll<HTMLElement>(TABBED)].filter(
+    // (an editor's text has the index -1, and Tab goes to it)
+    (e) => (e.tabIndex >= 0 || e.matches('[contenteditable="true"]:not([tabindex])')) && visible(e),
+  );
 const lost = () => {
   const now = document.activeElement;
   return !now || now === document.body;
@@ -36,17 +39,27 @@ interface Place {
   panel: Element | null;
   /** Where it stood among what Tab goes to in its panel. */
   index: number;
+  /** What it said. */
+  name: string;
 }
 
+const nameOf = (e: Element) => e.getAttribute("aria-label") ?? e.textContent ?? "";
+
 /** What takes the keys that `from` lost: undefined when nothing here can. */
-function heir({ element, panel, index }: Place, before: readonly Place[]): HTMLElement | undefined {
+function heir(
+  { element, panel, index, name }: Place,
+  before: readonly Place[],
+): HTMLElement | undefined {
   if (panel?.isConnected && visible(panel)) {
     const all = tabbed(panel);
-    // a button that can't be pressed any more (Add, its field empty again)
-    if (element.isConnected) {
+    // a button that can't be pressed any more (Add, its field empty again), perhaps drawn anew
+    const stands = element.isConnected
+      ? element
+      : name && [...panel.querySelectorAll("button:disabled")].find((e) => nameOf(e) === name);
+    if (stands) {
       const field = all.findLast(
         (e) =>
-          e.matches(TEXT) && e.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
+          e.matches(TEXT) && e.compareDocumentPosition(stands) & Node.DOCUMENT_POSITION_FOLLOWING,
       );
       if (field) return field;
     }
@@ -70,22 +83,28 @@ export function keepKeys(): () => void {
     const index = panel ? tabbed(panel).indexOf(element) : 0;
     places = [
       ...places.filter((p) => p.element !== element && p.element.isConnected),
-      { element, panel, index: Math.max(index, 0) },
+      { element, panel, index: Math.max(index, 0), name: nameOf(element) },
     ].slice(-REMEMBERED);
   };
   const give = () => {
     timer = undefined;
     const last = places.at(-1);
-    if (!byKeys || !last || !lost() || takes(last.element)) return;
+    if (!byKeys || !last || !lost()) return;
+    // moved in its list, as what is done is: it lost them on the way
+    if (takes(last.element)) return last.element.focus({ preventScroll: true });
     const to = heir(last, places.slice(0, -1));
     if (to) return to.focus({ preventScroll: true });
     // a tab closed, and what came to the front never had them
     const front = document.querySelector<HTMLElement>(`.dv-active-group ${PANEL}`);
     if (front?.dataset.panelId) focusIn(document.body, front.dataset.panelId);
   };
-  const watcher = new MutationObserver(() => {
+  const watcher = new MutationObserver((changes) => {
     const last = places.at(-1);
-    if (timer !== undefined || !byKeys || !last || !lost() || takes(last.element)) return;
+    const moved = () =>
+      lost() &&
+      changes.some((c) => [...c.removedNodes].some((n) => last && n.contains(last.element)));
+    // (a browser takes them from a disabled button only when it draws next: `give` asks if they are)
+    if (timer !== undefined || !byKeys || !last || (takes(last.element) && !moved())) return;
     timer = setTimeout(give, WAITS);
   });
   watcher.observe(document.body, {
