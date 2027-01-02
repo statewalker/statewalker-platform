@@ -58,6 +58,14 @@ export function aiRefusal(
     : `This visitor used what one may of the model in a day: ${today} of ${grant.visitor} tokens`;
 }
 
+/** The tokens that are left for `asker`. */
+export function aiLeft(ctx: Ctx, grant: AiGrant | undefined, asker: Asker | undefined): number {
+  const left = (grant?.tokens ?? 0) - aiUsed(ctx).tokens;
+  if (!asker || grant?.visitor === undefined) return left;
+  const today = ctx.state.map("aiVisits").get(`${dayNow()}/${asker.who}`) ?? 0;
+  return Math.min(left, grant.visitor - today);
+}
+
 /** Whether it is `asker` alone who may not ask now: another one still may. */
 export const aiRefusesOnly = (ctx: Ctx, grant: AiGrant | undefined, asker: Asker | undefined) =>
   !!aiRefusal(ctx, grant, asker) && !aiRefusal(ctx, grant, undefined);

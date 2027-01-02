@@ -8,8 +8,15 @@ import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Connection, ID } from "../src/api.js";
-import { addressOf, askSource, sourcesOf, under, withSource } from "../src/sources.js";
-import { SITE, start, undo, vaultPage } from "./app.js";
+import {
+  addressOf,
+  askSource,
+  askTransaction,
+  sourcesOf,
+  under,
+  withSource,
+} from "../src/sources.js";
+import { AskDatabase, SITE, start, undo, vaultPage } from "./app.js";
 
 const inWorkerd = test.runIf(testHost === "workerd");
 const KEY = "k3y-of-the-owner";
@@ -204,6 +211,69 @@ test("why a database refused is told, without the key", async () => {
   await expect(why(() => new Response("x".repeat(11_000_000)))).rejects.toThrow(/too long/);
 });
 
+test("a transaction: all statements or none, in each protocol", async () => {
+  const cell = { cols: [{ name: "n" }], rows: [[{ type: "integer", value: "3" }]] };
+  const batch = (step_results: unknown[], step_errors: unknown[] = []) => ({
+    results: [{ type: "ok", response: { type: "batch", result: { step_results, step_errors } } }],
+  });
+  const ok = { cols: [], rows: [] };
+  const answers: Record<string, unknown> = {
+    "https://db.turso.io/v2/pipeline": batch([ok, ok, cell, ok, null]),
+    "https://d1.example.org/x/query": {
+      success: true,
+      result: [{ results: [] }, { results: [{ n: 3 }] }],
+    },
+    "https://api.eu.neon.tech/sql": { results: [{ rows: [] }, { rows: [{ n: 3 }] }] },
+  };
+  const { asked, fetching } = network(({ url }) => Response.json(answers[url] ?? {}));
+  const ask = (to: object, key: string) =>
+    askTransaction(
+      "shop",
+      { kind: "database", key: true, ...to } as never,
+      key,
+      [
+        { sql: ["delete from a where b = ", ""], values: ["x"] },
+        { sql: ["select 3 as n"], values: [] },
+      ],
+      fetching,
+    );
+  const turso = { protocol: "libsql", url: "https://db.turso.io/" };
+  expect(await ask(turso, KEY)).toEqual([[], [{ n: 3 }]]);
+  const { steps } = JSON.parse(asked[0]?.body ?? "").requests[0].batch;
+  expect(steps.map((s: { stmt: { sql: string } }) => s.stmt.sql)).toEqual([
+    "begin immediate",
+    "delete from a where b = ?",
+    "select 3 as n",
+    "commit",
+    "rollback",
+  ]);
+  // each runs only after the one before it did
+  expect(steps.slice(1, 4).map((s: { condition: unknown }) => s.condition)).toEqual(
+    [0, 1, 2].map((step) => ({ type: "ok", step })),
+  );
+  expect(await ask({ protocol: "d1", url: "https://d1.example.org/x" }, KEY)).toEqual([
+    [],
+    [{ n: 3 }],
+  ]);
+  expect(JSON.parse(asked[1]?.body ?? "").batch[0]).toEqual({
+    sql: "delete from a where b = ?",
+    params: ["x"],
+  });
+  const connection = "postgresql://me:pw@ep-cool-1.eu.neon.tech/db";
+  expect(await ask({ protocol: "postgres" }, connection)).toEqual([[], [{ n: 3 }]]);
+  expect(JSON.parse(asked[2]?.body ?? "").queries[0]).toEqual({
+    query: "delete from a where b = $1",
+    params: ["x"],
+  });
+  answers["https://db.turso.io/v2/pipeline"] = batch(
+    [ok, null, null, null, ok],
+    [null, { message: `no table for ${KEY}` }],
+  );
+  await expect(ask(turso, KEY)).rejects.toThrow('The source "shop": no table for •••');
+  answers["https://d1.example.org/x/query"] = { success: true, result: [{ results: [] }] };
+  await expect(ask({ protocol: "d1", url: "https://d1.example.org/x" }, KEY)).rejects.toThrow();
+});
+
 /** Does what its input says of each source; the answers, or why not. */
 const DO = `export default async (all, { sources }) => {
   const done = [];
@@ -370,6 +440,26 @@ inWorkerd("a source connected anew while a script runs: its old key stays with i
   await ran;
   const sent = new Set(asked.map((a) => `${new URL(a.url).host} ${a.headers.authorization}`));
   expect([...sent]).toEqual(["old.example.org Bearer OLD-KEY", "new.example.org Bearer NEW-KEY"]);
+});
+
+inWorkerd("another fragment asks a database of the project, its key told to nobody", async () => {
+  const ok = { cols: [], rows: [] };
+  const cell = { cols: [{ name: "n" }], rows: [[{ type: "integer", value: "3" }]] };
+  let result: object = { step_results: [ok, cell, ok, null], step_errors: [] };
+  const { asked, fetching } = network(() => Response.json({ results: [{ response: { result } }] }));
+  const { app, on, make } = await start({ "do.ts": DO });
+  vi.stubGlobal("fetch", fetching);
+  await vaultPage(app);
+  await make();
+  const ask = (name: string) => app.run(AskDatabase, { name, statements: ["select 3 as n"] });
+  expect((await ask("shop")).why).toContain("not connected");
+  await on.setSource({ name: "shop", kind: "database", address: "libsql://db.turso.io", key: KEY });
+  await on.setSource({ name: "media", kind: "folder", address: "resource://w/media" });
+  expect(await ask("shop")).toEqual({ rows: '[[{"n":3}]]' });
+  expect(asked.at(-1)?.headers.authorization).toBe(`Bearer ${KEY}`);
+  expect((await ask("media")).why).toContain("it is a folder");
+  result = { step_results: [ok], step_errors: [null, { message: `bad ${KEY}` }] };
+  expect(await ask("shop")).toEqual({ why: 'The source "shop": bad •••' });
 });
 
 inWorkerd("only an administrator connects a source, and never an agent", async () => {

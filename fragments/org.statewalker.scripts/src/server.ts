@@ -24,6 +24,7 @@ import { type PageAnswer, pageAnswer, pageRequest } from "@statewalker/fragment.
 import type { FileMove } from "@statewalker/system.files/api";
 import {
   type Asker,
+  aiLeft,
   aiRefusal,
   aiRefusesOnly,
   aiState,
@@ -628,7 +629,8 @@ function thinking(
         const folders = Object.entries(state.get("sources")).flatMap(([name, to]) =>
           to.kind === "folder" ? [[name, to.uri]] : [],
         );
-        const asked = [appRuntime, state.get("project"), ask, Object.fromEntries(folders)];
+        const left = aiLeft(ctx, state.get("grant").ai, asker);
+        const asked = [appRuntime, state.get("project"), ask, Object.fromEntries(folders), left];
         answer = (await ctx.ask(THINKING, asked)) as Answered & { used: number };
       } catch (e) {
         answer = { refused: String((e as Error)?.message ?? e) };
@@ -654,7 +656,11 @@ function platform(
   log: Log,
   { values, secrets, keys }: GivenHere,
   think: (ask: AiAsk) => Promise<Answered>,
-  { reads, acts: isAct }: { reads?: Reads | undefined; acts: boolean },
+  {
+    reads,
+    acts: isAct,
+    agent,
+  }: { reads?: Reads | undefined; acts: boolean; agent?: string | undefined },
 ) {
   let acts = 0;
   const hide = (text: string) =>
@@ -670,7 +676,7 @@ function platform(
     try {
       const { appRuntime, state } = ctx;
       const source = ask[0] === "source" ? await sourceFor(ctx, ask[1], keys) : undefined;
-      const asked = [appRuntime, state.get("project"), state.get("grant"), ask, source];
+      const asked = [appRuntime, state.get("project"), state.get("grant"), ask, source, agent];
       answer = (await ctx.ask(ACTING, asked)) as Answered;
     } catch (e) {
       answer = { refused: String((e as Error)?.message ?? e) };
@@ -717,6 +723,7 @@ function begin(
   forget(ctx);
   const id = crypto.randomUUID();
   const started = Date.now();
+  const agent = (!schedule && envelope.agent) || undefined;
   const makes = request ? undefined : madeBy(file);
   if (makes) input ??= JSON.stringify({ lastRunAt: ctx.state.get("made")[file]?.at ?? null });
   sql(
@@ -730,7 +737,7 @@ function begin(
     input ?? null,
     schedule ? 1 : 0,
     request ? asLine(request) : null,
-    (!schedule && envelope.agent) || null,
+    agent ?? null,
   );
   const log = logger(ctx, id, limits.lines);
   const reads = makes ? new Reads() : undefined;
@@ -759,7 +766,7 @@ function begin(
     given,
     calls: {
       log,
-      platform: platform(ctx, log, { ...given, keys }, think, { reads, acts }),
+      platform: platform(ctx, log, { ...given, keys }, think, { reads, acts, agent }),
       data: (ask) => {
         if (reads) reads.kept = true;
         return dataOf(ctx).asked(ask);

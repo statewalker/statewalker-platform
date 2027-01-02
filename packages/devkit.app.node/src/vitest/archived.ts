@@ -21,6 +21,8 @@ async function build(root: string) {
     shared: [
       "@statewalker/core.sdk",
       ...(await hostImportsOf(root)),
+      // what a server part may import beside them: every host's release provides it
+      "@statewalker/core.sdk/access",
       "@statewalker/core.sdk/schema",
     ],
   });

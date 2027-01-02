@@ -13,6 +13,7 @@ import {
   shownPath,
   Views,
 } from "@statewalker/core.sdk";
+import { agentOf } from "@statewalker/core.sdk/access";
 import { Build, Products } from "@statewalker/fragment.build/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { noModel } from "@statewalker/system.agents/no-model";
@@ -74,7 +75,7 @@ export const whose = (scope: CommandScope) =>
 /** Who the caller is in a site's log. */
 const doerOf = ({ runtime, caller }: Pick<CommandScope, "runtime" | "caller">): Doer => {
   const { user, agent } = caller ? runtime.principal({ caller }) : { user: "", agent: undefined };
-  return { user, ...(agent && { agent }) };
+  return { user, ...(agent && { agent: agentOf(agent).name }) };
 };
 
 /** What the caller may do at `uri` (named as its files are). */
