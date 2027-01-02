@@ -12,6 +12,7 @@
 
 import type { Kv } from "@statewalker/core.sdk";
 import { KEY_PREFIX } from "@statewalker/core.sdk/access";
+import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import { newName } from "./visitor-names.js";
 
 /** The name of the profile object that holds the list: no person's, which have no colon. */
@@ -112,6 +113,7 @@ export const LIMITS = {
   person: { applications: 20, storage: 2048 * MB },
 } satisfies HostLimits;
 
+const GONE = "people/gone/";
 const CLEAN_AFTER = "people/clean-after";
 
 export class People {
@@ -194,6 +196,7 @@ export class People {
 
   /** Whether nobody has `name`, nor is invited to it. */
   #isFree(name: string, now: number): boolean {
+    if (this.gone(name, now)) return false;
     return !this.#person(name) && !this.#invites(now).some((i) => i.name === name);
   }
 
@@ -215,12 +218,14 @@ export class People {
     const name = who.startsWith(KEY_PREFIX)
       ? this.kv.get<string>(`people/visitor/${who.slice(KEY_PREFIX.length)}`)
       : who;
-    return name === undefined || !this.#person(this.#now(name))?.visitor;
+    if (name === undefined) return true;
+    return !this.gone(name) && !this.#person(this.#now(name))?.visitor;
   }
 
   /** What `name` may have here. A keeper of the host has no limit, nor has anybody where people come
    * by invite only, unless a keeper set one. `open`: whether anybody may come. */
   limits(name: string, open: boolean): Limits {
+    if (this.gone(name)) return { applications: 0, storage: 0 };
     const person = this.#person(this.#now(name));
     if (person?.keeper && !person.blocked) return {};
     return this.limitsNow(open)[person?.visitor ? "visitor" : "person"];
@@ -337,7 +342,20 @@ export class People {
     this.#end((i) => names.includes(i.by) || names.includes(i.name), now);
     for (const [k, of] of this.kv.list("people/visitor/"))
       if (names.includes(String(of))) this.kv.delete(k);
+    this.going(name, now);
     for (const each of names) this.kv.delete(`people/person/${each}`);
+  }
+
+  /** `name` is being deleted: from now on a token they still have makes nothing new (`gone`). */
+  going(name: string, now = Date.now()): void {
+    for (const [k, until] of this.kv.list(GONE)) if (Number(until) <= now) this.kv.delete(k);
+    for (const each of this.namesOf(name)) this.kv.put(`${GONE}${each}`, now + SESSION_TTL);
+  }
+
+  /** Whether `name` was deleted so lately that a token of theirs may still hold: until it ends it
+   * makes nothing, runs nothing, and nobody else gets the name. */
+  gone(name: string, now = Date.now()): boolean {
+    return (this.kv.get<number>(`${GONE}${name}`) ?? 0) > now;
   }
 
   /** The visitors whom no keeper trusts and who are nobody else, with when they signed in last. */

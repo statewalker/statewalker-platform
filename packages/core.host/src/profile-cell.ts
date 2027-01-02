@@ -464,6 +464,7 @@ export class ProfileCell {
   /** With code of their own; with `folders`, with the folders of the host's machine. */
   hostTrusts = (name: string, folders?: boolean) =>
     folders ? this.#host.keeps(name) : this.#host.trusts(name);
+  hostGone = (name: string) => this.#host.gone(name);
   hostStanding = (name: string) => this.#host.standing(name);
   hostJoin = (person: string, into: string) => this.#host.join(person, into);
   hostSeen = (name: string) => this.#host.seen(name);
@@ -538,6 +539,7 @@ export class ProfileCell {
   hostOwners = () => [...this.#applications.byOwner().keys()];
   hostRuntimeOf = (id: string) => this.#applications.runtimeOf(id);
   hostMayForget = (name: string) => this.#host.mayForget(name);
+  hostGoing = (name: string) => this.#host.going(name);
   hostOwned = (name: string) => {
     const names = this.#host.namesOf(name);
     return {

@@ -37,6 +37,7 @@ export async function deleteApplication(env: Hosts, id: string, forGood: boolean
 export async function deletePerson(env: Hosts, name: string): Promise<"gone" | "unknown" | "last"> {
   const may = await host(env).call("hostMayForget", [name]);
   if (may !== "yes") return may;
+  await host(env).call("hostGoing", [name]); // nothing new while this goes on
   const { names, runtimes, shared } = await host(env).call("hostOwned", [name]);
   for (const runtime of runtimes)
     await env.RUNTIME.getByName(runtime).call("removeRuntime", [{ forGood: true }]);

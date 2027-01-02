@@ -165,7 +165,7 @@ A keeper does this in Settings > People, which asks with `POST /auth/people`. `a
 | `clean-nightly` | `{ "days" }`, or `null` for never | The same, every night at 03:00 UTC: `cleanAfter` in the reply |
 
 - **Only visitors are cleaned up**: who has signed in, was invited or is trusted stays, however long they are away.
-- **A session that is open** lasts until its token ends, at most an hour. It opens none of what was deleted.
+- **A session that is open** lasts until its token ends, at most an hour. It opens none of what was deleted, makes nothing new, and nobody gets the name until then.
 
 ### Inviting people to a runtime
 

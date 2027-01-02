@@ -160,6 +160,8 @@ export async function people(
   if (kind.recover && !taken) return { error: `Nobody here is called "${about}"`, status: 404 };
   if (kind.recover && standing === "blocked")
     return { error: `"${about}" is blocked: let them in again first`, status: 409 };
+  if (!kind.recover && (await host.call("hostGone", [about])))
+    return { error: `"${about}" was just deleted: invite them in an hour`, status: 409 };
   if (!kind.recover && taken)
     return { error: `Somebody already uses the name "${about}" here`, status: 409 };
   const invite = issueInvite(env.AUTH_SECRET_KEY as string, about, kind);

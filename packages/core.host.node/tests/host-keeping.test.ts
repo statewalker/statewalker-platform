@@ -187,6 +187,20 @@ it("cleans up after visitors who did not come back, by hand and every night", as
     expect((await keeper("clean-up", { days, now: true })).status).toBe(400);
 });
 
+it("the token of a deleted person makes nothing, and nobody gets the name until it ends", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const key = await generatePersonKey();
+  const { name, token } = await enter(key);
+  expect((await keeper("delete-person", name)).status).toBe(200);
+  expect((await create(token, `${name}/again`)).status).toBe(403);
+  expect((await find()).total).toBe(0);
+  expect((await post("/auth/invite", { runtime: `${name}/again` }, token)).status).not.toBe(200);
+  expect((await keeper("invite-person", name)).status).toBe(409);
+  expect((await enter(key)).name).not.toBe(name);
+  vi.setSystemTime(Date.now() + 61 * 60_000);
+  expect((await keeper("invite-person", name)).status).toBe(200);
+});
+
 it("tells a keeper the limits that hold", async () => {
   const limits = async () => (await keeper("people", "")).body.limits;
   expect(await limits()).toMatchObject({
