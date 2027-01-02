@@ -10,7 +10,9 @@ export {
   type Stored,
   stampOf,
   Turns,
+  turnsOf,
   writeFrom,
+  writeLast,
 } from "./files.js";
 export {
   back,

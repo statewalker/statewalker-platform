@@ -18,8 +18,9 @@ import {
   HEAD as OPENS,
   Readings,
   stampOf,
-  Turns,
+  turnsOf,
   writeFrom,
+  writeLast,
 } from "@statewalker/geo.shape-tiles";
 import {
   type FileContent as Content,
@@ -62,8 +63,7 @@ import type { Touched } from "./store.js";
 
 const MB = 1_000_000;
 
-/** What is done to a file comes one after another, and who reads a large one now. */
-const turns = new WeakMap<Workspace, Turns>();
+/** Who reads a large file now. */
 const readings = new WeakMap<Workspace, Readings>();
 function of<T>(all: WeakMap<Workspace, T>, workspace: Workspace, make: () => T): T {
   const its = all.get(workspace) ?? make();
@@ -71,7 +71,7 @@ function of<T>(all: WeakMap<Workspace, T>, workspace: Workspace, make: () => T):
   return its;
 }
 const inTurn = <T>(workspace: Workspace, file: string, run: () => Promise<T>): Promise<T> =>
-  of(turns, workspace, () => new Turns()).take(file, run);
+  turnsOf(workspace).take(file, run);
 
 /** The text of a file as it is in its storage, and its stamp. What the resource keeps of it is older
  * when somebody else wrote it, such as git: nobody may have told the workspace yet. */
@@ -263,7 +263,7 @@ function filed(f: AdapterLink<typeof server>) {
     const format = formatOf(workspace, file);
     const put = async (stamp: string): Promise<boolean> => {
       if (hasShapes(file))
-        return writeFrom(drawing, content, stamp, () => workspace.resource(file).changed());
+        return writeFrom(drawing, content, stamp, () => workspace.resource(file).changed(), ID);
       if (format) return patch(format, drawing, content, stamp);
       const { text, rev } = await drawing.text();
       if (!(await isStill(content, stamp))) return false;
@@ -349,7 +349,16 @@ export function drawings(f: AdapterLink<typeof server>): DrawingsApi {
   return {
     async moved(moves) {
       if (caller) throw new Error("Only the runtime tells what moved");
-      await f.server.moved([...moves]);
+      for (const { from, file, key } of await f.server.moved([...moves]))
+        await inTurn(workspace, file, async () => {
+          const its = workspace.resource(file);
+          const drawing = f.instance(key).server;
+          const changed = () => its.changed();
+          // any other kind is written before a change of it is answered
+          if (hasShapes(from))
+            await writeLast(drawing, await drawing.stamp(), its.require(FileContent), changed, ID);
+          await f.server.dropped(key);
+        });
     },
     open: (file) =>
       readable(file, async ({ key, now }) => ({

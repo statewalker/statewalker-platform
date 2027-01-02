@@ -12,7 +12,14 @@ import {
   provide,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { AT_ONCE, Readings, stampOf, Turns, writeFrom } from "@statewalker/geo.shape-tiles";
+import {
+  AT_ONCE,
+  Readings,
+  stampOf,
+  turnsOf,
+  writeFrom,
+  writeLast,
+} from "@statewalker/geo.shape-tiles";
 import { FileContent, type FileMove, FileMoves } from "@statewalker/system.files/api";
 import {
   DEEPEST,
@@ -33,16 +40,12 @@ import type { server } from "./server.js";
 
 const MB = 1_000_000;
 
-/** What is done to a workspace's files comes one after another, and who reads a large one now. */
-interface Work {
-  turns: Turns;
-  readings: Readings;
-}
-const works = new WeakMap<Workspace, Work>();
-function workOf(workspace: Workspace): Work {
-  const work = works.get(workspace) ?? { turns: new Turns(), readings: new Readings(ID) };
-  works.set(workspace, work);
-  return work;
+/** Who reads a large file now. */
+const readers = new WeakMap<Workspace, Readings>();
+function readingsOf(workspace: Workspace): Readings {
+  const its = readers.get(workspace) ?? new Readings(ID);
+  readers.set(workspace, its);
+  return its;
 }
 
 /** Said by an instance whose file is to be written. */
@@ -59,7 +62,7 @@ export const Files = declare(ID).adapter<{ save(file: string): Promise<void> }>(
 
 function opening(f: AdapterLink<typeof server>) {
   const { workspace, caller } = f;
-  const { turns, readings } = workOf(workspace);
+  const [turns, readings] = [turnsOf(workspace), readingsOf(workspace)];
   const may = (file: string, what: "read" | "write") => {
     if (caller) workspace.require(Access).assert(file, what, { caller });
   };
@@ -111,7 +114,7 @@ function opening(f: AdapterLink<typeof server>) {
    * over first; answers why it can't be. */
   const written = async (file: string, { layer, content, stamp }: Open) => {
     const changed = () => workspace.resource(file).changed();
-    for (let at = stamp; !(await writeFrom(layer, content, at, changed)); ) {
+    for (let at = stamp; !(await writeFrom(layer, content, at, changed, ID)); ) {
       const again = await opened(file);
       if (isFailed(again)) return again as NotOpened;
       at = (again as Open).stamp;
@@ -139,13 +142,24 @@ function opening(f: AdapterLink<typeof server>) {
       if (await its.layer.toWrite()) await written(file, its);
     });
   };
-  return { readable, writable, save };
+  const moved = async (moves: readonly FileMove[]) => {
+    if (caller) throw new Error("Only the runtime tells what moved");
+    for (const { file, key } of await f.server.moved([...moves]))
+      await turns.take(file, async () => {
+        const its = workspace.resource(file);
+        const layer = f.instance(key).server;
+        const known = await layer.stamp();
+        await writeLast(layer, known, its.require(FileContent), () => its.changed(), ID);
+        await f.server.dropped(key);
+      });
+  };
+  return { readable, writable, save, moved };
 }
 
 export const files = (f: AdapterLink<typeof server>) => ({ save: opening(f).save });
 
 export function layers(f: AdapterLink<typeof server>): GeoLayersApi {
-  const { readable, writable } = opening(f);
+  const { readable, writable, moved } = opening(f);
   return {
     open: (file) =>
       readable(file, async ({ key, now }): Promise<Opened> => {
@@ -165,10 +179,7 @@ export function layers(f: AdapterLink<typeof server>): GeoLayersApi {
       writable<NotEdited>(file, (layer) => layer.edit(file, changes) as Promise<never>),
     undo: (file) => writable<never>(file, (layer) => layer.undo(file, false)),
     redo: (file) => writable<never>(file, (layer) => layer.undo(file, true)),
-    async moved(moves) {
-      if (f.caller) throw new Error("Only the runtime tells what moved");
-      await f.server.moved([...moves]);
-    },
+    moved,
   };
 }
 

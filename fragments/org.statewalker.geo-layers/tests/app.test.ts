@@ -99,6 +99,9 @@ describe("a layer", () => {
     expect(await ids({ where: [{ property: "floors", min: 2 }] })).toEqual(["1"]);
     expect(await ids({ text: "ROAD_" })).toEqual(["4"]);
     expect(await ids({ text: "use" })).toEqual([]);
+    expect(await ids({ text: "\u0443\u043b\u0438\u0446\u0430 ".repeat(40) })).toEqual([]);
+    const floors = { property: "floors", min: 1, max: 3 };
+    expect(await ids({ where: Array.from({ length: 20 }, () => floors) })).toEqual(["1", "2"]);
     expect(await ids({ ids: ["2", "77"], text: "shop" })).toEqual(["2"]);
     const page = await run.findShapes({ file: LAYER, from: 1, rows: 1, geometry: true });
     expect(page).toMatchObject({ total: 5, shapes: [{ id: "2", kind: "area" }] });
@@ -207,6 +210,19 @@ describe("a change of a layer", () => {
     expect((await open(moved)).tiles).toBe(tiles);
     await run.changeShapes({ file: moved, put: [{ id: "1", properties: { use: "moved" } }] });
     expect((await its.read(moved)).features[0].properties.use).toBe("moved");
+  });
+
+  it("that is not in a large file yet is written before the file gets another kind of name", async () => {
+    const { run, open, ...its } = await application();
+    const many = Array.from({ length: 300 }, (_, i) =>
+      feature("Point", [2 + i / 1000, 48], { use: "old", text: "x".repeat(9000) }),
+    );
+    await its.write(file(...many));
+    await vi.waitFor(() => open(), { timeout: 20_000, interval: 200 });
+    await run.changeShapes({ file: LAYER, put: [{ id: "1", properties: { use: "new" } }] });
+    const other = "resource://notes/town.json";
+    await its.move(LAYER, other);
+    expect((await its.read(other)).features[0].properties.use).toBe("new");
   });
 
   it("is made by who may write alone, and a stranger sees neither shapes nor tiles", async () => {

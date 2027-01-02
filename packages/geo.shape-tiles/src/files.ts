@@ -56,6 +56,15 @@ export class Turns {
   }
 }
 
+const turns = new WeakMap<object, Turns>();
+/** The turns of a workspace's files, the same for every fragment that writes them: two that wrote one
+ * file at once would each take the other's text for its own. */
+export function turnsOf(workspace: object): Turns {
+  const its = turns.get(workspace) ?? new Turns();
+  turns.set(workspace, its);
+  return its;
+}
+
 /** How a file is now; undefined when there is none. */
 export async function stampOf({ files, path }: Stored): Promise<Stamp | undefined> {
   const stats = await files.stats(path);
@@ -99,15 +108,17 @@ async function readInto(
 }
 
 /** Writes what an instance has into its file, beside it first: nobody finds half a file. False when
- * somebody else wrote the file since `stamp`: that stays. */
+ * somebody else wrote the file since `stamp`: that stays. `who` writes: each has a name of its own
+ * for what is not whole yet. */
 export async function writeFrom(
   instance: Instance,
   content: Stored,
   stamp: string,
   changed: () => void,
+  who: string,
 ): Promise<boolean> {
   const { files, path } = content;
-  const partial = path.replace(/[^/]*$/, (name) => `.${name}.part`);
+  const partial = path.replace(/[^/]*$/, (name) => `.${name}.${who}.part`);
   const encoder = new TextEncoder();
   let page = await instance.page();
   const { edits } = page;
@@ -130,6 +141,23 @@ export async function writeFrom(
   const its = await stampOf(content);
   if (its) await instance.filed(edits, its.stamp);
   return true;
+}
+
+/** Before an instance goes, as its file was given a name of another kind: what the file doesn't have
+ * yet is written there. `known`: how the file was when it was read or written last. What somebody
+ * else made of it since stays. */
+export async function writeLast(
+  instance: Instance & { toWrite(): Promise<number> },
+  known: string | null,
+  content: Stored,
+  changed: () => void,
+  who: string,
+): Promise<void> {
+  if (!(await instance.toWrite())) return;
+  const now = await stampOf(content);
+  // a storage may count a moved file as written anew
+  if (now && known?.endsWith(`-${now.size}`))
+    await writeFrom(instance, content, now.stamp, changed, who);
 }
 
 /** Files that are given to their instances now, by the instances' keys. */

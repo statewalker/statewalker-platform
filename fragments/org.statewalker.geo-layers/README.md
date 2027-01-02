@@ -25,7 +25,7 @@ GeoJSON files of a project as layers of its maps. A file of 100,000 houses is on
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `fileOf`, `fetch`, `at`, `begin`, `more`, `end`, `wrong`, `page`, `filed`, `toWrite`, `alarm`, `describe`, `find`, `edit`, `undo`, `tile`.
+- Server part (its fragment instance): `keyOf`, `moved`, `dropped`, `fileOf`, `fetch`, `at`, `begin`, `more`, `end`, `wrong`, `page`, `filed`, `stamp`, `toWrite`, `alarm`, `describe`, `find`, `edit`, `undo`, `tile`.
 
 **Requires**
 
@@ -40,7 +40,7 @@ GeoJSON files of a project as layers of its maps. A file of 100,000 houses is on
 - **The file stays the original.** A change is in it at once, or some seconds after the last change for a file of more than 2 MB. What a program outside writes is taken over when the layer is used next, and is never overwritten.
 - **Who may not read the file** gets neither its tiles nor its properties, and who may not write it changes nothing.
 
-Coordinates have to be longitudes and latitudes (WGS 84), as GeoJSON wants them. A file has 500 MB at most.
+Coordinates have to be longitudes and latitudes (WGS 84), as GeoJSON wants them. A file has 500 MB at most, a single shape 1.9 MB, and its text is UTF-8.
 
 ## Requires
 

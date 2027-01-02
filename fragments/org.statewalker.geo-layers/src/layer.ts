@@ -60,7 +60,6 @@ export function geoBox({ x, y, r, b }: Edges): GeoBox {
   return [w, s, e, n];
 }
 /** A text as LIKE looks for it, whatever it holds. */
-const like = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 const path = (property: string) => {
   // no name of a property can hold it in an address of SQLite's
   if (property.includes('"')) return '$.properties.""';
@@ -203,40 +202,41 @@ export class Layer extends ShapeTables {
     const placed = this.#placed(query);
     const wanted = ids?.map(Number).filter((id) => Number.isSafeInteger(id));
     const which = placed ? [...placed.keys()].filter((id) => wanted?.includes(id) ?? true) : wanted;
-    const [conditions, values] = [["1 = 1"], [] as unknown[]];
-    const so = (condition: string, ...its: unknown[]) => {
-      conditions.push(condition);
-      values.push(...its);
-    };
-    if (which) so("s.id IN (SELECT value FROM json_each(?))", JSON.stringify(which));
+    // all values in one: a Durable Object binds a hundred to a statement
+    const conditions = ["?1 IS NOT NULL"];
+    const values: unknown[] = [];
+    const at = (v: unknown) => `json_extract(?1, '$[${values.push(v) - 1}]')`;
+    if (which)
+      conditions.push(`s.id IN (SELECT value FROM json_each(?1, '$[${values.push(which) - 1}]'))`);
     for (const { property, is, min, max } of where) {
-      const its = path(property);
-      if (is !== undefined) so("json_extract(f.text, ?) = ?", its, value(is));
-      const number = "json_type(f.text, ?) IN ('integer', 'real') AND json_extract(f.text, ?)";
-      if (min !== undefined) so(`${number} >= ?`, its, its, min);
-      if (max !== undefined) so(`${number} <= ?`, its, its, max);
+      const its = at(path(property));
+      if (is !== undefined) conditions.push(`json_extract(f.text, ${its}) = ${at(value(is))}`);
+      const number = `json_type(f.text, ${its}) IN ('integer', 'real') AND json_extract(f.text, ${its})`;
+      if (min !== undefined) conditions.push(`${number} >= ${at(min)}`);
+      if (max !== undefined) conditions.push(`${number} <= ${at(max)}`);
     }
     if (text)
-      so(
+      // not LIKE: a Durable Object takes patterns of 50 bytes
+      conditions.push(
         `EXISTS (SELECT 1 FROM json_tree(f.text, '$.properties') j
-         WHERE j.atom IS NOT NULL AND j.atom LIKE ? ESCAPE '\\')`,
-        like(text),
+         WHERE j.atom IS NOT NULL AND instr(lower(j.atom), lower(${at(text)})) > 0)`,
       );
     const all = `FROM shapes s JOIN features f ON f.id = s.id WHERE ${conditions.join(" AND ")}`;
+    const asked = JSON.stringify(values);
     let total: number;
     let shown: number[];
     if (placed && query.near) {
-      const found = this.sql(`SELECT s.id ${all}`, ...values).map(({ id }) => id as number);
+      const found = this.sql(`SELECT s.id ${all}`, asked).map(({ id }) => id as number);
       const far = (id: number) => placed.get(id) as number;
       found.sort((a, b) => far(a) - far(b) || a - b);
       total = found.length;
       shown = found.slice(from, from + rows);
     } else {
-      const [count] = this.sql(`SELECT count(*) AS n ${all}`, ...values);
+      const [count] = this.sql(`SELECT count(*) AS n ${all}`, asked);
       total = count?.n as number;
       shown = this.sql(
-        `SELECT s.id ${all} ORDER BY s.id LIMIT ? OFFSET ?`,
-        ...values,
+        `SELECT s.id ${all} ORDER BY s.id LIMIT ?2 OFFSET ?3`,
+        asked,
         rows,
         from,
       ).map(({ id }) => id as number);

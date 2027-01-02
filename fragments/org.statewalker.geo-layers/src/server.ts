@@ -80,8 +80,10 @@ const methods = {
     }
     return key;
   },
-  /** Files were renamed or moved: their layers go with them. */
-  async moved(ctx, moves: FileMove[]): Promise<void> {
+  /** Files were renamed or moved: their layers go with them. Answers those that are layers no more,
+   * which are to be `dropped` once all of theirs is in the file. */
+  async moved(ctx, moves: FileMove[]): Promise<{ file: string; key: string }[]> {
+    const left: { file: string; key: string }[] = [];
     const [keys, files] = [ctx.state.map("keys"), ctx.state.map("files")];
     for (const { from, to } of moves)
       for (const [file, key] of keys.list(from)) {
@@ -95,13 +97,15 @@ const methods = {
         keys.delete(file);
         if (!isLayer(now)) {
           files.delete(key);
-          await ctx.instances.delete(key);
+          left.push({ file: now, key });
           continue;
         }
         keys.put(now, key);
         files.put(key, now);
       }
+    return left;
   },
+  dropped: (ctx, key: string): Promise<void> => ctx.instances.delete(key),
   fileOf: ({ state }, key: string): string | undefined => state.map("files").get(key),
   /** `tiles/<key>/<z>/<x>/<y>[/<property>]`. What may not be read is not told from what is not there. */
   async fetch(ctx, { method, path }: ForwardedRequest): Promise<ForwardedResponse> {
@@ -156,6 +160,8 @@ const methods = {
   page: (ctx, from?: number) => layerOf(ctx).page(from),
   /** What was changed until the change that `page` told of is in the file. */
   filed: (ctx, edits: number, stamp: string): void => layerOf(ctx).filed(edits, stamp),
+  /** How the file was when it was read or written last. */
+  stamp: ({ state }): string | null => state.get("stamp"),
   toWrite: (ctx): number => layerOf(ctx).toWrite,
   async alarm(ctx): Promise<void> {
     if (ctx.key === undefined) return;

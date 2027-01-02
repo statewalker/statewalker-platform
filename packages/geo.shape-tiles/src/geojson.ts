@@ -26,6 +26,8 @@ export class Unread extends Error {
     super(reason);
   }
 }
+/** The most bytes of one feature, and of what stands around them all: an instance takes no longer row. */
+const LONGEST = 1_900_000;
 const QUOTE = 34;
 const BACK = 92;
 const [OPEN, CLOSE, LIST, END, LINE] = [123, 125, 91, 93, 10];
@@ -45,14 +47,29 @@ export class Features {
   #where: "head" | "features" | "tail" = "head";
   /** The bytes of what is being read that came before. */
   #parts: Uint8Array[] = [];
-  #text = new TextDecoder("utf-8", { fatal: false, ignoreBOM: false });
+  #held = 0;
+  // letters that are not understood would be lost when the file is written again
+  #text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
   #taken(bytes: Uint8Array): string {
-    const text =
-      this.#parts.map((p) => this.#text.decode(p, { stream: true })).join("") +
-      this.#text.decode(bytes);
-    this.#parts = [];
-    return text;
+    this.#holds(bytes.length);
+    try {
+      return (
+        this.#parts.map((p) => this.#text.decode(p, { stream: true })).join("") +
+        this.#text.decode(bytes)
+      );
+    } catch {
+      throw new Unread(this.line, "its text is not in UTF-8");
+    } finally {
+      this.#parts = [];
+      this.#held = 0;
+    }
+  }
+  /** So many bytes more are kept until what they belong to is whole. */
+  #holds(more: number): void {
+    this.#held += more;
+    if (this.#held > LONGEST)
+      throw new Unread(this.line, "one shape, or the text around all of them, is over 1.9 MB");
   }
 
   *push(bytes: Uint8Array): Generator<string> {
@@ -88,7 +105,10 @@ export class Features {
       }
     }
     // between two features there is nothing to keep
-    if (this.#where !== "features" || this.#depth > 2) this.#parts.push(bytes.slice(from));
+    if (this.#where !== "features" || this.#depth > 2) {
+      this.#holds(bytes.length - from);
+      this.#parts.push(bytes.slice(from));
+    }
   }
 
   /** The file is over. One without a list of features is one feature, or its geometry alone. */

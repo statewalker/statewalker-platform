@@ -34,7 +34,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `fileOf`, `forget`, `fetch`, `at`, `others`, `complete`, `take`, `bring`, `objects`, `known`, `patched`, `text`, `filed`, `list`, `begin`, `more`, `end`, `wrong`, `page`, `toWrite`, `alarm`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
+- Server part (its fragment instance): `keyOf`, `moved`, `dropped`, `stamp`, `fileOf`, `forget`, `fetch`, `at`, `others`, `complete`, `take`, `bring`, `objects`, `known`, `patched`, `text`, `filed`, `list`, `begin`, `more`, `end`, `wrong`, `page`, `toWrite`, `alarm`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
 - Client half (`../client/client.tsx`): the components `VectorMap`, `VectorNote`.
 
 **Requires**

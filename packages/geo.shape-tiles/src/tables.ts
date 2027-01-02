@@ -63,7 +63,7 @@ export interface Options {
   undo?: number;
 }
 /** So many of the properties that tiles were asked with have tiles that are kept. */
-const WITH = 4;
+const WITH = 8;
 
 /** A tile with more shapes is made of the four below it. */
 const MANY = 2000;
@@ -437,6 +437,20 @@ export class ShapeTables {
     this.#meta.due = { first, at, tries: 0 };
     this.#wake(at);
   }
+  /** The tiles that were shown roughly and are to be made, each with its property. */
+  #rough(): { name: string; tile: Tile; by: string }[] {
+    return this.sql("SELECT name FROM rough").map(({ name }) => {
+      const [z, x, y, ...by] = (name as string).split("/");
+      return {
+        name: name as string,
+        tile: { z: Number(z), x: Number(x), y: Number(y) },
+        by: by.join("/"),
+      };
+    });
+  }
+  /** Whether tiles with this property are kept still: others were asked for since, when not. */
+  #isAsked = (by: string): boolean =>
+    !by || this.#with.has(by) || !!this.sql("SELECT 1 FROM asked WHERE name = ?", by).length;
   /** The alarm came: makes far tiles for a while. `write`: the file is to be written. */
   async woken(until: number): Promise<{ made?: Answer; write: boolean }> {
     delete this.#meta.wakes;
@@ -447,14 +461,7 @@ export class ShapeTables {
       const later = Math.min(SELDOM, LATEST * 2 ** due.tries);
       this.#meta.due = { ...due, at: Date.now() + later, tries: due.tries + 1 };
     }
-    const rough = this.sql("SELECT name FROM rough").map(({ name }) => {
-      const [z, x, y, ...by] = (name as string).split("/");
-      return {
-        name: name as string,
-        tile: { z: Number(z), x: Number(x), y: Number(y) },
-        by: by.join("/"),
-      };
-    });
+    const rough = this.#rough();
     // those first that somebody looks at, the nearest first
     let left = false;
     for (const { tile, by } of [
@@ -464,7 +471,7 @@ export class ShapeTables {
       left = !(await this.#ready(tile, by, until, this.#still()));
       if (left) break;
     }
-    const over = rough.filter(({ tile, by }) => this.#keptWith(by).has(tile));
+    const over = this.#rough().filter(({ tile, by }) => this.#keptWith(by).has(tile));
     for (const { name } of over) this.sql("DELETE FROM rough WHERE name = ?", name);
     const made = [...new Set(over.map(({ tile }) => nameOfTile(tile)))];
     if (made.length) {
@@ -576,6 +583,9 @@ export class ShapeTables {
       this.#with.delete(old.name as string);
       this.sql(`DROP TABLE IF EXISTS tiles_${old.n}`);
       this.sql("DELETE FROM asked WHERE name = ?", old.name);
+      // nor is anything made for it that nobody waits for
+      for (const { name, by } of this.#rough())
+        if (by === old.name) this.sql("DELETE FROM rough WHERE name = ?", name);
     }
     const kept = new Kept(this.sql, `tiles_${n}`);
     this.#with.set(by, kept);
@@ -604,7 +614,7 @@ export class ShapeTables {
    * no more time, somebody waits for a tile or a shape changed. One that is kept has all below it:
    * a change forgets those around it too. */
   async #ready(tile: Tile, by: string, until: number, still: () => boolean): Promise<boolean> {
-    if (this.#keptWith(by).has(tile) || !this.#isHeavy(tile)) return true;
+    if (!this.#isAsked(by) || this.#keptWith(by).has(tile) || !this.#isHeavy(tile)) return true;
     for (const child of below(tile))
       if (!(await this.#ready(child, by, until, still))) return false;
     if (Date.now() > until || this.#waiting || !still()) return false;
@@ -652,15 +662,15 @@ export class ShapeTables {
     by: string,
     budget: { left: number },
     still: () => boolean,
+    kept = this.#keptWith(by),
   ): Promise<Uint8Array | undefined> {
     const cutter = new Cutter(tile, { plain: this.#world });
-    const kept = this.#keptWith(by);
     const cutOff = new Set<string>();
     for (const [n, child] of below(tile).entries()) {
       let bytes = await kept.get(child);
       if (!bytes) {
         if (budget.left <= 0) return undefined;
-        if (this.#isHeavy(child)) bytes = await this.#composed(child, by, budget, still);
+        if (this.#isHeavy(child)) bytes = await this.#composed(child, by, budget, still, kept);
         else {
           budget.left--;
           bytes = this.#cut(child, by);
