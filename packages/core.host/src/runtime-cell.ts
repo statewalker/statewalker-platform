@@ -1195,6 +1195,11 @@ export class RuntimeCell {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.changed(change, payload));
     });
+    // what was read while no page held a storage, or its key, is read again once one is there
+    this.#pageFiles.onReturn = () => {
+      if (this.#active?.workspace !== workspace) return;
+      for (const mount of workspace.storages()) workspace.changed(mount.root);
+    };
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
 

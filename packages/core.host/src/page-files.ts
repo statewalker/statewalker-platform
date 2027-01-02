@@ -13,9 +13,11 @@
 // The same connection carries the runtime's vault requests (core.shell.browser's vaultAgent): the page
 // holds the vault's key, so it seals the secrets the runtime keeps and unseals them for it:
 //   runtime -> page  { id, vault: VaultRequest }
-// Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected it fails
-// at once, and the explorer shows the error under the storage's root (the files are where the
-// page keeps them, nowhere else).
+// Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected, or once the
+// page it asked is gone, it fails at once, and the explorer shows the error under the storage's root
+// (the files are where the page keeps them, nowhere else) until a page connects (`onReturn`).
+// A vault request of a page that is gone is put to the next one: an editor with unsaved typing may
+// wait for it, and would be lost if it failed.
 
 import type { FilesRpc } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
@@ -28,6 +30,13 @@ type Pending = {
   resolve(v: unknown): void;
   reject(e: Error): void;
   timer: ReturnType<typeof setTimeout>;
+  /** The page asked; none while a vault request waits for the next one. */
+  page: FramePort | undefined;
+  /** What it was asked, and what it fails with when the page goes. */
+  frame: string;
+  gone: string;
+  /** Put to the next page when this one goes. */
+  moves: boolean;
 };
 
 /** The runtime's end: calls go to the page that connected last. */
@@ -35,6 +44,10 @@ export class PageFilesHub {
   #pages: FramePort[] = [];
   #pending = new Map<number, Pending>();
   #next = 0;
+  /** Something failed for want of a page. */
+  #refused = false;
+  /** A page is there again, after something failed for want of one. */
+  onReturn: () => void = () => {};
 
   /** Serves one page's connection; returns what stops it (the socket closed). */
   serve(port: FramePort): () => void {
@@ -56,9 +69,36 @@ export class PageFilesHub {
       else p.resolve(reply.value);
     });
     port.start?.();
+    for (const p of this.#pending.values()) if (!p.page) this.#ask(p, port);
+    this.#returned();
     return () => {
       this.#pages = this.#pages.filter((p) => p !== port);
+      const next = this.#pages.at(-1);
+      // nobody answers what it was asked
+      for (const [id, p] of this.#pending) {
+        if (p.page !== port) continue;
+        if (p.moves) {
+          this.#ask(p, next);
+          continue;
+        }
+        this.#pending.delete(id);
+        clearTimeout(p.timer);
+        this.#refused = true;
+        p.reject(new Error(p.gone));
+      }
+      if (next) this.#returned();
     };
+  }
+
+  #ask(pending: Pending, page: FramePort | undefined) {
+    pending.page = page;
+    page?.postMessage(pending.frame);
+  }
+
+  #returned() {
+    if (!this.#refused) return;
+    this.#refused = false;
+    this.onReturn();
   }
 
   get connected(): boolean {
@@ -83,20 +123,32 @@ export class PageFilesHub {
       300_000,
       "The vault is locked: its owner has to open the app in a browser and unlock it",
       "The vault was not unlocked in time",
+      true,
     ) as Promise<VaultAnswer>;
   }
 
-  #send(message: object, timeout: number, none: string, late: string): Promise<unknown> {
+  #send(
+    message: object,
+    timeout: number,
+    none: string,
+    late: string,
+    moves = false,
+  ): Promise<unknown> {
     const page = this.#pages.at(-1);
-    if (!page) return Promise.reject(new Error(none));
+    if (!page) {
+      this.#refused = true;
+      return Promise.reject(new Error(none));
+    }
     const id = this.#next++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
         reject(new Error(late));
       }, timeout);
-      this.#pending.set(id, { resolve, reject, timer });
-      page.postMessage(encode({ id, ...message }));
+      const frame = encode({ id, ...message });
+      const pending = { resolve, reject, timer, page, frame, gone: none, moves };
+      this.#pending.set(id, pending);
+      this.#ask(pending, page);
     });
   }
 }

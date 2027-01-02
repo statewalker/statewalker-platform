@@ -669,10 +669,11 @@ const folderList = {
             name: e.name,
             kind: e.kind,
             ...(storage ? { icon: storage.icon } : {}),
-            size: e.kind === "file" ? await formatSize(ctx, e.size ?? 0) : "",
+            // (not known yet: a slow disk)
+            size: e.size === undefined ? "" : await formatSize(ctx, e.size),
             modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
             // which version it is, for the thumbnail a page keeps of it
-            ...(look === "thumbnails" && e.kind === "file"
+            ...(look === "thumbnails" && e.kind === "file" && e.size !== undefined
               ? { rev: `${e.size}-${e.lastModified}` }
               : {}),
             type: e.kind === "file" ? workspace.resource(uri).mime : (storage?.text ?? folderKind),

@@ -175,7 +175,7 @@ import {
   useOpen,
 } from "./frame.js";
 import { keepKeys } from "./keys-kept.js";
-import { openLayout } from "./layout.js";
+import { openLayout, soon } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { useLeaving } from "./leaving.js";
 import { LinkToast, useLink } from "./link.js";
@@ -195,6 +195,7 @@ import {
   arrangeAs,
   arrangementOf,
   asViews,
+  bringsFirst,
   centreViews,
   isHere,
   openedBy,
@@ -787,15 +788,17 @@ function useAppPlaces(
     appPlaces.settle(told, views);
     newViews.seen(told.map(({ by }) => by));
   }, [client, open, withModel]);
-  /** Enters a place; the first time, or when nothing of it is open, its first view comes. */
+  /** Enters a place; the first time, when nothing of it is open, or when it is in front already, its
+   * first view comes. */
   const enter = (id: string) => {
+    const again = id === appPlaces.front()?.id;
     appPlaces.enter(id);
-    fill();
+    fill(again);
   };
-  const fill = () => {
+  const fill = (again = false) => {
     const has = open.some((panel) => !pageTabs.get(panel) && isHere(client, panel));
     const [first] = appPlaces.commands();
-    if (first && !(has && appPlaces.left(mode)))
+    if (first && bringsFirst({ again, has, left: !!appPlaces.left(mode) }))
       void runCommand(client, WORKBENCH, { command: first });
   };
   const views = () => open.filter((id) => !pageTabs.get(id));
@@ -2672,7 +2675,8 @@ async function startTabs(
   if (kept) pageTabs.restore(kept);
   const free = await pageTabs.tell();
   passOver(pageTabs.asked());
-  if (kept) return await pageTabs.reopen();
+  // a file whose storage is not ready comes later; its tab is there
+  if (kept) return await soon(pageTabs.reopen());
   for (const id of new Set([...first, ...free])) pageTabs.show(id);
 }
 
@@ -2692,7 +2696,11 @@ async function startStates(client: ClientStub) {
     if (document.visibilityState === "hidden") viewStates.tellAll();
   });
   try {
-    const { opened } = (await rt("run", OpenViewStates.id, {})) as { opened: string[] };
+    const answer = (await soon(rt("run", OpenViewStates.id, {}))) as
+      | { opened: string[] }
+      | undefined;
+    if (!answer) return;
+    const { opened } = answer;
     // with what it holds: an object arrives before its values
     const here = () => opened.every((id) => client.surface(id) && client.model(id)?.state);
     if (here()) return;
@@ -2924,7 +2932,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
-  for (const begin of starts) await begin({ run: link.run, content, request, narrow });
+  for (const begin of starts)
+    await soon(Promise.resolve(begin({ run: link.run, content, request, narrow })));
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );
