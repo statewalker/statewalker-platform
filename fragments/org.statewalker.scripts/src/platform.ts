@@ -9,12 +9,13 @@ import {
   type Ctx,
   childUri,
   isVaultRef,
+  Projects,
   pathIn,
   Vault,
   vaultRef,
   type Workspace,
 } from "@statewalker/core.sdk";
-import { mayConnect } from "@statewalker/core.sdk/access";
+import { mayConnect, notHeldToPart, urisIn } from "@statewalker/core.sdk/access";
 import { connectionOf } from "@statewalker/fragment.assistant/api";
 import { FileContent, ProjectFiles } from "@statewalker/system.files/api";
 import { type Connection, MAX_BLOB, MAX_LISTED, type OfferedCommand } from "./api.js";
@@ -43,6 +44,20 @@ function shownTo({ workspace }: Ctx, project: string, names: string[]) {
   return workspace.resource(uri);
 }
 
+/** Throws where the agent that runs a script is held to files, and not to all that is at `uris`: the
+ * runtime reads and writes for a script, so the agent's own token does not see to it. */
+function withinReach(agent: string | undefined, uris: readonly string[]) {
+  if (agent === undefined) return;
+  const scope = { caller: agent, runtime: { principal: () => ({ agent }) } };
+  const all = uris.map((uri) => ({ uri }));
+  const reached = notHeldToPart(scope, all);
+  const other = all.find((at) => !reached.includes(at));
+  if (other)
+    throw new Error(
+      `The agent that runs this may not reach ${other.uri} by a script. If it may read there itself, it does so first, and runs the script again`,
+    );
+}
+
 type Entry = { name: string; path: string; folder: boolean; size?: number };
 
 /** What a source's name stands for, and its key. */
@@ -58,11 +73,14 @@ async function inFolder(
   name: string,
   { uri, writes }: Extract<Connection, { kind: "folder" }>,
   ask: SourceAsk,
+  agent: string | undefined,
 ) {
   const [what, path] = ask;
   if (what === "fetch" || what === "sql") throw notOf(name, "folder", what);
   const names = namesOf(path);
-  const target = workspace.resource(names.length ? childUri(uri, names.join("/")) : uri);
+  const at = names.length ? childUri(uri, names.join("/")) : uri;
+  withinReach(agent, [at]);
+  const target = workspace.resource(at);
   if (what === "list") return entriesOf(target, names, () => true);
   if (!names.length) throw new Error("This is the source's folder, not a file");
   if (what !== "read" && !writes)
@@ -101,6 +119,18 @@ async function entriesOf(
   return found.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+/** What a command is given to work on: the addresses, and the folders of the projects it is told by
+ * their names. */
+async function placesIn({ workspace }: Ctx, input: unknown): Promise<string[]> {
+  const { project, projects } = (input ?? {}) as { project?: unknown; projects?: unknown };
+  const names = [project, projects].flat().map((name) => String(name ?? "").replace(/\/+$/, ""));
+  const known = workspace.registry.has(Projects.id) ? await workspace.require(Projects).list() : [];
+  return [
+    ...urisIn(input),
+    ...known.filter(({ name }) => names.includes(name)).map(({ uri }) => uri),
+  ];
+}
+
 async function perform(
   ctx: Ctx,
   project: string,
@@ -112,7 +142,9 @@ async function perform(
   if (ask[0] === "source") {
     const [, name, its] = ask;
     if (!to) throw notConnected(name);
-    return to.kind === "folder" ? inFolder(ctx, name, to, its) : askSource(name, to, key, its);
+    return to.kind === "folder"
+      ? inFolder(ctx, name, to, its, agent)
+      : askSource(name, to, key, its);
   }
   const [what, target] = ask;
   if (what === "run") {
@@ -128,10 +160,12 @@ async function perform(
       throw new Error(
         `The conversation of the agent that runs this was not given the connection ${outside}`,
       );
+    withinReach(agent, await placesIn(ctx, ask[2]));
     const answer = await ctx.runtime.run(
       { id: target } as CommandToken<unknown, unknown>,
       ask[2] ?? {},
     );
+    withinReach(agent, urisIn(answer));
     return answer === undefined ? undefined : JSON.parse(JSON.stringify(answer));
   }
   const names = namesOf(target);
@@ -169,7 +203,8 @@ async function onFile(
 }
 
 /** Does what a run of a script of the project at `uri` asks, under `grant`. `agent`: who started it,
- * when an agent did: it reaches no outside service through a script that its conversation has not. */
+ * when an agent did: it reaches no outside service through a script that its conversation has not,
+ * and no file that it is held from. */
 export async function act(
   ctx: Ctx,
   uri: string,

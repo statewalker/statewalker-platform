@@ -1,6 +1,7 @@
 // What makes a conversation one that has read restricted data: a call that names a restricted folder,
 // what holds it, or whose answer tells of a file there.
 
+import { childUri } from "@statewalker/core.sdk";
 import { expect, test } from "vitest";
 import { folderOf, foldersIn } from "../src/restricted.js";
 
@@ -24,6 +25,27 @@ test("a call that names a file of the folder, and not one beside it", () => {
   expect(of("resource://notes/salaries")).toBe("notes/salaries");
   expect(of("resource://notes/salaries-old/a.md")).toBeUndefined();
   expect(of("resource://notes/readme.md")).toBeUndefined();
+});
+
+test("an answer tells of the folder however its names stand in an address or in a text", () => {
+  for (const folder of [
+    "doc/pay",
+    "doc/pay roll",
+    "doc/pay #2",
+    "doc/Gehälter 50%",
+    'doc/a"b',
+    "d?/x y",
+  ])
+    for (const uri of [
+      childUri("resource://", `/${folder}/a.md`).replace(":///", "://"),
+      `resource://${folder.split("/").map(encodeURIComponent).join("/")}/a.md`,
+    ]) {
+      expect(folderOf([folder], read, {}, { found: [{ uri }] }), uri).toBe(folder);
+      expect(folderOf([folder], read, {}, { text: `in ${uri}:` }), uri).toBe(folder);
+      expect(
+        folderOf([folder], read, {}, { found: [{ uri: `${uri}`.replace("/a.md", "s/a.md") }] }),
+      ).toBeUndefined();
+    }
 });
 
 test("what holds the folder is enough, unless the command names the files it tells of", () => {

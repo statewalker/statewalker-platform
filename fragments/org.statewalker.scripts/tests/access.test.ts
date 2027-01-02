@@ -5,7 +5,7 @@
 import { Subscriber } from "@statewalker/core.host/testing";
 import { testHost } from "@statewalker/core.host.node/testing";
 import { instanceName } from "@statewalker/core.sdk";
-import { asAgent, withConnections } from "@statewalker/core.sdk/access/tokens";
+import { asAgent, withConnections, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { ListProblems } from "@statewalker/fragment.build/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -198,6 +198,50 @@ inWorkerd("a script that an agent runs has the connections of its conversation a
   };
   expect(await ran(["shop"])).toEqual([{ open: true }]);
   expect(await ran([])).toEqual([expect.stringMatching(/^no: .*not given the connection shop/)]);
+});
+
+inWorkerd("a script that an agent runs reaches no file that its agent is held from", async () => {
+  const { app, on } = await doing({
+    "do.ts": DO.replace("{ files, call }", "{ files, call, sources }").replace(
+      "files[what](",
+      '(what === "pay" ? sources.pay : files)[what === "pay" ? "read" : what](',
+    ),
+  });
+  await app.run(WriteFile, { uri: "resource://w/hr/pay/a.txt", text: "SALARY" });
+  await app.run(WriteFile, { uri: "resource://w/hr/plan.txt", text: "PLAN" });
+  const named = '{ "name": "Payroll" }';
+  await app.run(WriteFile, { uri: "resource://w/hr/.project/manifest.json", text: named });
+  await on.setSource({ name: "pay", kind: "folder", address: "resource://w/hr" });
+  await on.setGrant({ commands: [ListProblems.id] });
+  const problems = (project: string) => ["call", ListProblems.id, { project }];
+  const input = [
+    ["pay", "pay/a.txt"],
+    ["pay", "plan.txt"],
+    problems("resource://w/hr"),
+    problems("Payroll"),
+    problems("tools"),
+  ];
+  const agent = asAgent((await app.host.login("alice")) as string, "assistant");
+  const ran = async (token: string) => {
+    const res = await app.host.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: app.runtime, args: [`${ID}/run`, { file: "do.ts", input }] }),
+      }),
+    );
+    return JSON.parse(((await res.json()) as { value: { answer: string } }).value.answer);
+  };
+  const [pay, plan, , , tools] = await ran(agent);
+  expect([pay, plan]).toEqual(["SALARY", "PLAN"]);
+  const refused = expect.stringMatching(/^no: .*may not reach resource:\/\/w\/hr/);
+  expect(await ran(withinFiles(agent, ["**", "!w/hr/pay"]))).toEqual([
+    refused,
+    "PLAN",
+    refused,
+    refused,
+    tools,
+  ]);
 });
 
 inWorkerd("variables: a secret is told nowhere, and given to who names it", async () => {

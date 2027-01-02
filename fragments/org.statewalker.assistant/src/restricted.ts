@@ -12,6 +12,7 @@ import {
   Projects,
   Settings,
   sendsOut,
+  uriPath,
   withCaller,
 } from "@statewalker/core.sdk";
 import { pathOf, resourceOf, urisIn } from "@statewalker/core.sdk/access";
@@ -82,13 +83,16 @@ export function folderOf(
         .join("/"),
     );
   const tellsFiles = tellsOfFiles(command);
+  // by its addresses, and as it may stand in a text: a name as it is, or as an address writes it
+  const told = urisIn(result).map((uri) => pathOf(resourceOf(uri)));
   const said = result === undefined ? "" : JSON.stringify(result);
+  const saysOf = (path: string) => said.includes(JSON.stringify(`${path}/`).slice(1, -1));
   return folders.find(
     (folder) =>
       given.some((path) => under(folder, path) || (!tellsFiles && under(path, folder))) ||
       names.some((name) => name && (under(folder, name) || `/${folder}/`.includes(`/${name}/`))) ||
-      said.includes(`${folder}/`) ||
-      said.includes(`${addressOf(folder)}/`),
+      told.some((path) => under(folder, path)) ||
+      [folder, uriPath(folder), addressOf(folder)].some(saysOf),
   );
 }
 
