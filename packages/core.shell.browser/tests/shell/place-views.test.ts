@@ -8,6 +8,7 @@ import {
   menuOfPlaces,
   PERSPECTIVE_GROUP,
 } from "../../src/shell/app-places.js";
+import { stoodCentred } from "../../src/shell/dock.js";
 import {
   bringsFirst,
   Centred,
@@ -73,6 +74,23 @@ it.each([
   expect(shownHere(["chat"], client, () => false)).toEqual(["chat"]);
   centred.keep([]);
   expect(centred.of("chat", undefined, () => undefined)).toBeUndefined();
+});
+
+it("loaded again, a view of the centre is there, wherever the last one of its type was moved", () => {
+  const chosen = () => "aside" as const;
+  const panel = (id: string, zone?: string) => ({ id, params: { surfaceId: id, zone } });
+  const centred = new Centred(
+    stoodCentred({
+      panels: { middle: panel("middle"), side: panel("side", "aside"), own: panel("own", "aside") },
+      floatingGroups: [{ data: { views: ["own"] } }],
+    }),
+  );
+  const of = (id: string) => centred.of(id, undefined, chosen);
+  expect(["middle", "side", "own", "new"].map(of)).toEqual([true, false, true, false]);
+  // what it does now counts
+  centred.of("middle", false, chosen);
+  expect(of("middle")).toBe(false);
+  expect(stoodCentred(undefined)("middle")).toBeUndefined();
 });
 
 it("the bar has a button for each view of the place, open or not, and one for its tabs", () => {

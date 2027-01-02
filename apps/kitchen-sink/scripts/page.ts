@@ -213,21 +213,27 @@ async function blackedOut(page: Page, run: ReturnType<typeof runIn>) {
   await tab(page, "stove-manual, blacked out.pdf").waitFor();
 }
 
-/** A chat moved to the side stays in the place it was opened in: in another one the page stands still,
- * also when it is loaded again. */
+/** A chat moved to the side stays in the place it was opened in, one in the centre is in every place:
+ * also when the page is loaded again. */
 async function chatAtTheSide(page: Page, run: ReturnType<typeof runIn>) {
   const errors: string[] = [];
   const add = (e: Error) => errors.push(e.message);
   page.on("pageerror", add);
   await goTo(page, "Ask");
-  const { surfaceId } = await run("org.statewalker.chat/new");
-  const chat = page.locator(`[data-tab][data-panel-id="${surfaceId}"]`);
+  const open = async () => {
+    const { surfaceId } = await run("org.statewalker.chat/new");
+    const tab = page.locator(`[data-tab][data-panel-id="${surfaceId}"]`);
+    await tab.waitFor();
+    return tab;
+  };
+  const centre = await open();
+  const chat = await open();
   await chat.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to the right" }).click();
   await goTo(page, "Files");
   await chat.waitFor({ state: "detached" });
   await page.reload();
-  await page.locator("[data-app-place]").first().waitFor();
+  await centre.waitFor();
   await goTo(page, "Ask");
   await chat.waitFor();
   page.off("pageerror", add);

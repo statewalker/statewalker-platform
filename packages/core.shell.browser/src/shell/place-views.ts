@@ -62,6 +62,12 @@ export function shownHere(
  * centre's views, be drawn at its side and be closed again, without end. */
 export class Centred {
   readonly #stood = new Map<string, boolean>();
+  readonly #kept: (id: string) => boolean | undefined;
+
+  /** `kept`: whether a view stood there in the arrangement the dock comes back with. */
+  constructor(kept: (id: string) => boolean | undefined = () => undefined) {
+    this.#kept = kept;
+  }
 
   /** `stands`: whether its panel is there, undefined without one; `chosen`: the zone the person wants
    * the views of its type in. Undefined when nothing tells. */
@@ -71,7 +77,7 @@ export class Centred {
     chosen: () => ChosenZone | undefined,
   ): boolean | undefined {
     if (stands !== undefined) this.#stood.set(id, stands);
-    const known = this.#stood.get(id);
+    const known = this.#stood.get(id) ?? this.#kept(id);
     if (known !== undefined) return known;
     const zone = chosen();
     return zone && (zone === "main" || zone === "floating");

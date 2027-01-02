@@ -193,6 +193,7 @@ import {
   type Spot,
   spotFor,
   spotOpposite,
+  stoodCentred,
   viewIn,
   workedIn,
   zoneOf,
@@ -1056,7 +1057,7 @@ function Dock({
     [texts],
   );
   const places = useAppPlaces(client, open, withModel, mode);
-  const [centred] = useState(() => new Centred());
+  const [centred] = useState(() => new Centred(stoodCentred(layouts.load(RUNTIME, mode, dir))));
   centred.keep(open);
   const ids = shownHere(open, client, (id) => {
     const panel = api?.getPanel(id);
