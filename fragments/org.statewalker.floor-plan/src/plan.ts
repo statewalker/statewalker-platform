@@ -250,8 +250,46 @@ export interface Solid {
 /** The most bodies that a page is given. */
 const MOST = 1500;
 
+/** What lies on the floor: one that is over another is a little higher, so that both are seen. */
+function floorsOf(objects: readonly DrawingObject[]): Solid[] {
+  const out: (Solid & { around: [x: number, y: number, w: number, h: number] })[] = [];
+  for (const o of objects) {
+    if (!isFloor(o)) continue;
+    const { w, h } = o.props as { w: number; h: number };
+    const [a, b, c, d] = o.m;
+    const middle = through(o.m, { x: w / 2, y: h / 2 });
+    const wide = Math.abs(a * w) + Math.abs(c * h);
+    const high = Math.abs(b * w) + Math.abs(d * h);
+    const around: [number, number, number, number] = [middle.x, middle.y, wide, high];
+    const under = out.filter(
+      ({ around: [x, y, w, h] }) =>
+        Math.abs(x - middle.x) * 2 < w + wide && Math.abs(y - middle.y) * 2 < h + high,
+    );
+    out.push({
+      ...{ id: o.id, kind: "floor", x: middle.x, z: middle.y },
+      y: under.reduce((top, { y }) => Math.max(top, y + 1), 0),
+      ...{ w: w * Math.hypot(a, b), h: 1, d: h * Math.hypot(c, d) },
+      angle: -Math.atan2(b, a),
+      color: o.style?.fill,
+      around,
+    });
+  }
+  return out.map(({ around: _, ...floor }) => floor);
+}
+const isFloor = ({ kind, style }: DrawingObject) =>
+  kind === "rectangle" && !!style?.fill && style.fill !== "none";
+
+/** What a plan is in three dimensions, and how much of it is not. */
+export interface Modelled {
+  solids: Solid[];
+  /** Doors that stand in no wall. */
+  doors: number;
+  /** Shapes that are neither walls, doors nor floors. */
+  shapes: number;
+}
+
 /** The bodies of a drawing's walls, doors and coloured rectangles, which are floors. */
-export function solidsOf(objects: readonly DrawingObject[]): Solid[] {
+export function modelOf(objects: readonly DrawingObject[]): Modelled {
   const byId = new Map(objects.map((o) => [o.id, o]));
   const seen: DrawingObject[] = [];
   for (const o of objects) {
@@ -269,19 +307,7 @@ export function solidsOf(objects: readonly DrawingObject[]): Solid[] {
     if (!hidden) seen.push({ ...o, m, parent: null });
   }
   const { walls, doors } = planOf(seen, new Set());
-  const out: Solid[] = [];
-  for (const o of seen) {
-    if (o.kind !== "rectangle" || !o.style?.fill || o.style.fill === "none") continue;
-    const { w, h } = o.props as { w: number; h: number };
-    const [a, b, c, d] = o.m;
-    const middle = through(o.m, { x: w / 2, y: h / 2 });
-    out.push({
-      ...{ id: o.id, kind: "floor", x: middle.x, y: 0, z: middle.y },
-      ...{ w: w * Math.hypot(a, b), h: 1, d: h * Math.hypot(c, d) },
-      angle: -Math.atan2(b, a),
-      color: o.style.fill,
-    });
-  }
+  const out = floorsOf(seen);
   const turned = ({ from, to }: Wall) => -Math.atan2(to.y - from.y, to.x - from.x);
   for (const wall of walls) {
     const body = (from: number, to: number, low: number, high: number): Solid => {
@@ -314,8 +340,14 @@ export function solidsOf(objects: readonly DrawingObject[]): Solid[] {
     ...{ x: short(x), y: short(y), z: short(z), w: short(w), h: short(h), d: short(d) },
     angle: short(angle),
   });
-  return out
-    .filter((s) => s.w > 0 && s.h > 0 && s.d > 0)
-    .slice(0, MOST)
-    .map(rounded);
+  const other = (o: DrawingObject) =>
+    ![WALL, DOOR, "group", "layer"].includes(o.kind) && !isFloor(o);
+  return {
+    solids: out
+      .filter((s) => s.w > 0 && s.h > 0 && s.d > 0)
+      .slice(0, MOST)
+      .map(rounded),
+    doors: doors.filter((door) => !door.wall).length,
+    shapes: seen.filter(other).length,
+  };
 }

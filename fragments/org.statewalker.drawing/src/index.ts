@@ -1,12 +1,22 @@
 // The drawings' runtime half: their commands, and the adapter that the fragment's views and other
 // fragments work with (src/drawings.ts).
 
-import { adapter, command, defineFragment, provide, via } from "@statewalker/core.sdk";
+import {
+  adapter,
+  command,
+  defineFragment,
+  fail,
+  isFailed,
+  provide,
+  via,
+} from "@statewalker/core.sdk";
+import { NewFile } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { HelpSource } from "@statewalker/system.workbench/api";
 import {
   Drawings,
   EditDrawing,
+  EXTENSION,
   ID,
   NewDrawing,
   ReadDrawing,
@@ -17,6 +27,7 @@ import {
   VECTOR_NOTE,
 } from "./api.js";
 import { drawings, followMoves, Hands, hands, isUnsaved } from "./drawings.js";
+import { fileActions } from "./file-actions.js";
 import { drawingHelp } from "./help.js";
 import { views } from "./views.js";
 
@@ -40,9 +51,33 @@ export default defineFragment({
     ...views(),
     followMoves,
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => drawingHelp }) }),
-    command(NewDrawing, via(Drawings, "create"), {
-      args: ({ file, steps = [] }) => [file, steps],
-    }),
+    fileActions(),
+    command(
+      NewDrawing,
+      async (ctx, { file, folder, name, steps = [] }) => {
+        if (file !== undefined) {
+          const made = await ctx.get(Drawings).create(file, steps);
+          if (!isFailed(made)) return made;
+          const { code, data } = made["~failed"];
+          return fail(NewDrawing, code as "exists", data as { file: string });
+        }
+        const own = name?.trim() || (await ctx.t("new.name", "Drawing"));
+        for (let i = 1; ; i++) {
+          const made = await ctx.command(NewFile).settle({
+            ...(folder !== undefined && { uri: folder }),
+            name: `${own}${i > 1 ? ` ${i}` : ""}${EXTENSION}`,
+          });
+          if ("error" in made) {
+            if (made.error.code === "exists") continue;
+            return fail(NewDrawing, "no-place", { reason: made.error.message });
+          }
+          const { uri } = made.value as { uri: string };
+          if (!steps.length) return { file: uri, changed: 0, ids: [] };
+          return ctx.command(EditDrawing)({ file: uri, steps });
+        }
+      },
+      { menu: { menu: "file", group: "new", order: 5, icon: "shapes" } },
+    ),
     command(ReadDrawing, via(Drawings, "read"), { args: ({ file, ...query }) => [file, query] }),
     command(EditDrawing, via(Drawings, "edit"), { args: ({ file, steps }) => [file, steps] }),
     command(UndoDrawing, via(Drawings, "undo"), { args: ({ file }) => [file] }),

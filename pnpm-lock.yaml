@@ -3975,6 +3975,9 @@ importers:
       '@statewalker/core.shell.browser':
         specifier: workspace:^
         version: link:../../packages/core.shell.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/fragment.drawing':
         specifier: workspace:^
         version: link:../org.statewalker.drawing
@@ -3990,6 +3993,9 @@ importers:
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
         version: 0.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       three:
         specifier: 'catalog:'
         version: 0.188.0
