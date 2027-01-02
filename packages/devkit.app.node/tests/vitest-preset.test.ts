@@ -51,7 +51,7 @@ test("one line of configuration runs the same test files on the three projects",
   expect(report.success).toBe(true);
   // two files on three projects
   expect(report.testResults.length).toBe(6);
-  expect(report.numPassedTests).toBe(21);
+  expect(report.numPassedTests).toBe(24);
 }, 120_000);
 
 // Installed from npm, core.host.node is left to Node by Vitest, and Node does not find `./api.js`
