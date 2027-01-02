@@ -15,13 +15,17 @@ interface Stat {
   bytes?: Uint8Array;
   made?: MadeInfo;
   refused?: string;
+  /** What `askMade` says of why: "not-built". */
+  why?: string;
 }
 /** Undefined for one that is not there, or that the member may not read. */
 async function statSource({ uri, made }: Source): Promise<Stat | undefined> {
   if (!made) return statFile(uri);
-  const its = await readMade(made).catch((e: Error) => ({ refused: e.message }));
+  const its = await readMade(made).catch((e: Error): { refused: string; why?: string } => ({
+    refused: e.message,
+  }));
   if (!its) return undefined;
-  if ("refused" in its) return { size: 0, stamp: its.refused, refused: its.refused };
+  if ("refused" in its) return { size: 0, stamp: its.refused, refused: its.refused, why: its.why };
   const { bytes, ...told } = its;
   const stamp = JSON.stringify([bytes.length, told]);
   return { size: bytes.length, stamp, bytes, made: { ...told, old: !!told.failed } };
@@ -50,7 +54,7 @@ export class OpenFiles {
 
   /** The tables of `sources`: "same" when they are open already; undefined when other files were asked
    * meanwhile, or none any more. Files that can't be asked are an `EngineProblem`: "no-files",
-   * "too-large", "unread", "not-made" (by its script), or what the engine says. */
+   * "too-large", "unread", "not-made" (by its script), "not-built" (the script's project), or what the engine says. */
   async read(
     sources: readonly Source[],
     { cells = {}, tries = 0, reads, replaced }: Reading = {},
@@ -75,7 +79,7 @@ export class OpenFiles {
           const stat = stats[i];
           const refused = stat?.refused;
           if (refused !== undefined && !tables && sources.length === 1)
-            throw new EngineProblem("not-made", refused);
+            throw new EngineProblem(stat?.why === "not-built" ? "not-built" : "not-made", refused);
           const bytes =
             refused === undefined &&
             stat &&

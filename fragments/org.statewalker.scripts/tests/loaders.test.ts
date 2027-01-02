@@ -11,6 +11,7 @@ import { askPage } from "@statewalker/fragment.preview/pages";
 import { afterEach, expect, test, vi } from "vitest";
 import { ID } from "../src/api.js";
 import { clashes, madeBy } from "../src/loaders.js";
+import { askMade } from "../src/made.js";
 import { projectKey } from "../src/scripts.js";
 import { ReadMade, SITE, start } from "./app.js";
 
@@ -114,6 +115,26 @@ inWorkerd("the data is made when it is asked for the first time, then kept", asy
   // other scripts read it as a blob
   expect((await on.listData({})).blobs).toMatchObject([{ key: "made/data/weather.json" }]);
   expect((await read("data/weather.json", { method: "POST", body: "x" })).status).toBe(405);
+});
+
+inWorkerd("a project that was never built says so, and whoever asks can build it", async () => {
+  const { app, make } = await start({ "w.json.ts": "export default () => 1;\n" });
+  const token = await app.host.login("alice");
+  const ask = () =>
+    askMade(
+      (fragment, to, { method, headers, body } = {}) =>
+        app.host.fetch(
+          new Request(`http://local/runtimes/${app.runtime}/fragments/${fragment}/${to}`, {
+            method,
+            headers: { ...headers, authorization: `Bearer ${token}` },
+            body: body as BodyInit,
+          }),
+        ),
+      { project: SITE, file: "w.json.ts" },
+    );
+  expect(await ask()).toEqual({ refused: expect.stringContaining("built"), why: "not-built" });
+  await make();
+  expect(await ask()).toMatchObject({ bytes: new TextEncoder().encode("1") });
 });
 
 inWorkerd("texts, bytes and answers of the network are the file as they are", async () => {

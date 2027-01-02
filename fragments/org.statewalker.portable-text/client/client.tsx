@@ -15,6 +15,7 @@ import {
   EventListenerPlugin,
   NodePlugin,
 } from "@portabletext/editor/plugins";
+import { getSelectedTextBlocks } from "@portabletext/editor/selectors";
 import { MarkdownShortcutsPlugin } from "@portabletext/plugin-markdown-shortcuts";
 import {
   type ClientRenderer,
@@ -347,6 +348,12 @@ function RichText({
           e.preventDefault();
           e.stopPropagation();
           return setMenu(menuOf(editor.current, path, element));
+        }
+        // with a block chosen that is no text (a picture, a chart), the library takes Tab for the
+        // level of a list and does nothing: it goes on to what is in the block, and out of it
+        if (e.key === "Tab" && editor.current && typedIn(e.target) === "text") {
+          if (!getSelectedTextBlocks(editor.current.getSnapshot()).length) e.stopPropagation();
+          return;
         }
         // the page runs the keys pressed elsewhere in the view
         const where = typedIn(e.target);

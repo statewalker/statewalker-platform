@@ -110,6 +110,31 @@ test("activate registers the page", () => {
   expect(component).toHaveBeenCalledWith(SQL_PAGE, expect.any(Function));
 });
 
+test("a page over the data of a script whose project is not built offers to build it", async () => {
+  let built = false;
+  const answered = (status: number, headers: [string, string][], text: string) =>
+    new Response(`${JSON.stringify({ status, headers })}\n${text}`);
+  const request = async () =>
+    built
+      ? answered(200, [["x-made", "1"]], COSTS)
+      : answered(503, [["x-why", "not-built"]], "Not built");
+  const builds = async (command: string, args: { uri: string }) => {
+    if (command === "org.statewalker.build/build") built = true;
+    return run(command, args);
+  };
+  const read = async (uri: string) => files[uri];
+  start({ content: { read }, run: builds, request } as never);
+  const project = "resource://house/tools";
+  const made = { project, file: "costs.csv.ts" };
+  draw()({ project, sources: [{ uri: `${project}/costs.csv.ts`, name: "costs.csv", made }] });
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/“tools” is not/));
+  expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Build Project" }));
+  await waitFor(() => expect(screen.getByText("The items")).toBeTruthy(), SOON);
+  await done();
+  expect(ran).toContainEqual(["org.statewalker.build/build", { project }]);
+});
+
 test("a page, its choice, and a mistake at its line", async () => {
   const change = draw();
   await waitFor(() => expect(screen.getByText("The items")).toBeTruthy(), SOON);

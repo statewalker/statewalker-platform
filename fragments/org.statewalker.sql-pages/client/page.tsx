@@ -2,6 +2,7 @@
 // its member may read them. What is chosen is the view's state; a choice runs the queries that use it
 // again, the others keep their answers.
 
+import type { CommandToken } from "@statewalker/core.sdk";
 import { useModel, useViewState } from "@statewalker/core.shell.browser";
 import { Alert, AlertDescription, Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import { OpenSql } from "@statewalker/fragment.sql-tables/api";
@@ -20,6 +21,12 @@ import { type Block, MAX_ROWS } from "../src/api.js";
 import { type Ask, QueryFailed, remembered, runPage } from "../src/page.js";
 import { type Say, sayer, type TextKey } from "../src/texts.js";
 import { Blocks } from "./blocks.js";
+
+/** org.statewalker.build's command (its `Build`): an application without it runs no scripts. */
+const BuildProject = { kind: "command", id: "org.statewalker.build/build" } as CommandToken<
+  { project: string },
+  unknown
+>;
 
 interface Model {
   uri?: string;
@@ -47,6 +54,8 @@ export default function SqlPage(props: ComponentProps) {
   const [shown, setShown] = useState(0);
   /** Something changed, and what it was is not known yet. */
   const [checking, setChecking] = useState(false);
+  /** What failed is that the project of a script was never built. */
+  const [unbuilt, setUnbuilt] = useState(false);
   const shownRef = useRef(false);
   shownRef.current = !!blocks?.length;
   const [busy, setBusy] = useState<"reading" | "running" | "">("reading");
@@ -151,7 +160,8 @@ export default function SqlPage(props: ComponentProps) {
         page.current = undefined;
         setBlocks(undefined);
         setBusy("");
-        setFailed(why(e, sayRef.current));
+        setFailed(why(e, sayRef.current, project));
+        setUnbuilt(e instanceof EngineProblem && e.code === "not-built");
       })
       .finally(() => live() && setChecking(false));
   }, [uri, rev, wanted, wrong, tries, files, run, project]);
@@ -172,6 +182,18 @@ export default function SqlPage(props: ComponentProps) {
     chosenRef.current = next;
     setChosen(chosenRef.current);
     void run();
+  };
+
+  /** Builds the project whose script makes the data, and reads the files again. */
+  const build = async () => {
+    setChecking(true);
+    try {
+      await runCommand(BuildProject, { project });
+      setTries((now) => now + 1);
+    } catch (e) {
+      setFailed((e as Error).message);
+      setChecking(false);
+    }
   };
 
   return (
@@ -199,13 +221,19 @@ export default function SqlPage(props: ComponentProps) {
         <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
           <AlertDescription className="flex items-center gap-2">
             <span className="min-w-0 flex-1 whitespace-pre-wrap">{failed}</span>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => (page.current ? void run() : setTries(tries + 1))}
-            >
-              {say("view.again")}
-            </Button>
+            {unbuilt ? (
+              <Button size="xs" variant="outline" disabled={checking} onClick={() => void build()}>
+                {say("view.build")}
+              </Button>
+            ) : (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => (page.current ? void run() : setTries(tries + 1))}
+              >
+                {say("view.again")}
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -239,13 +267,15 @@ export default function SqlPage(props: ComponentProps) {
 }
 
 /** Why the page is not shown, in the member's words where they are ours. */
-function why(e: Error, say: Say): string {
+function why(e: Error, say: Say, project = ""): string {
   if (!(e instanceof EngineProblem)) return e.message;
   switch (e.code) {
     case "no-files":
       return say("view.nofiles");
     case "too-large":
       return say("view.large", { megabytes: PAGE_BYTES / 1e6 });
+    case "not-built":
+      return say("view.unbuilt", { project: project.slice(project.lastIndexOf("/") + 1) });
     case "unread":
       return say("view.unread");
     case "stopped":

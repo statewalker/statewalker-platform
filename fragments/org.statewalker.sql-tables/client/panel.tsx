@@ -594,7 +594,8 @@ const told = ({ code, message }: EngineProblem, say: Say) =>
 function unopened({ code, message }: EngineProblem, say: Say): string {
   if (code === "no-files") return say("view.nofiles");
   if (code === "too-large") return say("view.large", { megabytes: PAGE_BYTES / 1e6 });
-  if (code === "not-made") return say("tables.made.none", { reason: message });
+  if (code === "not-made" || code === "not-built")
+    return say("tables.made.none", { reason: message });
   if (code === "unread") return say("view.unread");
   return code === "engine" ? say("view.noengine", { reason: message }) : message;
 }
