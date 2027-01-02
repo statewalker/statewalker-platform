@@ -211,7 +211,9 @@ export async function servePage({
     // it keeps the page, not only the build it is in (core.host.browser offline.ts)
     if (file === resolve(web, "build/offline.js")) res.setHeader("service-worker-allowed", "/");
     if (zone && file === resolve(web, "index.html")) return sendPage(file, zone, res);
-    await sendFile(file, res);
+    // a chunk's name holds the hash of what is in it: it never changes
+    const lasting = file.startsWith(resolve(web, "build/chunks") + sep);
+    await sendFile(file, res, { asked: req.headers["if-none-match"], lasting });
   };
   // Whatever one request does (its client goes away half way, its answer breaks), the server
   // stays: a rejection nobody hears would end the process.
@@ -284,7 +286,13 @@ async function sendPage(file: string, zone: string, res: ServerResponse): Promis
 
 /** Sends a file as its client takes it: never the whole of it in memory, which a client that asks
  * for a large one and does not read would hold. */
-async function sendFile(file: string, res: ServerResponse): Promise<void> {
+async function sendFile(
+  file: string,
+  res: ServerResponse,
+  /** For a browser that keeps the file: the version it has (`if-none-match`), and whether the file
+   * never changes. Without it, nothing is said of keeping it. */
+  kept?: { asked: string | undefined; lasting: boolean },
+): Promise<void> {
   let from: FileHandle;
   try {
     from = await open(file);
@@ -294,6 +302,17 @@ async function sendFile(file: string, res: ServerResponse): Promise<void> {
   try {
     const stat = await from.stat();
     if (!stat.isFile()) return void res.writeHead(404).end();
+    if (kept) {
+      // weak: a proxy in front that compresses the file may pass it on
+      const version = `W/"${stat.size.toString(36)}-${Math.round(stat.mtimeMs).toString(36)}"`;
+      res.setHeader("etag", version);
+      res.setHeader(
+        "cache-control",
+        kept.lasting ? "public, max-age=31536000, immutable" : "no-cache",
+      );
+      // a proxy may mark its compressed version: `"x-gzip"`
+      if (kept.asked?.includes(version.slice(3, -1))) return void res.writeHead(304).end();
+    }
     res.writeHead(200, {
       "content-type": TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream",
       "content-length": stat.size,

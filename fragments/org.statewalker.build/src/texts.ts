@@ -21,6 +21,7 @@ export const TEXTS = {
   // the problems
   "problems.title": "Problems",
   "problems.editor": "Editor",
+  "problems.dismiss": "Take off the list",
   "severity.error": "Error",
   "severity.warning": "Warning",
 } as const;

@@ -14,6 +14,7 @@ import type { EditorTool } from "@statewalker/core.sdk/client";
 import { PointMenu, type PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import { useMemo, useRef } from "react";
 import type { LabelKey } from "../src/labels.js";
+import { COLORS, type Named, SIZES, SPACINGS } from "./choices.js";
 import type { Translate } from "./frame.js";
 import type { Editing } from "./saving.js";
 
@@ -107,22 +108,10 @@ const COMMANDS: readonly {
   { id: "footer", slot: "insert.footer", group: "insert", menu: "insert" },
   { id: "pageNumber", slot: "insert.pageNumber", group: "insert", menu: "insert" },
 ];
-const SPACINGS = [1, 1.15, 1.5, 2];
-/** In points; the engine takes halves of them, as Word's files do. */
-const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
-/** The colours of the text, by name, as the engine takes them: without a "#". */
-const COLORS: readonly (readonly [value: string, name: LabelKey])[] = [
-  ["auto", "color.automatic"],
-  ["000000", "color.black"],
-  ["7f7f7f", "color.gray"],
-  ["c00000", "color.red"],
-  ["ed7d31", "color.orange"],
-  ["548235", "color.green"],
-  ["2f5496", "color.blue"],
-  ["7030a0", "color.purple"],
-];
+/** The colours of the text; the engine takes them as Office writes them. */
+const TEXT_COLORS: Named = [["auto", "color.automatic"], ...COLORS];
 /** Word knows its highlights by name only. */
-const HIGHLIGHTS: readonly (readonly [value: string, name: LabelKey])[] = [
+const HIGHLIGHTS: Named = [
   ["none", "color.none"],
   ["yellow", "color.yellow"],
   ["green", "color.green"],
@@ -250,7 +239,7 @@ export function useDocxTools(
     });
     const numbers = (of: readonly number[]) =>
       of.map((n) => [String(n), n.toLocaleString(t("viewer.locale"))] as const);
-    const named = (of: typeof COLORS) => of.map(([value, name]) => [value, t(name)] as const);
+    const named = (of: Named) => of.map(([value, name]) => [value, t(name)] as const);
     const styles = editor
       .getDocumentStyles()
       .filter(
@@ -272,9 +261,9 @@ export function useDocxTools(
         "font",
         fonts.split("\n").map((name) => [name, name] as const),
       ),
-      choice("size", "font", numbers(SIZES), (id) => Number(id) * 2),
+      choice("size", "font", numbers(SIZES), /* in halves of a point */ (id) => Number(id) * 2),
       ...some("bold", "italic", "underline", "strike", "superscript", "subscript", "clear"),
-      choice("color", "color", named(COLORS)),
+      choice("color", "color", named(TEXT_COLORS)),
       choice("highlight", "color", named(HIGHLIGHTS)),
       ...some("bullets", "numbers", "indent", "outdent"),
       ...some("left", "center", "right", "justify"),

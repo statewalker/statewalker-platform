@@ -86,3 +86,35 @@ test("a surface's area: the layout's, else its client half's, else main", () => 
   expect(pageSurfaces.zone("layout-test-placed")).toBe("aside");
   expect(pageSurfaces.zone("layout-test-none")).toBe("main");
 });
+
+test("starts without a view that hangs, and places it once it is there", async () => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const placed: string[] = [];
+    let unlock = (_: unknown) => {};
+    const opening = openLayout(
+      [
+        { command: "org.example.git/show", zone: "side" },
+        { command: "org.example.chat/show", zone: "aside" },
+      ],
+      ["org.example.git", "org.example.chat"],
+      async (command) =>
+        command === "org.example.git/show"
+          ? new Promise((done) => {
+              unlock = done;
+            })
+          : { surfaceId: "chat" },
+      (id, at) => placed.push(`${id} ${at}`),
+    );
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await opening).toEqual(["chat"]);
+    expect(warn).toHaveBeenCalledOnce();
+    unlock({ surfaceId: "git" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(placed).toEqual(["chat aside", "git side"]);
+  } finally {
+    warn.mockRestore();
+    vi.useRealTimers();
+  }
+});

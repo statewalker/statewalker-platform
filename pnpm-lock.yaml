@@ -237,6 +237,12 @@ catalogs:
     '@portabletext/plugin-typeahead-picker':
       specifier: ^7.0.32
       version: 7.0.32
+    '@pptx-editor.dev/core':
+      specifier: 0.10.0
+      version: 0.10.0
+    '@pptx-editor.dev/react':
+      specifier: 0.10.0
+      version: 0.10.0
     '@radix-ui/react-alert-dialog':
       specifier: ^1.1.23
       version: 1.2.1
@@ -593,8 +599,8 @@ catalogs:
       version: 4.6.6
   platform:
     '@statewalker/cellb':
-      specifier: ^0.34.0
-      version: 0.34.0
+      specifier: ^0.36.0
+      version: 0.36.1
     '@statewalker/webrun-biscuit':
       specifier: ^0.3.1
       version: 0.3.1
@@ -3253,7 +3259,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../../packages/core.host
@@ -4571,6 +4577,12 @@ importers:
       '@extend-ai/react-xlsx':
         specifier: 'catalog:'
         version: 0.24.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@pptx-editor.dev/core':
+        specifier: 'catalog:'
+        version: 0.10.0
+      '@pptx-editor.dev/react':
+        specifier: 'catalog:'
+        version: 0.10.0(@pptx-editor.dev/core@0.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -5410,7 +5422,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.sdk':
         specifier: workspace:^
         version: link:../../packages/core.sdk
@@ -6491,7 +6503,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../../packages/core.host
@@ -7313,7 +7325,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -7353,7 +7365,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+        version: 0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -7700,7 +7712,7 @@ importers:
         version: 3.1186.0
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
+        version: 0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
       '@statewalker/core.host':
         specifier: workspace:^
         version: link:../core.host
@@ -9702,6 +9714,25 @@ packages:
     resolution: {integrity: sha512-jSCKrutPWitTg6gC9uf4qBbVjPZflFvZl2rSzqtMlypmP7AChg5ZJ2u4sDf2C9d9YyeTotqfT3sHZOoX1LlZIg==}
     engines: {node: '>=20.19 <22 || >=22.12'}
 
+  '@pptx-editor.dev/core@0.10.0':
+    resolution: {integrity: sha512-fT9TtA6EpfhzAGSbZGDjwcm2Ex32RM5s7UCoGq8qiXraRbYVi4GsIkdGgvmC/1qHlExFsDOJGD9jeZ2s0v74Ww==}
+    engines: {node: ^20.16.0 || >=22.3.0}
+    peerDependencies:
+      '@napi-rs/canvas': ^1.0.9
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+
+  '@pptx-editor.dev/i18n@0.10.0':
+    resolution: {integrity: sha512-WNIigCKk8TzkZXSYNNUmLiPSsjS7DGdrfS3BUwR9UoiEOVdIZ9McDJrfimsEX3ovHARN0UZX2VS33OMb5Fawrw==}
+
+  '@pptx-editor.dev/react@0.10.0':
+    resolution: {integrity: sha512-lN3+KMekjZL9ByTFtR1HMi40Ly4KRlhjLxbzCkbFZ4x9fe49LbAfHVW6gRWa/+F8zgLdPZO5ktjyYTvuluL8Vw==}
+    peerDependencies:
+      '@pptx-editor.dev/core': ~0.10.0
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+
   '@preact/signals-core@1.14.5':
     resolution: {integrity: sha512-vcRv7Ityz5JVmeiVqIluLFzT/PDS/AlhHUpw3/aUWqcVUs6bDGIPXE/6RSC4evBNWYvnniozg5Syfj33al3gkg==}
 
@@ -11642,8 +11673,8 @@ packages:
     resolution: {integrity: sha512-eyaVCVB1n2dC2oCp4rINpi4/tj3CC103oCe8SeYNPxDgxprSRtQw9l9f5X5ezyMaUcDfHrSbWtEBjl8eHBbbjw==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/cellb@0.34.0':
-    resolution: {integrity: sha512-wATpJGd2wBi4eWKX3X8GCJsZVC+pz5U42kbuito0BOs8D//TdaqRlzbJksoQ1bLzXcQSohpcNSXTYkANNmSC8g==}
+  '@statewalker/cellb@0.36.1':
+    resolution: {integrity: sha512-ZTrH3TtELIsE+DmoXZ0fWd/DA/D7eyf7/lKvivkLUCjN8sQjI3U6DBfwD9I7V6ZDKiyVs3PhphHZsYgVmsLBfQ==}
     engines: {node: '>=22.13'}
     hasBin: true
     peerDependencies:
@@ -17707,6 +17738,24 @@ snapshots:
 
   '@portabletext/types@4.0.3': {}
 
+  '@pptx-editor.dev/core@0.10.0':
+    dependencies:
+      '@docx-editor.dev/fonts': 2.47.0
+      '@pptx-editor.dev/i18n': 0.10.0
+      bidi-js: 1.1.0
+      emf-converter: 5.0.19
+      fast-xml-parser: 5.12.1
+      fflate: 0.8.4
+
+  '@pptx-editor.dev/i18n@0.10.0': {}
+
+  '@pptx-editor.dev/react@0.10.0(@pptx-editor.dev/core@0.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@pptx-editor.dev/core': 0.10.0
+      '@pptx-editor.dev/i18n': 0.10.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
   '@preact/signals-core@1.14.5': {}
 
   '@protobufjs/aspromise@1.1.2': {}
@@ -19820,7 +19869,7 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/cellb@0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
+  '@statewalker/cellb@0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
@@ -19864,7 +19913,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@statewalker/cellb@0.34.0(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
+  '@statewalker/cellb@0.36.1(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3

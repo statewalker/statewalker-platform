@@ -94,7 +94,10 @@ test("a call is typed by its token: input, result, declared errors", () => {
     if ("value" in settled) expectTypeOf(settled.value).toEqualTypeOf<{ status: string }>();
     else if (settled.error.code === "not-found")
       expectTypeOf(settled.error.data).toEqualTypeOf<{ job: string }>();
-    else expectTypeOf(settled.error.code).toEqualTypeOf<"invalid-input" | "internal">();
+    else
+      expectTypeOf(settled.error.code).toEqualTypeOf<
+        "invalid-input" | "internal" | "storage-refused"
+      >();
 
     const e: unknown = undefined;
     if (isFail(e, Job, "not-found")) {
@@ -102,7 +105,9 @@ test("a call is typed by its token: input, result, declared errors", () => {
       expectTypeOf(e.data).toEqualTypeOf<{ job: string }>();
     }
     if (isFail(e, Job))
-      expectTypeOf(e.code).toEqualTypeOf<"not-found" | "invalid-input" | "internal">();
+      expectTypeOf(e.code).toEqualTypeOf<
+        "not-found" | "invalid-input" | "internal" | "storage-refused"
+      >();
     // @ts-expect-error "gone" is not a code of Job's
     isFail(e, Job, "gone");
   });

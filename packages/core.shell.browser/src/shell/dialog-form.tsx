@@ -315,8 +315,7 @@ function FolderInput({
     try {
       const folder = await pick?.call(window, { mode: "readwrite" });
       if (!folder) return;
-      const key = crypto.randomUUID();
-      await folderHandles.put(key, folder);
+      const key = await folderHandles.keep(folder);
       setName(folder.name);
       onChange(key, folder.name);
     } catch (e) {

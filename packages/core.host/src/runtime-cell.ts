@@ -99,6 +99,8 @@ import {
   commandOfTool,
   compareVersions,
   contribute,
+  FailedCommands,
+  type FailedCommandsApi,
   type FilesSpec,
   Fragments,
   type FragmentsApi,
@@ -221,9 +223,11 @@ import {
   inputFailure,
   RUNTIME_MESSAGES,
   RUNTIME_TEXTS,
+  toldOf,
 } from "./command-checks.js";
 import { changed as changedNow } from "./config-change.js";
 import type { Env } from "./env.js";
+import { FailedRuns } from "./failed-runs.js";
 import { INSTALLS_OFF } from "./installs-switch.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
@@ -1195,6 +1199,11 @@ export class RuntimeCell {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.changed(change, payload));
     });
+    // what was read while no page held a storage, or its key, is read again once one is there
+    this.#pageFiles.onReturn = () => {
+      if (this.#active?.workspace !== workspace) return;
+      for (const mount of workspace.storages()) workspace.changed(mount.root);
+    };
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
 
@@ -1362,6 +1371,7 @@ export class RuntimeCell {
         this.#viewStates(),
       );
       this.#hubObject = hub;
+      hub.failed = (e, caller) => void this.#listFailed(e, caller);
       hub.inPlace = (command) =>
         this.#perspectives().some(({ places }) =>
           places.some((p) => p.views.some((view) => placeCommands(view).includes(command))),
@@ -1523,6 +1533,21 @@ export class RuntimeCell {
 
   /** The storages pages hold, served over their storage connections. */
   #pageFiles = new PageFilesHub();
+  #failedRuns = new FailedRuns();
+
+  /** Lists a failure that reached the person `caller` is, a command's they ran or a view's action,
+   * and answers what they are told. None for an agent, nor for one that is no member any more. */
+  async #listFailed(e: unknown, caller: string | undefined) {
+    if (!caller) return undefined;
+    try {
+      const { user, level, agent } = this.principal(caller);
+      const told = agent === undefined ? await toldOf(e, level === "admin") : undefined;
+      if (told) this.#failedRuns.add(user, told);
+      return told;
+    } catch {
+      return undefined;
+    }
+  }
 
   /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
    * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
@@ -3173,11 +3198,11 @@ export class RuntimeCell {
   ): Promise<EntryReply> {
     let method = asked;
     let args = given;
+    let who: { user: string; teams: string[]; agent?: string } | undefined;
     try {
       // a peer reaches only a runtime that admits it; any other is not there for it
       if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
-      let who: { user: string; teams: string[]; agent?: string };
       if (method === "canTake") {
         const parts = checkedParts(args[0]);
         if (!parts) throw new BadRequest("canTake: needs what `parts` answered on the other host");
@@ -3298,8 +3323,13 @@ export class RuntimeCell {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       if (e instanceof BadRequest) return { status: 400, error: e.message };
       // a command's failure (command-checks.ts): its status, its message, and the failure itself
-      if (e instanceof CommandFailure)
-        return { status: failureStatus(e.code), error: e.message, failure: e.toJSON() };
+      if (e instanceof CommandFailure) {
+        const failure = e.toJSON();
+        // the person who ran it is answered what their own list says: no other way carries it
+        const own = method === "run" ? await this.#listFailed(e, token) : undefined;
+        if (own) failure.message = own.message;
+        return { status: failureStatus(e.code), error: failure.message, failure };
+      }
       throw e;
     }
   }
@@ -4893,6 +4923,19 @@ export class RuntimeCell {
       create: () => ({
         call: (spec: FilesSpec, method: string, args: unknown[]) =>
           this.#pageFiles.call(spec, method as never, args),
+      }),
+    });
+
+    // The commands that failed lately, each member's own (failed-runs.ts).
+    const mine = (o: { caller?: string }) => (o.caller ? this.principal(o.caller).user : "");
+    registry.add({
+      id: FailedCommands.id,
+      level: "workspace",
+      source: "runtime",
+      create: (): FailedCommandsApi => ({
+        list: (o) => this.#failedRuns.list(mine(o)),
+        clear: (o) => this.#failedRuns.clear(mine(o), o.id),
+        subscribe: (listener) => this.#failedRuns.subscribe(listener),
       }),
     });
 

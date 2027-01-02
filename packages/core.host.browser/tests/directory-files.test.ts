@@ -61,3 +61,109 @@ test("many files are asked at once; one that went away is left out", async () =>
   expect(found).toHaveLength(300);
   expect(asked.most).toBe(64);
 });
+
+/** A folder a person picked, as Chrome 159 serves it: nothing is written in a `.git`. */
+function picked(tree: Tree = {}) {
+  const refuse = () => new DOMException("security policy", "SecurityError");
+  const folder = (node: Tree, git = false): FileSystemDirectoryHandle =>
+    ({
+      kind: "directory",
+      async getDirectoryHandle(key: string, { create = false } = {}) {
+        const inGit = git || key.toLowerCase() === ".git";
+        if (create && inGit) throw refuse();
+        if (create) node[key] ??= {};
+        if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
+        if (typeof node[key] === "number") throw new DOMException("file", "TypeMismatchError");
+        return folder(node[key], inGit);
+      },
+      async getFileHandle(key: string, { create = false } = {}) {
+        if (create && (git || key.toLowerCase() === ".git")) throw refuse();
+        if (create) node[key] ??= 0;
+        if (node[key] === undefined) throw new DOMException("none", "NotFoundError");
+        if (typeof node[key] !== "number") throw new DOMException("dir", "TypeMismatchError");
+        return {
+          getFile: async () => ({ size: node[key], lastModified: 7 }),
+          createWritable: async () => ({
+            write: async (part: Uint8Array) => {
+              node[key] = part.length;
+            },
+            close: async () => {},
+          }),
+        };
+      },
+      async removeEntry(key: string) {
+        delete node[key];
+      },
+    }) as unknown as FileSystemDirectoryHandle;
+  return new DirectoryFiles({ rootHandle: folder(tree) });
+}
+
+test("a picked folder whose .git the browser protects says so; its other files are written", async () => {
+  const tree: Tree = { old: { ".git": { HEAD: 3 } }, "a.txt": 1 };
+  const files = picked(tree);
+  const bytes = [new Uint8Array(5)];
+  const refused = { name: "StorageError", reason: "protected" };
+  await expect(files.mkdir("/.git")).rejects.toMatchObject(refused);
+  await expect(files.mkdir("/new/.git/objects")).rejects.toMatchObject(refused);
+  await expect(files.write("/.git/HEAD", bytes)).rejects.toMatchObject(refused);
+  await expect(files.write("/old/.git/HEAD", bytes)).rejects.toMatchObject(refused);
+  await expect(files.createExclusive("/old/.git/HEAD.lock", bytes)).rejects.toMatchObject(refused);
+  await expect(files.copy("/a.txt", "/old/.git/config")).rejects.toMatchObject(refused);
+  expect(tree.old).toEqual({ ".git": { HEAD: 3 } });
+  await files.write("/docs/.gitignore", bytes);
+  expect(tree.docs).toEqual({ ".gitignore": 5 });
+});
+
+/** Has `handle`'s files answer one after the other, `ms` each, as a slow disk does. */
+function inTurn(handle: FileSystemDirectoryHandle, ms: number) {
+  let line = Promise.resolve();
+  const slow = (file: FileSystemFileHandle) => {
+    const getFile = file.getFile.bind(file);
+    file.getFile = () => {
+      line = line.then(() => new Promise((done) => setTimeout(done, ms)));
+      return line.then(getFile);
+    };
+    return file;
+  };
+  const entriesOf = handle.entries.bind(handle);
+  handle.entries = async function* () {
+    for await (const [name, entry] of entriesOf())
+      yield [name, entry.kind === "file" ? slow(entry as FileSystemFileHandle) : entry];
+  } as typeof handle.entries;
+  handle.getFileHandle = async (name) => {
+    for await (const [key, entry] of handle.entries())
+      if (key === name) return entry as FileSystemFileHandle;
+    throw new DOMException("none", "NotFoundError");
+  };
+}
+
+test("a file asked for goes before the sizes of a listing", async () => {
+  const { handle } = directory(many);
+  inTurn(handle, 5);
+  const files = new DirectoryFiles({ rootHandle: handle });
+  const listing = collect(files, "/");
+  await new Promise((done) => setTimeout(done, 400));
+  // the first waits behind what the disk was asked already, the next ones behind a few
+  await files.stats("/f1");
+  const start = performance.now();
+  for (const name of ["/f2", "/f3", "/f4"]) expect((await files.stats(name))?.kind).toBe("file");
+  expect(performance.now() - start).toBeLessThan(300);
+  expect(await listing).toHaveLength(300);
+});
+
+test("a slow disk gives its entries as they are known, and the names first when asked", async () => {
+  const sizes = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, i]));
+  const { handle } = directory({ ...sizes, z: {} });
+  inTurn(handle, 100);
+  const files = new DirectoryFiles({ rootHandle: handle });
+  const start = performance.now();
+  const named = (await collect(files, "/", { namesFirst: true })) as { size?: number }[];
+  expect(performance.now() - start).toBeLessThan(800);
+  expect(named).toHaveLength(11);
+  expect(named[0]).toEqual({ kind: "file", name: "f0", path: "/f0", size: 0, lastModified: 7 });
+  expect(named[9]).toEqual({ kind: "file", name: "f9", path: "/f9" });
+  // the first entry does not wait for the last
+  const again = performance.now();
+  for await (const _ of files.list("/")) break;
+  expect(performance.now() - again).toBeLessThan(900);
+});

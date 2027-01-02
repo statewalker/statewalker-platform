@@ -274,8 +274,8 @@ const inWords = async (ctx: Ctx, error: Listing["error"]) =>
 type NewRow = Omit<Row, "index">;
 
 /** An entry's row. */
-function rowOf({ workspace }: Ctx, e: Entry, depth: number, expanded: boolean): NewRow {
-  const storage = e.mount && storageOf(workspace, e.mount);
+async function rowOf(ctx: Ctx, e: Entry, depth: number, expanded: boolean): Promise<NewRow> {
+  const storage = e.mount && (await storageOf(ctx, e.mount));
   return {
     uri: e.uri,
     kind: e.kind,
@@ -301,7 +301,7 @@ const errorRow = (folder: string, error: { message: string; mount: Mount }, dept
 /** The row under a folder that its storage has not listed yet. */
 const loadingRow = (folder: string, text: string, depth: number) =>
   ({
-    ...{ uri: `${folder}#loading`, kind: "loading", name: text, icon: "loader" },
+    ...{ uri: `${folder}#loading`, kind: "loading", name: text, icon: "refresh-cw" },
     ...{ depth, expanded: false, root: false },
   }) satisfies NewRow;
 
@@ -321,7 +321,7 @@ async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
     if (loading) push(loadingRow(folder, loading, depth));
     for (const e of entries) {
       const open = isFolder(e.kind) && isOpen(e.uri);
-      push(rowOf(ctx, e, depth, open));
+      push(await rowOf(ctx, e, depth, open));
       if (open) await walk(e.uri, depth + 1);
     }
   };
@@ -339,12 +339,12 @@ async function treeRows(ctx: Ctx, object: View): Promise<Row[]> {
     // a folder that leads to a mount, or gone: its name alone
   }
   push({
-    ...rowOf(
+    ...(await rowOf(
       ctx,
       { uri: top, name, kind: mount ? "mount" : "directory", ...(mount ? { mount } : {}) },
       0,
       open,
-    ),
+    )),
     root: true,
   });
   if (open) await walk(top, 1);
@@ -372,7 +372,7 @@ async function listRows(ctx: Ctx, object: View): Promise<Row[]> {
   const { entries, error, loading } = await shownIn(ctx, object, folder);
   if (error) push(errorRow(folder, error, 0));
   if (loading) push(loadingRow(folder, loading, 0));
-  for (const e of entries) push(rowOf(ctx, e, 0, false));
+  for (const e of entries) push(await rowOf(ctx, e, 0, false));
   return out;
 }
 
@@ -648,16 +648,17 @@ const folderList = {
       ...(await Promise.all(
         entries.map(async (e) => {
           const { uri } = e;
-          const storage = e.mount && storageOf(workspace, e.mount);
+          const storage = e.mount && (await storageOf(ctx, e.mount));
           return {
             uri,
             name: e.name,
             kind: e.kind,
             ...(storage ? { icon: storage.icon } : {}),
-            size: e.kind === "file" ? await formatSize(ctx, e.size ?? 0) : "",
+            // (not known yet: a slow disk)
+            size: e.size === undefined ? "" : await formatSize(ctx, e.size),
             modified: e.kind === "file" ? formatDate(locale, e.lastModified) : "",
             // which version it is, for the thumbnail a page keeps of it
-            ...(look === "thumbnails" && e.kind === "file"
+            ...(look === "thumbnails" && e.kind === "file" && e.size !== undefined
               ? { rev: `${e.size}-${e.lastModified}` }
               : {}),
             type: e.kind === "file" ? workspace.resource(uri).mime : (storage?.text ?? folderKind),
@@ -1057,14 +1058,16 @@ export const views = () => [
       const { workspace, runtime } = ctx;
       const state = ctx.get(State);
       void state.check(() => silent(ctx), true);
-      object.data.mounts = workspace.mounts().map((m) => {
-        const error = state.silent[m.root];
-        const { icon, text } = storageOf(workspace, m);
-        return {
-          ...{ name: m.name, title: m.title, uri: m.root, mountPoint: `/${m.mountPoint}` },
-          ...{ storage: text, icon, ...(error ? { error } : {}) },
-        };
-      });
+      object.data.mounts = await Promise.all(
+        workspace.mounts().map(async (m) => {
+          const error = state.silent[m.root];
+          const { icon, text } = await storageOf(ctx, m);
+          return {
+            ...{ name: m.name, title: m.title, uri: m.root, mountPoint: `/${m.mountPoint}` },
+            ...{ storage: text, icon, ...(error ? { error } : {}) },
+          };
+        }),
+      );
       object.data.types = (await runtime.run(ListStorageTypes, {})).types.map(
         ({ id, title, icon }) => ({ id, title, icon }),
       );
@@ -1170,7 +1173,7 @@ export const views = () => [
         await ctx.t("properties.uri", "URI: {uri}", { uri: at.uri }),
         await ctx.t("properties.kind", "Kind: {kind}", { kind }),
         await ctx.t("properties.storage", "Storage: {storage}", {
-          storage: storageOf(workspace, at.resource.mount).text,
+          storage: (await storageOf(ctx, at.resource.mount)).text,
         }),
       ];
       if (stats.kind === "file") {
