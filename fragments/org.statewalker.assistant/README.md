@@ -38,6 +38,7 @@ An agent session for each member of a runtime, which the chat fragment (`org.sta
 | `org.statewalker.assistant/waiting-calls` | workspace | any |  |
 | `org.statewalker.assistant/drafts` | workspace | any |  |
 | `org.statewalker.assistant/grants` | workspace | any |  |
+| `org.statewalker.assistant/connections-of` | workspace | any |  |
 | `org.statewalker.compare/version-source` | workspace | any |  |
 | `org.statewalker.assistant/turn-streams` | workspace | any |  |
 | `org.statewalker.assistant/suggested` | workspace | any |  |
