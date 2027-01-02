@@ -29,10 +29,14 @@ const ID = "org.example.store";
 const SPEC = { backend: "sqlite", root: "files" };
 const MB = 1024 * 1024;
 type Write = (path: string, size: number) => Promise<unknown>;
+// longer than the runtime waits before it reports: a report made during the call doesn't see the file
+const LONG = 300;
 const server = defineServer({
   // random, since files are kept compressed
-  write: async (ctx, path: string, size: number) =>
-    (await ctx.files(SPEC)).write(path, [randomBytes(size)]),
+  write: async (ctx, path: string, size: number) => {
+    await new Promise((done) => setTimeout(done, LONG));
+    return (await ctx.files(SPEC)).write(path, [randomBytes(size)]);
+  },
   size: async (ctx, path: string) => (await readFile(await ctx.files(SPEC), path)).length,
   remove: async (ctx, path: string) => ctx.files(SPEC).then((files) => files.remove(path)),
   // in a keyed instance, which the runtime does not see called

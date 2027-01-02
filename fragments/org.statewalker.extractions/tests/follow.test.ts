@@ -3,8 +3,9 @@
 
 import { Subscriber } from "@statewalker/core.host/testing";
 import type { JobInfo } from "@statewalker/core.sdk";
+import { asAgent, withinFiles } from "@statewalker/core.sdk/access/tokens";
 import { ListProblems } from "@statewalker/fragment.build/api";
-import { Delete, Move, OpenResource } from "@statewalker/system.files/api";
+import { Delete, Move, OpenResource, WriteFile } from "@statewalker/system.files/api";
 import { ListJobs } from "@statewalker/system.jobs/api";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as api from "../src/api.js";
@@ -190,6 +191,121 @@ test("changes that come one after another start one job, and a text is asked onc
   await soon(async () => expect(await rows()).toContainEqual(["Cord", "5.00"]));
   await quiet();
   expect(model.asked).toHaveLength(asked + 1);
+}, 60_000);
+
+test("an update does only what was asked for: a changed definition waits for a run by hand", async () => {
+  const { app, c, define, status, jobs, rows, quiet, fill } = await start({
+    ...AUTO,
+    files: ["notes/in/a.md"],
+  });
+  await c.allow({ definition: D, tokens: 100_000 });
+  await soon(async () => expect(await rows()).toHaveLength(1));
+  await quiet();
+  // an agent held to one file writes another one into the definition
+  const held = withinFiles(asAgent(await app.host.login("alice"), "assistant"), [
+    "notes/in/a.md",
+    "notes/bills",
+    "notes/bills.extraction.json",
+  ]);
+  const wider = { ...AUTO, files: ["notes/in/*.md"], save: "csv" };
+  const res = await app.host.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${held}` },
+      body: JSON.stringify({
+        name: app.runtime,
+        args: [WriteFile.id, { uri: D, text: JSON.stringify(wider) }],
+      }),
+    }),
+  );
+  expect(res.ok).toBe(true);
+  const [asked, before] = [model.asked.length, (await jobs()).length];
+  await pause(500);
+  expect(await jobs()).toHaveLength(before);
+  expect(model.asked).toHaveLength(asked);
+  expect((await status()).auto?.waits).toBe("run");
+  // somebody who may read all of it asks for it: from now on it is followed
+  await fill();
+  expect(await rows()).toHaveLength(2);
+  expect((await status()).auto?.waits).toBeUndefined();
+  // another format takes nothing else
+  await define({ ...wider, save: "jsonl", title: "All the bills" });
+  expect((await status()).auto?.waits).toBeUndefined();
+}, 60_000);
+
+test("a job ends when its definition is changed meanwhile, and writes nothing of it", async () => {
+  const { c, define, ended, sql, fill } = await start(BILLS);
+  await fill();
+  let open = () => {};
+  model.gate = new Promise((resolve) => {
+    open = resolve;
+  });
+  await define({ ...BILLS, about: "bills of 2026" });
+  const { job } = await c.run({ definition: D });
+  await soon(async () => expect((await c.status({ definition: D })).job).toBe(job));
+  await define({ ...BILLS, about: "bills of 2026", to: "shop" });
+  open();
+  expect((await ended(job)).error).toContain("was changed meanwhile");
+  expect(await sql("select count(*) from bills")).toEqual([[2]]);
+}, 60_000);
+
+test("a changed file keeps its rows until its new text is read", async () => {
+  const { c, write, status, rows, quiet, fill } = await start();
+  await fill();
+  const before = await rows();
+  expect(before).toHaveLength(2);
+  // too little for a file
+  await c.allow({ definition: D, tokens: 10 });
+  await quiet();
+  await write("in/b.md", bill("Bolt", 21));
+  await soon(async () => expect((await status()).auto?.waits).toBe("limit"));
+  await pause(300);
+  await quiet();
+  expect(await rows()).toEqual(before);
+  expect((await status()).states).toMatchObject({ waiting: 1 });
+  await c.allow({ definition: D, tokens: 100_000 });
+  await soon(async () => expect(await rows()).toContainEqual(["Bolt", "21.00"]));
+  expect(await rows()).toHaveLength(2);
+}, 60_000);
+
+test("a run by hand that begins while the files are looked at is the only job", async () => {
+  const { c, write, jobs, quiet, fill } = await start();
+  await fill();
+  await write("in/c.md", bill("Cord", 5));
+  let [open, first] = [() => {}, () => {}];
+  const looking = new Promise<void>((resolve) => {
+    first = resolve;
+  });
+  const answer = new Promise<boolean>((resolve) => {
+    open = () => resolve(true);
+  });
+  let asks = 0;
+  let work = () => {};
+  model.gate = new Promise((resolve) => {
+    work = resolve;
+  });
+  // the look waits for the model's answer whether it is ready
+  Object.defineProperty(model, "ready", {
+    configurable: true,
+    enumerable: true,
+    get: () => {
+      if (asks++) return true;
+      first();
+      return answer;
+    },
+  });
+  try {
+    await c.allow({ definition: D, tokens: 100_000 });
+    await looking;
+    await c.run({ definition: D });
+    open();
+    await pause(300);
+    expect((await jobs()).filter((j: JobInfo) => j.ended === undefined)).toHaveLength(1);
+  } finally {
+    Object.defineProperty(model, "ready", { value: true, writable: true, enumerable: true });
+    work();
+  }
+  await quiet();
 }, 60_000);
 
 test("a model that fails stops the updates, and the next look goes on", async () => {

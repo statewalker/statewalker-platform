@@ -37,6 +37,7 @@ export class FillFlow extends WorkflowEntrypoint<RunParams> {
     let stopped: unknown;
     try {
       let worked = await call("begin", "begin");
+      if (worked.stop) throw new Error(worked.stop);
       if (worked.said) await job?.log(worked.said);
       let read = false;
       for (let n = 1; !worked.done; n++) {
@@ -55,7 +56,8 @@ export class FillFlow extends WorkflowEntrypoint<RunParams> {
       stopped = e;
     }
     try {
-      await call("write", "write");
+      const { stop } = await call("write", "write");
+      if (stop) throw new Error(stop);
     } catch (e) {
       stopped ??= e;
     }

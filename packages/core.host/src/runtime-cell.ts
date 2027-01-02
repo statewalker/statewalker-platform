@@ -1988,12 +1988,19 @@ export class RuntimeCell {
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
-      this.#used(key === undefined ? fragmentId : `${fragmentId}:${key}`);
-      return this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call("invoke", [
-        ...[runtimeId, fragmentId, method, args, envelope],
-        ...(key !== undefined || this.#room ? [key] : []),
-        ...(this.#room ? [this.#room] : []),
-      ] as Parameters<FragmentCell["invoke"]>);
+      const used = () => this.#used(key === undefined ? fragmentId : `${fragmentId}:${key}`);
+      used();
+      const answer = this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call(
+        "invoke",
+        [
+          ...[runtimeId, fragmentId, method, args, envelope],
+          ...(key !== undefined || this.#room ? [key] : []),
+          ...(this.#room ? [this.#room] : []),
+        ] as Parameters<FragmentCell["invoke"]>,
+      );
+      // once more at its end: a report made meanwhile saw the size before what the call wrote
+      void answer.then(used, used);
+      return answer;
     };
   }
 

@@ -47,8 +47,8 @@ export const rowsFromFiles = (scope: Scope): RowsFromFilesApi => ({
       let budget = left;
       for (const one of missing) {
         if (some.length === LIMITS.atOnce) break;
-        if (tokensIn(one.document) > budget) continue;
-        budget -= tokensIn(one.document);
+        if (tokensIn(one) > budget) continue;
+        budget -= tokensIn(one);
         some.push(one);
       }
       if (!some.length)
@@ -67,7 +67,8 @@ export const rowsFromFiles = (scope: Scope): RowsFromFilesApi => ({
       // the model answers others: this text is at fault, and holds up nothing else
       if (refused.length && refused.length === some.length && !(await answers(model)))
         throw refused[0]?.why;
-      for (const { document, units, why } of refused) await keepFailed(scope, document, units, why);
+      for (const { document, units, why } of refused)
+        await keepFailed(scope, plan, document, units, why);
       const more = missing.length - some.length;
       if (more || done.some((d) => d.status === "rejected")) return { more: Math.max(1, more) };
     }
