@@ -60,6 +60,9 @@ export const RUNTIME_MESSAGES = {
   "storage.missing": "This browser does not hold this folder: mount it here again",
   "storage.access":
     "The browser asks for access to this folder again: Reconnect it in the explorer",
+  // the person closed the question for the vault's password
+  "storage.vault":
+    "Your vault was not opened, so nothing was kept in it or read from it. Do it again and give the vault's password.",
   "error.unconfirmed":
     "{title} asks a person first, and nobody is there to answer: nothing was changed. Open the application in a browser, signed in as the same person, and call again: the question appears there. Or use a client that passes questions on to its person (MCP elicitation).",
   "error.unconfirmed-by": "An agent's `confirm: false` is not taken for a person's yes.",

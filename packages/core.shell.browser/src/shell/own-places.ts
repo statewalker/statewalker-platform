@@ -2,6 +2,7 @@
 // saves the places they see under a name, shares and deletes those they saved. The workbench keeps it,
 // for them alone (`PlaceViews`, `SavePerspective`); app-places.ts shows it.
 
+import type { ApplicationPlace } from "@statewalker/core.sdk";
 import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
 import {
   DeletePerspective,
@@ -63,24 +64,36 @@ export function placeEntries(
   }));
 }
 
+/** A place by its name, with that of the views it holds this one among ("Files › About This File"). */
+function whereIn({ title, views }: ApplicationPlace, command: string, locale: string): string {
+  const among = views.find(
+    (view) => typeof view === "object" && "tabs" in view && view.tabs.includes(command),
+  );
+  const names = [title, typeof among === "object" && "tabs" in among ? among.title : undefined];
+  return names.flatMap((name) => inLocale(name, locale) ?? []).join(" › ");
+}
+
 /** Every view with the places it stands in, to choose one; then the places for it. */
 export function arrangeViews(client: ClientStub, { t, locale }: Texts): void {
   openPicker({
     title: ["places.arrange", "Arrange Views"],
     placeholder: ["places.arrange.view", "Which view?"],
-    items: () =>
-      viewsOf(client).map(({ command, title, icon }) => {
+    items: () => {
+      const byName = new Intl.Collator(locale).compare;
+      const all = viewsOf(client).sort((a, b) => byName(a.title, b.title));
+      return all.map(({ command, title, icon }) => {
         const places = appPlaces.placesFor(command).filter(({ has }) => has);
         return {
           id: command,
           label: title,
           icon: icon ?? "app-window",
           detail:
-            places.map(({ place }) => inLocale(place.title, locale)).join(", ") ||
+            places.map(({ place }) => whereIn(place, command, locale)).join(", ") ||
             t("places.nowhere", "in no place"),
           choose: () => placesOfView(client, { command, title }, { t, locale }),
         };
-      }),
+      });
+    },
   });
 }
 
@@ -140,7 +153,7 @@ export function ownEntries(client: ClientStub, texts: Texts): Placed[] {
             103,
             "share-2",
             mine.shared
-              ? t("perspectives.unshare", "Stop Sharing “{title}”", { title })
+              ? t("perspectives.unshare", "Stop Sharing “{title}”…", { title })
               : t("perspectives.share", "Share “{title}” with the Workspace", { title }),
             () => run(client, SharePerspective, { perspective, shared: !mine.shared }),
           ),

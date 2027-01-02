@@ -29,7 +29,7 @@ import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import type { ClientContext } from "@statewalker/core.sdk/client";
 import type { Closed } from "./link.js";
 import { narrower } from "./narrow.js";
-import { browserPerson, personAt, type SignedIn } from "./person.js";
+import { personAt, type SignedIn } from "./person.js";
 import { responseOf } from "./worker-answer.js";
 import { workerUrl } from "./worker-url.js";
 
@@ -61,15 +61,26 @@ export function openOn(runtime: string): void {
   RUNTIME = runtime;
 }
 
-/** In a tab, an application this browser has none of yet starts under the name its person has on
- * the server of this address: only so can it move there (moving.ts). `moved`: whether the one at the
+/** Who owns what is made in this tab; "": whoever owns the page's default (a development host's, or a
+ * browser that keeps nothing). */
+let ownOwner = "";
+/** In a tab, who this browser is (person.ts `own`): only what is under that name can move to a server
+ * later. Called before the page chooses its application. */
+export async function nameThisBrowser(isForDevelopment: () => Promise<boolean>): Promise<void> {
+  if (HOST !== "browser" || params.get("debug") === "1") return;
+  const signed = await person.name().catch(() => undefined);
+  if (!signed && (await isForDevelopment())) return;
+  ownOwner = await person.own().catch(() => "");
+}
+/** The owner of a new application of this page's person. */
+export const newOwner = (): string => ownOwner || (RUNTIME.split("/")[0] ?? "");
+
+/** In a tab, an application this browser has none of yet starts under the browser's name, the one
+ * its person has on the server of this address if they have: only so can it move there (moving.ts). `moved`: whether the one at the
  * page's own address left this browser, or is leaving: it is this page's still. */
 export async function nameOwnRuntime(moved: () => Promise<boolean>): Promise<void> {
   if (HOST !== "browser" || params.get("runtime")) return;
-  const name = await browserPerson.get().then(
-    (kept) => kept?.name,
-    () => undefined, // this browser keeps nothing
-  );
+  const name = ownOwner;
   if (!name || RUNTIME.startsWith(`${name}/`) || (await moved())) return;
   const there = await rt("describe").then(
     () => true,

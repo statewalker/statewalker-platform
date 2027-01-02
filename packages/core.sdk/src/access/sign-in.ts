@@ -81,6 +81,12 @@ export const KEEPER_ASKS = [
   "unblock",
   "trust",
   "limits",
+  "applications",
+  "delete-application",
+  "delete-person",
+  "remove-key",
+  "clean-up",
+  "clean-nightly",
 ] as const;
 export type KeeperAsk = (typeof KEEPER_ASKS)[number];
 
@@ -93,8 +99,7 @@ export const ENTER = "enter:";
 
 /** What a device proves its key for: to list what opens `name`, start a link, remove a device,
  * approve the one that opened the link, or add (`passkeyName`, ./passkey) or remove a passkey; of a
- * keeper, what they ask about `device`: a name, an invite's id, or limits as JSON, which alone may have
- * a colon. */
+ * keeper, what they ask about `device`: a name, an invite's id, or JSON, which alone may have a colon. */
 export const deviceSubject = (
   ask: "list" | "link" | "remove" | "approve" | "add-passkey" | "remove-passkey" | KeeperAsk,
   name: string,

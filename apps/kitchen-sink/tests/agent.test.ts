@@ -29,9 +29,9 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => h.sleep());
 
-async function rpc(method: string, params: Json = {}): Promise<Json> {
+async function rpc(method: string, params: Json = {}, query = ""): Promise<Json> {
   const res = await h.fetch(
-    new Request(`http://local/runtimes/${RT}/mcp`, {
+    new Request(`http://local/runtimes/${RT}/mcp${query}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -62,8 +62,9 @@ async function rpc(method: string, params: Json = {}): Promise<Json> {
 }
 
 /** Calls the tool of command `id` as an MCP client does, its person agreeing to what it asks. */
-async function call(id: string, args: Json = {}): Promise<Json> {
-  const given = { name: toolName(id), arguments: args };
+const call = (id: string, args: Json = {}) => callTool(toolName(id), args, id);
+async function callTool(name: string, args: Json, id = name): Promise<Json> {
+  const given = { name, arguments: args };
   let reply = await rpc("tools/call", given);
   while (reply.resultType === "input_required") {
     const questions = Object.entries(reply.inputRequests) as [string, Json][];
@@ -96,11 +97,68 @@ const write = (uri: string, text: string) => call("system.files/write", { uri, t
 test("before its first call: how things work here, and tools that say what they do", async () => {
   const { instructions } = await rpc("server/discover");
   expect(instructions).toContain("resource://<storage>/<path>");
-  const { tools } = await rpc("tools/list");
+  const { tools } = await rpc("tools/list", {}, "?tools=all");
+  expect(tools.length).toBeGreaterThan(150);
   const mute = tools.filter(
     (t: Json) => t.description.replace(/ ?Errors: .*/s, "") === (t.title ?? t.name),
   );
   expect(mute.map((t: Json) => t.name)).toEqual([]);
+});
+
+test("its tool list is short, and what is not in it is found and run", async () => {
+  const { tools } = await rpc("tools/list");
+  const { instructions } = await rpc("server/discover");
+  // about four letters a token: with what it is told, well below the 10,000 tokens of platform#906
+  expect((JSON.stringify(tools).length + instructions.length) / 4).toBeLessThan(8_000);
+  const names: string[] = tools.map((t: Json) => t.name);
+  const find = async (args: Json) =>
+    (await callTool(toolName("org.statewalker.search/find-commands"), args)).commands;
+  const run = (command: string, args: Json) => callTool("run_command", { command, args });
+  /** The command it finds by some words, as an agent reads the answer. */
+  const found = async (query: string, id: string) => {
+    const c = (await find({ query })).find((c: Json) => c.id === id);
+    expect(c?.input, `${id} by "${query}"`).toBeTruthy();
+    return id;
+  };
+  expect(names).toContain("run_command");
+  expect(names).not.toContain(toolName("system.files/rename"));
+  const uri = "resource://notes/found/plan.md";
+  await callTool(toolName("system.files/write"), { uri, text: "# Plan\n" });
+  await run(await found("rename a file", "system.files/rename"), { uri, name: "done.md" });
+  asked = [];
+  await run(await found("delete a file", "system.files/delete"), { uri: "resource://notes/found" });
+  // its person is asked about the command itself
+  expect(asked[0]).toContain('run "Delete"');
+  expect(await run("system.files/stat", { uri: "resource://notes/found" })).toMatchObject({
+    exists: false,
+  });
+  // its person may choose the long list for those that say nothing
+  const setting = { key: "org.statewalker.assistant/outside-tools", scope: "user" };
+  const choose = (value: string) =>
+    h.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: RT,
+          args: ["system.workbench/set-setting", { ...setting, value }],
+        }),
+      }),
+    );
+  await choose("all");
+  expect((await rpc("tools/list")).tools.length).toBeGreaterThan(150);
+  expect((await rpc("tools/list", {}, "?tools=find")).tools.length).toBe(tools.length);
+  await choose("find");
+  // what an outside agent can't run is neither found nor run
+  const all = (await rpc("tools/list", {}, "?tools=all")).tools.map((t: Json) => t.name);
+  for (const c of await find({ category: "Assistant", limit: 50 }))
+    expect(all).toContain(toolName(c.id));
+  await expect(run("org.statewalker.assistant/undo-run", { by: "x", mark: "y" })).rejects.toThrow(
+    "No command",
+  );
+  await expect(callTool("run_command", { id: "system.files/stat" })).rejects.toThrow(
+    "run_command takes",
+  );
 });
 
 test("S1: the help answers how something is done", async () => {

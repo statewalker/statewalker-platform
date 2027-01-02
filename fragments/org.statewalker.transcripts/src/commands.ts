@@ -126,7 +126,7 @@ async function start(ctx: Ctx, file: Chosen, folder: string, { format, language,
       await ctx.t("started", "{name} is being transcribed. You are told when the text is there.", {
         name: file.name,
       }),
-      userOf(ctx),
+      { ...userOf(ctx), job },
     );
   return { job };
 }

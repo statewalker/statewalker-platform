@@ -1,12 +1,20 @@
 // Every file of the projects, to find one by its name (File > Open File…): as the caller sees them,
 // dot files and folders left out.
 
+import { defineFragment, provide } from "@statewalker/core.sdk";
 import { asAgent } from "@statewalker/core.sdk/access/tokens";
 import { registerFilesBackend } from "@statewalker/core.sdk/files";
 import { FindThings } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
-import { FindFiles, OpenResource, WriteFile } from "../src/api.js";
+import {
+  FileActions,
+  FileSelection,
+  type FileSelectionApi,
+  FindFiles,
+  OpenResource,
+  WriteFile,
+} from "../src/api.js";
 import { testRuntime } from "./app.js";
 
 test("find-files lists each project's files, but not what is hidden from the caller", async () => {
@@ -72,4 +80,42 @@ test("find-things finds files by the words of their path, a name that starts so 
       args: { uri: "resource://notes/other.md" },
     },
   ]);
+});
+
+test("find-things finds the entries of the chosen file's menu, with its name", async () => {
+  let chosen: string[] = [];
+  const menu = defineFragment({
+    id: "test.menu",
+    title: "Menu",
+    contributes: [
+      provide(FileSelection, {
+        level: "workspace",
+        create: () => ({ selection: async () => chosen }) as unknown as FileSelectionApi,
+      }),
+      provide(FileActions, {
+        level: "workspace",
+        create: () => ({
+          offer: async (uris) => [
+            {
+              title: "Übersetzen…",
+              icon: "languages",
+              group: "new",
+              command: "x/translate",
+              args: { uris: [...uris] },
+            },
+            { title: "Merge…", group: "new", submenu: { title: "PDF" }, command: "x/merge" },
+          ],
+        }),
+      }),
+    ],
+  });
+  const s = await testRuntime({ mounts: ["notes"], fragments: [menu] });
+  const found = async (query: string) => (await s.run(FindThings, { query }))?.found;
+  expect(await found("ubersetzen")).toEqual([]);
+  chosen = ["resource://notes/offer.docx"];
+  const offer = { kind: "offer.docx", command: "x/translate", args: { uris: chosen } };
+  expect(await found("ubersetzen")).toEqual([
+    { title: "Übersetzen…", icon: "languages", ...offer },
+  ]);
+  expect((await found("pdf mer"))?.map(({ title }) => title)).toEqual(["PDF: Merge…"]);
 });

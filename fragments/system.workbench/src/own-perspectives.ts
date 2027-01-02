@@ -27,6 +27,7 @@ import {
   LONGEST,
   MOST,
   type Own,
+  othersIn,
   ownOf,
   perspectivesFor,
   type Saved,
@@ -206,6 +207,29 @@ const moved = (one: Saved, views: Readonly<Record<string, readonly string[]>>): 
   without: [...new Set([...one.without, ...Object.keys(views)])],
 });
 
+/** Tells those who work in a perspective that is theirs no more, and its maker when somebody else took
+ * it back: their page shows other places now. */
+async function tellGone(ctx: Ctx, by: string, maker: string, id: string, title: string) {
+  const bench = ctx.get(Workbench);
+  const gone = await ctx.t(
+    "perspective.gone",
+    "{who} no longer shares the perspective “{title}”. You see another one now: View, Perspective has those there are.",
+    { who: by, title },
+  );
+  for (const user of await othersIn(ctx, id, maker))
+    if (user !== by) bench.notify("info", gone, { user });
+  if (maker !== by)
+    bench.notify(
+      "info",
+      await ctx.t(
+        "perspective.taken-back",
+        "{who} stopped the sharing of your perspective “{title}”. You still have it.",
+        { who: by, title },
+      ),
+      { user: maker },
+    );
+}
+
 export const ownPerspectives = () => [
   command(PlaceViews, async (ctx, { perspective, views }) => {
     const { user } = callerOf(ctx);
@@ -292,13 +316,44 @@ export const ownPerspectives = () => [
     return { perspective: id };
   }),
 
-  command(SharePerspective, async (ctx, { perspective, shared }) => {
+  command(SharePerspective, async (ctx, { perspective, shared, confirm = true }) => {
     const { user } = callerOf(ctx);
-    if ((await savedBy(ctx, perspective))?.user !== user) fail(SharePerspective, "not-yours", {});
+    const there = await savedBy(ctx, perspective);
+    if (there?.user !== user) return fail(SharePerspective, "not-yours", {});
+    const { title, shared: before } = there.saved;
+    if (before === shared) return { shared };
+    const question = async () => ({
+      title: await ctx.t("perspective.unshare", "Stop sharing the perspective “{title}”?", {
+        title,
+      }),
+      message: await ctx.t(
+        "perspective.unshare.own",
+        "Whoever works in it is taken to another perspective. You keep it.",
+      ),
+      yes: await ctx.t("perspective.unshare.yes", "Stop Sharing"),
+    });
+    if (!shared && confirm && !(await confirmed(ctx, await question()))) return { shared: before };
     await changeOwn(ctx, user, (own) => ({
       ...own,
       saved: own.saved.map((one) => (one.id === perspective ? { ...one, shared } : one)),
     }));
+    if (shared)
+      ctx
+        .get(Workbench)
+        .notify(
+          "success",
+          await ctx.t(
+            "perspective.shared",
+            "“{title}” is shared: everyone here finds it among their perspectives",
+            { title },
+          ),
+          { user },
+        );
+    else {
+      const said = await ctx.t("perspective.unshared", "“{title}” is yours alone again", { title });
+      await offerUndo(ctx, said, SharePerspective, { perspective, shared: true });
+      await tellGone(ctx, user, user, perspective, title);
+    }
     return { shared };
   }),
 
@@ -341,6 +396,7 @@ export const ownPerspectives = () => [
             ),
           },
     );
+    if (saved.shared) await tellGone(ctx, user, there.user, perspective, title);
     if (theirs) {
       const { id, ...kept } = saved;
       const said = await ctx.t("perspective.deleted", "Deleted the perspective “{title}”", {

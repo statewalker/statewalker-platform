@@ -28,6 +28,8 @@ export interface Over {
   reach: number;
   /** The page of a picture. */
   page?: Box | null | undefined;
+  /** Whether the lines are shown that places are measured from. */
+  zero?: boolean;
   lines?: Found["lines"];
   says?: string;
   marquee?: readonly [Point, Point] | undefined;
@@ -85,6 +87,19 @@ export function drawOver(svg: SVGSVGElement, over: Over): void {
       class: "pointer-events-none fill-none stroke-neutral-400 [stroke-dasharray:4_4]",
       "data-page": "",
     });
+  }
+  if (over.zero) {
+    const { x, y } = at(m, 0, 0);
+    add("path", {
+      d: `M${x} 0V${height}M0 ${y}H${width}`,
+      class: "pointer-events-none fill-none stroke-neutral-400 [stroke-dasharray:1_4]",
+      "data-zero": "",
+    });
+    add(
+      "text",
+      { x: x + 4, y: y - 4, class: "pointer-events-none fill-neutral-500 text-[10px]" },
+      "0",
+    );
   }
   for (const { x, y } of over.lines ?? []) {
     const p = at(m, x ?? 0, y ?? 0);

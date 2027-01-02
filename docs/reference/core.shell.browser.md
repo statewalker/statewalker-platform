@@ -21,7 +21,7 @@ Both hooks get `{ rt, run, hasOpfs, application }`: `run` runs a command, `rt` c
 | `#app=<id>` | The application with this [ID](http-api.md#a-persons-applications), when the person may open it. The page writes it there itself |
 | `?runtime=<user>/<name>` | Another runtime |
 | `?app=<id>` | The application for a new runtime |
-| `?host=server`, `?host=browser` | Where the runtime is: on the server, or in this tab |
+| `?host=server`, `?host=browser` | Where the runtime is: on the server, or in this tab. Without it, the page opens where this browser had its last application |
 | `?debug=1` | Opens the debug routes of a runtime in this tab |
 
 ## Branding

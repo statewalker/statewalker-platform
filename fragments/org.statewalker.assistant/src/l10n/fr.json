@@ -63,5 +63,9 @@
   "error.no-conversation": "Aucune conversation à qui la donner",
   "restricted.asks": "Cette conversation a lu des données restreintes ({by}), et cet appel peut envoyer quelque chose à l’extérieur.",
   "settings.restricted-folders.title": "Dossiers restreints",
-  "settings.restricted-folders.description": "Dossiers dont les fichiers ne doivent pas sortir, séparés par des virgules : notes/salaries, notes/contracts. Dès que l’assistant a lu dans l’un d’eux, tout ce qu’il enverrait à l’extérieur dans cette conversation vous demande d’abord, quels que soient les choix faits ici."
+  "settings.restricted-folders.description": "Dossiers dont les fichiers ne doivent pas sortir, séparés par des virgules : notes/salaries, notes/contracts. Dès que l’assistant a lu dans l’un d’eux, tout ce qu’il enverrait à l’extérieur dans cette conversation vous demande d’abord, quels que soient les choix faits ici.",
+  "settings.outside-tools.title": "Commandes données aux agents extérieurs",
+  "settings.outside-tools.description": "Un agent d’un autre programme (par MCP) reçoit quelques commandes et trouve les autres, ou les reçoit toutes dans une longue liste. Celui qui ajoute ?tools=all ou ?tools=find à l’adresse choisit lui-même.",
+  "settings.outside-tools.choices.find": "Celles qu’il trouve",
+  "settings.outside-tools.choices.all": "Toutes"
 }

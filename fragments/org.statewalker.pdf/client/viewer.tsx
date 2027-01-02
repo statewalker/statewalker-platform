@@ -613,14 +613,17 @@ function Drawn(p: { tools?: PageTool[]; marks: MarksState; t: T; onDrawn: FilePr
   const tool = p.tools?.find(({ draws }) => draws === marks.on);
   if (!tool) return null;
   const lines = tool.draws === "lines";
+  // a line of its own, as high with the hint as with the buttons: the page must not move under the
+  // hand that goes on signing
+  const row = "flex h-8 w-full items-center gap-1 overflow-x-auto";
   const { length } = lines ? marks.strokes : marks.areas;
   if (!length) {
     const hint = t(lines ? "viewer.linesHint" : "viewer.areasHint");
-    return <span className="text-muted-foreground text-xs">{hint}</span>;
+    return <div className={`${row} text-muted-foreground text-xs`}>{hint}</div>;
   }
   const given = lines ? { strokes: marks.strokes } : { areas: marks.areas };
   return (
-    <>
+    <div className={row}>
       {tool.runs
         .filter(({ one }) => !one || length === 1)
         .map(({ command, label }, i) => (
@@ -648,7 +651,7 @@ function Drawn(p: { tools?: PageTool[]; marks: MarksState; t: T; onDrawn: FilePr
       <Button variant="ghost" size="sm" onClick={marks.clear}>
         {t("viewer.clearAreas")}
       </Button>
-    </>
+    </div>
   );
 }
 

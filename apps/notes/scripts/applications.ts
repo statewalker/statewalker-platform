@@ -105,7 +105,7 @@ export async function applicationsCheck(browser: Browser) {
 
     const other = await bob.newPage();
     await other.goto(`${origin}#app=${second}`);
-    await other.getByRole("button", { name: "Start", exact: true }).click();
+    await other.getByRole("button", { name: "Start on This Server" }).click();
     await other.getByText("You don't have access to this workspace").waitFor();
     await other.getByRole("button", { name: "Open My Own Workspace" }).click();
     assert.ok(![first, second].includes(await ready(other)));

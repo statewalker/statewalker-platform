@@ -191,6 +191,11 @@ test("without a provider, an answer quotes the sections found, each cited", asyn
   const none = await run(Ask, { question: "kubernetes" });
   expect(none.citations).toEqual([]);
   expect(none.text).toMatch(/nothing/i);
+  expect(none.text).toContain("Agents' model");
+  // a passage that shares one word of several is no answer (platform#910)
+  const far = await run(Ask, { question: "Who runs the marathon in the city of Lyon?" });
+  expect((await run(SearchWiki, { query: far.question })).results).not.toEqual([]);
+  expect([far.citations, far.text]).toEqual([[], none.text]);
 });
 
 test("with the owner's model, it answers from the sections; a citation found nowhere is dropped", async () => {

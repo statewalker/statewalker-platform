@@ -33,7 +33,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
     if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });
 
-test("its menu item is its command's declaration: View > File sync; no client half", () => {
+test("its menu item is its command's declaration: View > Sync with Another Server; no client half", () => {
   const contributions = fragment.contributes ?? [];
   const show = contributions.find((c) => c.kind === "command" && c.id === api.ShowSync.id) as
     | { title?: string; menus?: object[] }
@@ -43,7 +43,7 @@ test("its menu item is its command's declaration: View > File sync; no client ha
       kind: "menu",
       command: api.ShowSync.id,
       menu: "view",
-      title: "File sync",
+      title: "Sync with Another Server",
       order: 1,
       icon: "refresh-cw",
     },
@@ -51,7 +51,7 @@ test("its menu item is its command's declaration: View > File sync; no client ha
   expect(contributions.filter((c) => c.kind === "menu")).toEqual([]);
   expect(contributions.find((c) => c.kind === "viewType")).toMatchObject({
     type: api.SYNC_TYPE,
-    title: "File sync",
+    title: "Sync with Another Server",
     icon: "refresh-cw",
     on: [api.SyncChanged.id],
   });

@@ -230,6 +230,9 @@ export class AppPlaces {
     return this.#own.perspectives.find((p) => p.id === this.#chosen);
   }
 
+  /** Whether everyone here may choose a perspective that somebody saved. */
+  isShared = (id: string): boolean => !!this.#own.perspectives.find((p) => p.id === id)?.shared;
+
   /** The places a view may stand in, as the perspective in front was made, and whether it does. */
   placesFor(command: string): { place: ApplicationPlace; has: boolean }[] {
     const id = this.current()?.id;

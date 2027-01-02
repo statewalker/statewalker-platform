@@ -56,6 +56,8 @@ export interface TakeReason {
 
 export interface TakeAnswer {
   ok: boolean;
+  /** The bytes this person may still bring, where the host sets a limit. */
+  left?: number;
   reasons: TakeReason[];
 }
 

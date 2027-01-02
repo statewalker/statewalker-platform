@@ -5,7 +5,9 @@
 //            opens on the views of its layout, the explorer and the notes (statewalker-platform#340),
 //            then the notes application in two tabs of one server runtime (attach), a move to a server
 //            and back (scripts/move.ts) and a sign-in with a passkey (scripts/passkeys.ts),
-//            and a person's applications (scripts/applications.ts)
+//            a person's applications (scripts/applications.ts) and somebody who starts in their
+//            browser and moves to the server later (scripts/start-here.ts), and what a keeper
+//            finds and deletes (scripts/keeping.ts)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person: node and cellb
 //            answer /api on this server; browser serves only files, the tab runs CellB
 //   `node scripts/run.ts sessions <host> [sessions] [rounds]`  100 sessions of four users with
@@ -27,10 +29,12 @@ import {
 import { catalog } from "../catalog.ts";
 import { applicationsCheck } from "./applications.ts";
 import { app } from "./build.ts";
+import { keepingCheck } from "./keeping.ts";
 import { moveCheck } from "./move.ts";
 import { passkeyCheck } from "./passkeys.ts";
 import { scenario } from "./scenario.ts";
 import { sessionsScenario } from "./sessions.ts";
+import { startHereCheck } from "./start-here.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the page's window and JSON replies
 type Json = any;
@@ -354,6 +358,8 @@ if ((HOSTS as readonly string[]).includes(command)) {
     if (run.page) await moveCheck(run.page.browser);
     if (run.page) await passkeyCheck(run.page.browser);
     if (run.page) await applicationsCheck(run.page.browser);
+    if (run.page) await startHereCheck(run.page.browser);
+    if (run.page) await keepingCheck(run.page.browser);
   });
   console.log("\nOK: every step passed");
 } else if (command === "serve") await serve(app, kind, Number(port));

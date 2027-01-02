@@ -9,7 +9,7 @@ import drawing from "@statewalker/fragment.drawing";
 import * as drawings from "@statewalker/fragment.drawing/api";
 import { server as drawingServer } from "@statewalker/fragment.drawing/server";
 import filesRuntime from "@statewalker/system.files";
-import { ReadFile } from "@statewalker/system.files/api";
+import { FileActionsFor, ReadFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import * as api from "../src/api.js";
 import plan from "../src/index.js";
 import type { Solid } from "../src/plan.js";
+import type { PlanModel } from "../src/views.js";
 
 const file = "resource://notes/house.drawing";
 const wall = (id: string, x: number, y: number, dx: number, dy: number) => ({
@@ -113,6 +114,59 @@ describe("a floor plan", () => {
     expect(solids().find((s) => s.y === 230)).toMatchObject({ kind: "wall", w: 90, h: 40 });
     await run.editDrawing({ file, steps: [{ do: "remove", ids: ["north", "front"] }] });
     await tab.until(() => solids().length === 1);
+  });
+
+  it("says what of a drawing the model leaves out, and lays floors over one another", async () => {
+    const { app, run } = await started();
+    const shape = (id: string, kind: string, x: number, props: object, fill?: string) => ({
+      ...{ do: "create" as const, kind, id, x, y: 0, props },
+      ...(fill && { style: { fill } }),
+    });
+    await run.newDrawing({
+      file,
+      steps: [
+        shape("room", "rectangle", 0, { w: 400, h: 300 }, "#ffeedd"),
+        shape("rug", "rectangle", 50, { w: 100, h: 100 }, "#aa0000"),
+        shape("yard", "rectangle", 500, { w: 100, h: 100 }, "#00aa00"),
+        shape("stove", "ellipse", 20, { w: 60, h: 60 }, "#333333"),
+        shape("words", "text", 20, { text: "Stove here" }),
+        door("lost", 200, 150),
+      ],
+    });
+    const tab = new Subscriber("tab", await app.connect());
+    const { surfaceId } = await run.showPlan({ file });
+    await tab.until(() => tab.model(surfaceId)?.solids !== undefined);
+    const model = tab.model(surfaceId) as unknown as PlanModel;
+    expect(model.solids.map(({ id, y }) => [id, y])).toEqual([
+      ["room", 0],
+      ["rug", 1],
+      ["yard", 0],
+    ]);
+    expect(model.left).toContain("doors that stand in no wall (1), other shapes (2)");
+    expect(model.title).toMatch(/house\.drawing \(3D\)$/);
+  });
+
+  it("begins with a room, from the menus, under a name that is free", async () => {
+    const { app, run } = await started();
+    const folder = "resource://notes/";
+    const offered = (await app.run(FileActionsFor, { uris: [folder] })) as {
+      command: string;
+      args: { folder: string };
+    }[];
+    const entry = JSON.stringify(offered);
+    for (const id of [api.NewPlan.id, drawings.NewDrawing.id]) expect(entry).toContain(id);
+    const made = await run.newPlan({ folder });
+    expect(made.file).toBe("resource://notes/Floor plan.drawing");
+    expect((await run.newPlan({ folder })).file).toBe("resource://notes/Floor plan 2.drawing");
+    const { objects } = await run.readDrawing({ file: made.file });
+    expect(objects.map(({ object }) => object.kind)).toEqual([
+      ...["wall", "wall", "wall", "wall", "door"],
+    ]);
+    expect(objects.at(-1)?.object.props.wall).toBe(objects[2]?.object.id);
+    expect(await run.newDrawing({ name: "Sketch" })).toMatchObject({
+      file: "resource://notes/Sketch.drawing",
+      changed: 0,
+    });
   });
 
   it("refuses what is no drawing, and a wall without ends", async () => {

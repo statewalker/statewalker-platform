@@ -6,6 +6,8 @@
 import type { ApplicationName, ListedApplication, MonthOfUse } from "@statewalker/core.host";
 import { newApplicationId } from "@statewalker/core.host/page";
 import { failureOf } from "@statewalker/core.sdk";
+import { type ApplicationHere, addressAt, applicationsHere, keepHere, openedHere } from "./here.js";
+import { moving } from "./moving.js";
 import { NoAccess } from "./open.js";
 import {
   APPLICATION,
@@ -13,6 +15,7 @@ import {
   HOST,
   homeOwner,
   needsNoLogin,
+  newOwner,
   openOn,
   RUNTIME,
   rt,
@@ -111,6 +114,7 @@ export function showInAddress(listed: ApplicationName | undefined): void {
   sessionStorage.removeItem(NEW);
   current = listed;
   if (!listed) return;
+  if (HOST === "browser") openedHere({ ...listed, runtime: RUNTIME, used: Date.now() });
   const hash = `#app=${listed.id}`;
   if (!location.hash || applicationIn(location.hash))
     history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
@@ -139,23 +143,59 @@ export interface MyApplications {
   restorableDays: number;
 }
 
+function withoutThoseHere<T extends { id: string }>(all: T[]): T[] {
+  const here = new Set(applicationsHere().map(({ id }) => id));
+  return all.filter(({ id }) => !here.has(id));
+}
+
 /** The applications of this page's kind. */
 export async function myApplications(): Promise<MyApplications> {
   const { applications, deleted, restorableDays } = await ask<MyApplications>("/applications");
   const ofThisPage = ({ kind }: ListedApplication) => kind === APPLICATION;
+  let mine = applications.filter(ofThisPage);
+  if (HOST === "browser") keepHere(mine);
+  // one that this browser took offline is listed as its own
+  else mine = withoutThoseHere(mine);
+  return { applications: mine, deleted: deleted.filter(ofThisPage), restorableDays };
+}
+
+/** The person's applications on the other side: of this page's server, when the page runs in this
+ * browser, and of this browser, when it runs on the server. */
+export interface OtherApplications {
+  /** The server's address, as people read it; none: they are in this browser. */
+  host?: string;
+  applications: Pick<ApplicationHere, "id" | "name" | "used">[];
+  /** The way to the server, where nobody is signed in with this browser yet. */
+  signIn?: string;
+}
+export async function applicationsElsewhere(): Promise<OtherApplications | undefined> {
+  if (HOST !== "browser") {
+    const applications = applicationsHere();
+    return applications.length ? { applications } : undefined;
+  }
+  const server = await moving.server();
+  if (!server) return undefined;
+  const { host, token } = server;
+  if (!token) return { host, applications: [], signIn: addressAt("server") };
+  const res = await fetch("/applications", { headers: { authorization: `Bearer ${token}` } });
+  if (!res.ok) return undefined;
+  const { applications } = (await res.json()) as MyApplications;
   return {
-    applications: applications.filter(ofThisPage),
-    deleted: deleted.filter(ofThisPage),
-    restorableDays,
+    host,
+    applications: withoutThoseHere(applications.filter(({ kind }) => kind === APPLICATION)),
   };
 }
+
+/** Opens one of them. */
+export const openElsewhere = (id: string): void =>
+  location.assign(addressAt(HOST === "browser" ? "server" : "browser", id));
 
 /** What the applications that the person owns used in `month` ("2027-01"), of every kind. */
 export const useOfMonth = (month: string): Promise<MonthOfUse> =>
   ask<MonthOfUse>(`/applications/use?month=${month}`);
 
 /** A new app runtime of the page's person, at its ID. */
-const fresh = (id: string) => `${RUNTIME.split("/")[0]}/${id}`;
+const fresh = (id: string) => `${newOwner()}/${id}`;
 
 /** The page can't open its application by default, for its person deleted it: it opens another of
  * theirs, or a new one. False when that is not why. */
@@ -206,7 +246,7 @@ async function addressOf(id: string, runtime: string): Promise<string> {
   const page = new URL(location.pathname + location.search, location.href);
   page.searchParams.delete("runtime");
   // where nobody signs in, a runtime's owner is who the page says it is
-  if ((await needsNoLogin()) && runtime.split("/")[0] !== homeOwner())
+  if (HOST !== "browser" && (await needsNoLogin()) && runtime.split("/")[0] !== homeOwner())
     page.searchParams.set("runtime", runtime);
   page.hash = `app=${id}`;
   return page.href;

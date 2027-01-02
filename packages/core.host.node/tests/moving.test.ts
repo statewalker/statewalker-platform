@@ -80,7 +80,13 @@ test("on an open host, owners with no name there, or whom nobody trusts, edit wh
   await from.api("runtime", ID, "share", "cleo", "owner");
   await from.api("runtime", ID, "share", "dan", "owner");
   // dan came there first, as a visitor
-  const visitor = (await to.api("profile", PEOPLE, "hostEnter", "key-of-dan")) as string;
+  const visitor = (await to.api(
+    "profile",
+    PEOPLE,
+    "hostEnter",
+    "key-of-dan",
+    "dan-here",
+  )) as string;
   await to.api("profile", "key:key-of-dan", "keepKeyOf", visitor);
   const ends = await between(from, to);
   expect(await ends.move(ends.request)).toMatchObject({ ok: true });

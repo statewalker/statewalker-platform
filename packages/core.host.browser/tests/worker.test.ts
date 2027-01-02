@@ -6,7 +6,9 @@ import { verifyToken } from "@statewalker/core.sdk/access/tokens";
 import { beforeEach, expect, test, vi } from "vitest";
 
 const started: Record<string, unknown>[] = [];
+const owners = vi.hoisted(() => ({ all: [] as string[] }));
 const runtime = {
+  env: { PROFILE: { getByName: () => ({ call: async () => owners.all }) } },
   fetch: vi.fn(async (request: Request) => {
     if (request.url.includes("/ws/"))
       return Object.assign(new Response(null), { webSocket: undefined });

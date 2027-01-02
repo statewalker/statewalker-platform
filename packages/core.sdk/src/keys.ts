@@ -29,6 +29,10 @@ export const ownsKey = (owner: string, key: string): boolean => splitKey(key)?.o
 export const toolName = (command: string): string =>
   command.replaceAll("/", "__").replaceAll(".", "_");
 
+/** The tool that runs a command by its id, where an agent is not given each as a tool of its own. No
+ * command has that tool name. */
+export const RUN_TOOL = "run_command";
+
 /** The command a tool name stands for: `toolName`'s inverse. */
 export const commandOfTool = (tool: string): string =>
   tool.replaceAll("__", "/").replaceAll("_", ".");

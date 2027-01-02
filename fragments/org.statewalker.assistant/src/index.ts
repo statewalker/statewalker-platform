@@ -47,8 +47,8 @@ import { connectionsOf } from "./outside.js";
 import { choicesOf, commandPolicies, GROUP, LEVELS } from "./policy.js";
 import { RESTRICTED } from "./restricted.js";
 import { draftVersions, reviewCommands } from "./review.js";
-import { allowedCalls, gate, instructions, type Settings } from "./session.js";
-import { TOOLS } from "./tools.js";
+import { allowedCalls, gate, instructions, type Settings, toolList } from "./session.js";
+import { OUTSIDE_TOOLS, TOOLS } from "./tools.js";
 
 const policy = (level: keyof typeof LEVELS) =>
   setting<Settings>({
@@ -70,6 +70,7 @@ export default defineFragment({
     "policy-admin": "block",
     [TOOLS]: "find",
     [RESTRICTED]: "",
+    [OUTSIDE_TOOLS]: "find",
   },
   requires: [L10n, Views, Workbench, Agents],
   contributes: [
@@ -135,19 +136,35 @@ export default defineFragment({
       order: 1,
     }),
     setting<Settings>({
+      key: OUTSIDE_TOOLS,
+      group: GROUP,
+      title: "Commands given to outside agents",
+      description:
+        "An agent of another program (over MCP) gets a few commands and finds the others, or gets all of them in a long list. One that adds ?tools=all or ?tools=find to the address chooses itself.",
+      type: "choice",
+      choices: [
+        { value: "find", label: "Those it finds" },
+        { value: "all", label: "All of them" },
+      ],
+      order: 2,
+    }),
+    setting<Settings>({
       key: RESTRICTED,
       group: GROUP,
       title: "Restricted folders",
       description:
         "Folders whose files must not get out, with commas between them: notes/salaries, notes/contracts. Once the assistant has read from one, everything it would send outside in that conversation asks you first, whatever the choices here say.",
       type: "string",
-      order: 2,
+      order: 3,
     }),
     // … and one per command, once the runtime knows them
     provide(MoreSettings, { level: "workspace", create: commandPolicies }),
     // every MCP tool call passes the user's policy (approvals asked in band, as input requests), and
     // an MCP client is told how things work here
-    provide(AgentGate, { level: "workspace", create: () => ({ pass: gate, instructions }) }),
+    provide(AgentGate, {
+      level: "workspace",
+      create: () => ({ pass: gate, instructions, tools: toolList }),
+    }),
     // the calls it let through, for the commands that run for an agent only then
     provide(AllowedCalls, { level: "workspace", create: allowedCalls }),
     provide(HelpSource, { level: "workspace", create: () => ({ help: () => assistantHelp }) }),

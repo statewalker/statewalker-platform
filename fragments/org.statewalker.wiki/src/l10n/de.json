@@ -1,6 +1,7 @@
 {
   "ask.nothing": "Nichts in den Wikis passt zu dieser Frage.",
   "ask.nothingHere": "In der Sammlung passt nichts zu dieser Frage.",
+  "ask.noModel": "Hier ist kein Modell eingestellt, deshalb werden nur Stellen mit den Wörtern der Frage gefunden. Ein Modell sucht weiter und schreibt eine Antwort: Wählen Sie eines unter Datei › Einstellungen… › Modell der Agenten.",
   "error.no-collection": "Keine Sammlung {collection}",
   "error.no-query": "Nichts zu suchen",
   "error.no-question": "Nichts zu fragen",

@@ -12,6 +12,7 @@
 
 import type { Kv } from "@statewalker/core.sdk";
 import { KEY_PREFIX } from "@statewalker/core.sdk/access";
+import { SESSION_TTL } from "@statewalker/core.sdk/access/tokens";
 import { newName } from "./visitor-names.js";
 
 /** The name of the profile object that holds the list: no person's, which have no colon. */
@@ -49,7 +50,9 @@ export interface HostInvite {
 export interface HostPeople {
   people: HostPerson[];
   invites: HostInvite[];
-  /** What a keeper set; of who is not in it, the host's own (`LIMITS`), where anybody may come. */
+  /** Visitors who were not here for so many days are removed every night. */
+  cleanAfter?: number;
+  /** What visitors and everybody else but the keepers may have. */
   limits?: HostLimits;
 }
 
@@ -60,7 +63,8 @@ export type KeeperAct =
   | { do: "cancel"; id: string }
   | { do: "keeper" | "block"; name: string; yes: boolean }
   | { do: "trust"; name: string }
-  | { do: "limits"; limits: HostLimits };
+  | { do: "limits"; limits: HostLimits }
+  | { do: "clean-nightly"; days: number | undefined };
 
 /** What an invite of the host says of who takes it. */
 export interface Joining {
@@ -108,6 +112,11 @@ export const LIMITS = {
   visitor: { applications: 3, storage: 200 * MB },
   person: { applications: 20, storage: 2048 * MB },
 } satisfies HostLimits;
+
+const GONE = "people/gone/";
+/** When a name was deleted last. Kept for good: an operator's invite works for as long as they say. */
+const DELETED = "people/deleted/";
+const CLEAN_AFTER = "people/clean-after";
 
 export class People {
   constructor(private readonly kv: Kv) {}
@@ -187,13 +196,19 @@ export class People {
     return true;
   }
 
-  /** Takes the key `person` in as a visitor: the name it has from now on. */
-  enter(person: string, now = Date.now()): string {
+  /** Whether nobody has `name`, nor is invited to it. */
+  #isFree(name: string, now: number): boolean {
+    if (this.gone(name, now)) return false;
+    return !this.#person(name) && !this.#invites(now).some((i) => i.name === name);
+  }
+
+  /** Takes the key `person` in as a visitor: the name it has from now on, `own` (visitor-names.ts
+   * `ownNameOf`) unless it is somebody's. */
+  enter(person: string, own: string, now = Date.now()): string {
     const kept = this.kv.get<string>(`people/visitor/${person}`);
     if (kept) return kept;
-    const invited = new Set(this.#invites(now).map((i) => i.name));
-    let name = newName();
-    while (this.#person(name) || invited.has(name)) name = newName();
+    let name = own;
+    while (!this.#isFree(name, now)) name = newName();
     this.kv.put(`people/visitor/${person}`, name);
     this.#keep({ name, visitor: true, added: now });
     return name;
@@ -205,17 +220,26 @@ export class People {
     const name = who.startsWith(KEY_PREFIX)
       ? this.kv.get<string>(`people/visitor/${who.slice(KEY_PREFIX.length)}`)
       : who;
-    return name === undefined || !this.#person(this.#now(name))?.visitor;
+    if (name === undefined) return true;
+    return !this.gone(name) && !this.#person(this.#now(name))?.visitor;
   }
 
   /** What `name` may have here. A keeper of the host has no limit, nor has anybody where people come
    * by invite only, unless a keeper set one. `open`: whether anybody may come. */
   limits(name: string, open: boolean): Limits {
+    if (this.gone(name)) return { applications: 0, storage: 0 };
     const person = this.#person(this.#now(name));
     if (person?.keeper && !person.blocked) return {};
-    const kind = person?.visitor ? "visitor" : "person";
-    const set = this.kv.get<HostLimits>("people/limits")?.[kind];
-    return set ?? (open || kind === "visitor" ? LIMITS[kind] : {});
+    return this.limitsNow(open)[person?.visitor ? "visitor" : "person"];
+  }
+
+  /** What a keeper set; else the host's own, where anybody may come. */
+  limitsNow(open: boolean): Required<HostLimits> {
+    const set = this.kv.get<HostLimits>("people/limits");
+    return {
+      visitor: set?.visitor ?? LIMITS.visitor,
+      person: set?.person ?? (open ? LIMITS.person : {}),
+    };
   }
 
   /** The names whose applications are `name`'s: theirs, and the visitors' who signed in as them. */
@@ -239,6 +263,17 @@ export class People {
     if (this.#all().some((p) => p.joined === visitor.name)) return undefined;
     this.#keep({ ...visitor, joined: into });
     return visitor.name;
+  }
+
+  /** `own`, the name of a key that signs in as `into`, is `into`'s too: what the browser made under it
+   * before it came here. False when it is somebody else's. */
+  addOwn(own: string, into: string, now = Date.now()): boolean {
+    const its = this.#person(own);
+    if (its) return its.joined === into;
+    const to = this.#person(into);
+    if (!to || to.joined || !this.#isFree(own, now)) return false;
+    this.#keep({ name: own, visitor: true, added: now, joined: into });
+    return true;
   }
 
   /** Whether `name` keeps the host now. Not the name of a visitor who is a keeper now: what they
@@ -265,9 +300,11 @@ export class People {
     return person;
   }
 
-  /** Whether the invite `id` may be taken for `name`: not one that was ended, and none for who is
-   * blocked: only a keeper lets them in again. */
-  mayJoin(name: string, id: string): boolean {
+  /** Whether the invite `id`, made at `made`, may be taken for `name`: not one that was ended, nor one
+   * from before the name was deleted, used or not, and none for who is blocked: only a keeper lets
+   * them in again. */
+  mayJoin(name: string, id: string, made: number): boolean {
+    if (made <= (this.kv.get<number>(`${DELETED}${name}`) ?? -1)) return false;
     if (this.kv.get(`people/ended/${id}`) !== undefined && !this.kv.get(`people/taken/${id}`))
       return false;
     const person = this.#person(name);
@@ -288,6 +325,59 @@ export class People {
     this.#keep({ ...its, ...(keeper ? { keeper } : visitor && { visitor }) });
   }
 
+  get cleanAfter(): number | undefined {
+    return this.kv.get<number>(CLEAN_AFTER);
+  }
+
+  /** Whether `name` keeps the host now, or may be deleted: not its only keeper, nor a name that is
+   * somebody else's now. */
+  mayForget(name: string): "yes" | "unknown" | "last" {
+    const person = this.#person(name);
+    if (!person || person.joined) return "unknown";
+    const others = this.#all().some((p) => p.keeper && !p.blocked && p.name !== name);
+    return person.keeper && !person.blocked && !others ? "last" : "yes";
+  }
+
+  /** `name`, and the visitors who signed in as them, are nobody's any more: the invites they made
+   * end, and their keys come as new ones. */
+  forget(name: string, now = Date.now()): void {
+    if (this.mayForget(name) !== "yes") return;
+    const names = this.namesOf(name);
+    this.#end((i) => names.includes(i.by) || names.includes(i.name), now);
+    for (const [k, of] of this.kv.list("people/visitor/"))
+      if (names.includes(String(of))) this.kv.delete(k);
+    this.going(name, now);
+    for (const each of names) this.kv.delete(`people/person/${each}`);
+  }
+
+  /** `name` is being deleted: from now on a token they still have makes nothing new (`gone`), and no
+   * invite from before brings them back, nor their having been the host's first visitor. */
+  going(name: string, now = Date.now()): void {
+    for (const [k, until] of this.kv.list(GONE)) if (Number(until) <= now) this.kv.delete(k);
+    const names = this.namesOf(name);
+    for (const each of names) {
+      this.kv.put(`${GONE}${each}`, now + SESSION_TTL);
+      this.kv.put(`${DELETED}${each}`, now);
+    }
+    // kept, for it says that the list is whole; nobody's from now on
+    const claim = this.kv.get<Claim>("people/claim");
+    if (claim && names.includes(claim.name))
+      this.kv.put("people/claim", { name: "", person: "" } satisfies Claim);
+  }
+
+  /** Whether `name` was deleted so lately that a token of theirs may still hold: until it ends it
+   * makes nothing, runs nothing, and nobody else gets the name. */
+  gone(name: string, now = Date.now()): boolean {
+    return (this.kv.get<number>(`${GONE}${name}`) ?? 0) > now;
+  }
+
+  /** The visitors whom no keeper trusts and who are nobody else, with when they signed in last. */
+  visitors(): { name: string; seen: number }[] {
+    return this.#all()
+      .filter((p) => p.visitor && !p.keeper && !p.joined)
+      .map(({ name, seen, added }) => ({ name, seen: seen ?? added }));
+  }
+
   /** An invite a keeper made that waits; undefined for any other. */
   inviteOf(id: string, now = Date.now()): HostInvite | undefined {
     return this.#invites(now).find((i) => i.id === id);
@@ -305,6 +395,9 @@ export class People {
       this.kv.put(`people/invite/${act.invite.id}`, { ...act.invite, by });
     } else if (act.do === "cancel") this.#end((i) => i.id === act.id, now);
     else if (act.do === "limits") this.kv.put("people/limits", act.limits);
+    else if (act.do === "clean-nightly")
+      if (act.days === undefined) this.kv.delete(CLEAN_AFTER);
+      else this.kv.put(CLEAN_AFTER, act.days);
     else if (act.do !== "list") {
       const person = this.#person(act.name);
       if (!person || person.joined) return "unknown";
@@ -330,13 +423,12 @@ export class People {
         if (act.yes) this.#end((i) => i.name === act.name, now);
       }
     }
-    const limits = this.kv.get<HostLimits>("people/limits");
     return {
       people: this.#all()
         .filter((p) => !p.joined)
         .sort((a, b) => a.name.localeCompare(b.name)),
       invites: this.#invites(now).sort((a, b) => a.expires - b.expires),
-      ...(limits ? { limits } : {}),
+      ...(this.cleanAfter ? { cleanAfter: this.cleanAfter } : {}),
     };
   }
 }

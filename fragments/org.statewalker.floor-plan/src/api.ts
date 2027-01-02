@@ -57,3 +57,18 @@ export const ShowPlan = command("show", {
     "not-found": s.object({ file: s.string() }, { description: 'No drawing "{file}"' }),
   },
 });
+
+export const NewPlan = command("new", {
+  title: "New Floor Plan",
+  description:
+    "Makes a drawing with the walls of a room and its door to begin with, under a free name in the folder in front or in `folder`, and opens it.",
+  categories: ["Files"],
+  tags: ["drawings.write"],
+  keywords: ["plan", "house", "room", "wall", "3d", "sketch", "draw", "create"],
+  access: "write",
+  input: s.strict({
+    folder: s.optional(s.string({ description: "The folder for it, by its URI" })),
+  }),
+  output: s.object({ file: s.string() }),
+  errors: { "no-place": s.object({ reason: s.string() }, { description: "{reason}" }) },
+});

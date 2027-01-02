@@ -87,6 +87,7 @@
     "unpdf": "catalog:"
   },
   "devDependencies": {
+    "@cantoo/pdf-lib": "catalog:",
     "@embedpdf/pdfium": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/core.host": "workspace:^",

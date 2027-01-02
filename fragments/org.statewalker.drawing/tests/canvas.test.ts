@@ -228,6 +228,8 @@ test("a handle sizes, and what it says stands beside it", async () => {
   point("pointerdown", 50, 30);
   point("pointerup", 50, 30);
   await rest();
+  // what its place is measured from
+  expect(svg.querySelector("[data-zero]")).not.toBeNull();
   point("pointerdown", 100, 60, { handle: "se" });
   await rest();
   point("pointermove", 150, 80);
