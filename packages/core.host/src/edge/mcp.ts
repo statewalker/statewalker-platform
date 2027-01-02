@@ -38,6 +38,7 @@ const META = {
   version: "io.modelcontextprotocol/protocolVersion",
   capabilities: "io.modelcontextprotocol/clientCapabilities",
   server: "io.modelcontextprotocol/serverInfo",
+  client: "io.modelcontextprotocol/clientInfo",
 } as const;
 
 /** MCP's error codes (the specification's schema). */
@@ -219,15 +220,23 @@ async function callTool(params: Json, capabilities: Json, enter: Enter): Promise
     throw new RpcError(INVALID_PARAMS, "Invalid params: name is not a string", 400);
   if (params.arguments !== undefined && !isObject(params.arguments))
     throw new RpcError(INVALID_PARAMS, "Invalid params: arguments is not an object", 400);
-  const args = [params.name, params.arguments ?? {}];
+  const args: unknown[] = [params.name, params.arguments ?? {}];
+  let input: Json | null = null;
   // in band only for a client that takes elicitations (the spec: never ask what it cannot answer)
   if (elicits(capabilities)) {
     const answers = answersOf(params.inputResponses);
     const state = params.requestState;
     if (state !== undefined && typeof state !== "string")
       throw new RpcError(INVALID_PARAMS, "Invalid params: requestState is not a string", 400);
-    args.push({ ...(answers ? { answers } : {}), ...(state !== undefined ? { state } : {}) });
+    input = { ...(answers ? { answers } : {}), ...(state !== undefined ? { state } : {}) };
   }
+  // what the client calls itself, for the person who is told what it did
+  const info = isObject(params._meta) ? params._meta[META.client] : undefined;
+  const client = isObject(info)
+    ? [info.title, info.name].find((n) => n && typeof n === "string")
+    : undefined;
+  if (input || client) args.push(input);
+  if (client) args.push(client);
   let reply: EntryReply;
   try {
     reply = await enter("tool", args);

@@ -3,6 +3,7 @@
 // (./checkpoint-work.ts), over the project's files this half lends it.
 
 import {
+  Access,
   type ArgsOf,
   type CommandScope,
   childUri,
@@ -13,7 +14,7 @@ import {
   type Workspace,
   type Writer,
 } from "@statewalker/core.sdk";
-import { AuthError } from "@statewalker/core.sdk/access";
+import { AuthError, agentOf } from "@statewalker/core.sdk/access";
 import {
   type AgentRunHook,
   AgentRunHooks,
@@ -98,14 +99,28 @@ function readMark(mark: string): Marked | undefined {
   }
 }
 
-/** The project of a mark, when it is still there and its checkpoints are the caller's to `need`. */
+const ORDER = ["hidden", "read", "write", "admin"];
+const reaches = (may: string, need: string) => ORDER.indexOf(may) >= ORDER.indexOf(need);
+
+/** The project of a mark, when it is still there and its checkpoints are the caller's to `need`.
+ * With `member`, they are decided for that member as they may now, without a token: what an outside
+ * agent did is told its person once it rested, when its token may be over, and by what they may. */
 function markedProject(
   scope: Pick<CommandScope, "workspace" | "caller">,
   name: string,
   need: "read" | "write",
+  member?: string,
 ) {
   if (!scope.workspace.storages().some((m) => m.name === name)) return undefined;
   const project = projectOf(scope, name);
+  if (member !== undefined) {
+    const may = scope.workspace.require(Access).ofMember?.(member);
+    const mayAt = (path: string, level: string) =>
+      !may || reaches(may(childUri(project.root, path)), level);
+    if (!mayAt(CHECKPOINTS, need)) return undefined;
+    const all = accessOf({ workspace: scope.workspace }, project);
+    return { project, access: { ...all, writable: (path: string) => mayAt(path, "write") } };
+  }
   const access = accessOf(scope, project);
   try {
     access.assert(CHECKPOINTS, need);
@@ -116,23 +131,24 @@ function markedProject(
   return { project, access };
 }
 
-/** What `marked` changed, of the files the caller may write. */
+/** What `marked` changed, of the files the caller, or `member`, may write. */
 async function changesOf(
   scope: Pick<CommandScope, "workspace" | "caller">,
   { projects, undone }: Marked,
+  member?: string,
 ) {
   const files: string[] = [];
   const told: Marked["projects"] = [];
   for (const one of projects) {
-    const at = markedProject(scope, one.name, "write");
+    const at = markedProject(scope, one.name, "write", member);
     if (!at) continue;
     const { to, from } = one;
     const changed = await checkpointed(at.project, "changedCheckpoints", { from: to, to: from });
     const others = new Set(one.others);
-    const theirs = changed.filter((path) => at.access.writable(path) && !others.has(path));
-    if (!theirs.length) continue;
+    const its = changed.filter((path) => at.access.writable(path) && !others.has(path));
+    if (!its.length) continue;
     told.push(one);
-    files.push(...theirs.map((path) => childUri(at.project.root, path)));
+    files.push(...its.map((path) => childUri(at.project.root, path)));
   }
   if (!files.length) return undefined;
   return {
@@ -194,6 +210,8 @@ function writesOf(workspace: Workspace) {
 /** An agent's run, by the counts of the writes heard when it started and ended. */
 interface Run {
   user: string | undefined;
+  /** An outside agent's (`AgentRunHook`): the name its token has, none for its person's own. */
+  outside?: { agent?: string };
   start: number;
   end?: number;
 }
@@ -205,9 +223,17 @@ function runsOf(workspace: Workspace) {
   return all;
 }
 
+/** Whether `who`, the writer of a file, may be the agent of `run`. */
+const mayBe = ({ user, outside }: Run, who: Writer) =>
+  who.user === user &&
+  (outside
+    ? (who.agent === undefined ? undefined : agentOf(who.agent).name) === outside.agent
+    : who.agent !== undefined);
+
 /** Whose the changes of `run` are, by the writes heard while it went on: "others" for what only
  * others wrote (their own page is another), "shared" for what both did, or what another run may have
- * written, as nobody can tell two runs of one member apart. A write that no member is known for is
+ * written, as nobody can tell two runs of one member apart, nor an outside agent that holds its
+ * person's own token from the person. A write that no member is known for is
  * the run's. What is done to a folder (it is moved, or removed) is done to all that is in it. */
 function whose(workspace: Workspace, run: Run): (uri: string) => "others" | "shared" | "run" {
   const { count, last } = writesOf(workspace);
@@ -216,11 +242,12 @@ function whose(workspace: Workspace, run: Run): (uri: string) => "others" | "sha
   for (const [i, { uri, who }] of last.entries()) {
     const at = first + i;
     if (at < run.start) continue;
-    const own = who?.agent !== undefined && who.user === run.user;
+    const own = who && mayBe(run, who);
+    const asPerson = own && who.agent === undefined;
     const another = [...runsOf(workspace)].some(
-      (r) => r !== run && r.start <= at && at < (r.end ?? count) && (!who || r.user === run.user),
+      (r) => r !== run && r.start <= at && at < (r.end ?? count) && (!who || mayBe(r, who)),
     );
-    by[who && !own ? "others" : another ? "both" : "run"].add(uri);
+    by[who && !own ? "others" : another || asPerson ? "both" : "run"].add(uri);
   }
   return (uri) => {
     const names = uri.split("/");
@@ -246,12 +273,19 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
     return ids;
   };
   return {
-    async before({ user, caller }) {
+    async before({ user, caller, outside }) {
       if (!(await gitOf(workspace).checkpoints())) return;
       // the prompt stays out: every member who reads the checkpoints sees their messages
-      const run = user ? `an agent run of ${user}` : "an agent run";
+      const kind = outside ? `the changes of ${outside.title}` : "an agent run";
+      const run = user ? `${kind} ${outside ? "for" : "of"} ${user}` : kind;
       const all = runsOf(workspace);
-      const mine: Run = { user, start: writesOf(workspace).count };
+      const mine: Run = {
+        user,
+        start: writesOf(workspace).count,
+        ...(outside
+          ? { outside: outside.agent === undefined ? {} : { agent: outside.agent } }
+          : {}),
+      };
       all.add(mine);
       /** Forgets the runs once none goes on. */
       const over = () => {
@@ -287,7 +321,11 @@ const agentRuns = (workspace: Workspace): AgentRunHook => {
           mine.end ??= writesOf(workspace).count;
           over();
         }
-        return changesOf({ workspace, ...(caller ? { caller } : {}) }, { projects, undone: false });
+        return changesOf(
+          { workspace, ...(caller ? { caller } : {}) },
+          { projects, undone: false },
+          outside ? user : undefined,
+        );
       };
     },
     async undo({ caller, mark, over, leave }) {

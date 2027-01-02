@@ -751,6 +751,16 @@ const MAX_WRITING = 1000;
 const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
 /** The methods that run a command: authorized as `run`, with the command's facts. */
 const RUNS = new Set(["run", "tool", "httpCommand"]);
+
+/** What an agent's program calls itself, as a person is shown it: one short line. */
+const clientName = (name: unknown): string | undefined => {
+  if (typeof name !== "string") return undefined;
+  const line = name
+    .slice(0, 1000)
+    .replace(/[\p{C}\p{Z}\s]+/gu, " ")
+    .trim();
+  return [...line].slice(0, 60).join("") || undefined;
+};
 const OPERATION: Record<string, string> = {
   readContent: "read-content",
   writeContent: "write-content",
@@ -3389,7 +3399,7 @@ export class RuntimeCell {
       // operations that authorize it themselves (a profile write)
       const callArgs =
         method === "tool"
-          ? [args[0], args[1], token, ...(args[2] !== undefined ? [args[2]] : [])]
+          ? [args[0], args[1], token, args[2] ?? undefined, args[3]]
           : RUNS.has(method) || method === "forward"
             ? [args[0], args[1], token]
             : method === "openapi"
@@ -4396,12 +4406,14 @@ export class RuntimeCell {
   /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
    * any) passes it, then `run`. With `input`, its caller answers questions in band (MCP's input
    * requests, statewalker/statewalker-root#921, tool-input.ts): a question with no answer yet ends
-   * the run with the questions and a sealed state to call again with. */
+   * the run with the questions and a sealed state to call again with. `client`: what the agent's
+   * program calls itself, for the gate. */
   async tool(
     name: string,
     args: unknown = {},
     caller?: string,
     input?: ToolInput,
+    client?: string,
   ): Promise<ToolReply> {
     await this.#ready();
     const command = this.#tool(name);
@@ -4420,10 +4432,15 @@ export class RuntimeCell {
         undefined,
         as,
       );
-      await gate?.pass(scope, { id: command.id, access: command.access }, args);
-      return await this.#asked(command, args, (given) =>
-        command.run(given, caller, ask, undefined, as),
-      );
+      const called = { id: command.id, access: command.access };
+      const done = await gate?.pass(scope, called, args, clientName(client));
+      try {
+        return await this.#asked(command, args, (given) =>
+          command.run(given, caller, ask, undefined, as),
+        );
+      } finally {
+        done?.();
+      }
     };
     // a non-object result goes as `{ result }`, as its `outputSchema` says (tools())
     const wrapped = outputSchemaOf(command.output)?.wrapped ? { wrapped: true as const } : {};

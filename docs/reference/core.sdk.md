@@ -204,7 +204,7 @@ Reached with `ctx.get(Token)`:
 | `Projects` | The projects a caller can see |
 | `Jobs` | Running and finished jobs |
 | `Members` | Who may open the application: `list` (the owner, then users and teams with their level), `set` and `remove`, for an admin's own token and never an agent's, and `onChange`, which also hears members' pages come and go |
-| `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it |
+| `AgentGate` | Provided by one fragment: what a tool call (MCP, or the runtime's `tool` method) passes before it runs. A direct `run` does not pass it. What `pass` answers is called once the call ended |
 | `Peers` | Provided by one fragment: which peers may reach the runtime |
 | `PageFiles` | Storages that only the page holds |
 
