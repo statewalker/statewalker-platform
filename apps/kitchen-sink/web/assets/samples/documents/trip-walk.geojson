@@ -1,0 +1,7 @@
+{"type":"FeatureCollection","features":[
+{"type": "Feature", "properties": {"name": "Our walk", "part": "walk", "km": 6.1}, "geometry": {"type": "LineString", "coordinates": [[2.3422, 48.8765], [2.333, 48.8721], [2.3318, 48.865], [2.3376, 48.8606], [2.3324, 48.864], [2.3212, 48.8656], [2.313, 48.8636], [2.3002, 48.8619], [2.2945, 48.8584]]}},
+{"type": "Feature", "properties": {"name": "Gardens", "part": "rest", "km": 0.9}, "geometry": {"type": "Polygon", "coordinates": [[[2.3244, 48.8661], [2.3318, 48.8637], [2.3307, 48.8615], [2.3228, 48.8638], [2.3244, 48.8661]]]}},
+{"type": "Feature", "properties": {"name": "Picnic", "part": "lunch", "km": 1.2}, "geometry": {"type": "Polygon", "coordinates": [[[2.2905, 48.8567], [2.296, 48.8602], [2.3045, 48.8539], [2.2993, 48.8502], [2.2905, 48.8567]]]}},
+{"type": "Feature", "properties": {"name": "Coffee", "part": "rest", "km": 0}, "geometry": {"type": "Point", "coordinates": [2.32, 48.8656]}},
+{"type": "Feature", "properties": {"name": "Bakery", "part": "lunch", "km": 0}, "geometry": {"type": "Point", "coordinates": [2.333, 48.8721]}}
+]}

@@ -61,6 +61,9 @@ export interface WorkerdConfigOptions {
   /** The directory of the application's shipped files (core.sdk shipped.ts), read-only, bound as
    * `SHIPPED`. */
   shipped?: string;
+  /** Whether the Worker has a store for big files (core.sdk big-files.ts), bound as `BIG_FILES`:
+   * workerd's own R2, its objects in `<data>/big-files`. */
+  bigFiles?: boolean;
 }
 
 /** The catalog's Workflows as the app runtime's Worker runs them on workerd and CellB
@@ -129,6 +132,27 @@ export const shippedAssets = (directory: string): WranglerAssets => ({
   not_found_handling: "none",
   run_worker_first: true,
 });
+
+/** Whether a fragment of `catalog` keeps big files (core.sdk big-files.ts): its host then has a store
+ * for them. */
+export const wantsBigFiles = (catalog: Catalog): boolean =>
+  [...catalog.fragments.values()].some((f) => f.bindings?.bigFiles);
+
+/** A wrangler configuration's `r2_buckets` entry for the big files, in the bucket `name`. */
+export const bigFilesBucket = (name: string): { binding: string; bucket_name: string } => ({
+  binding: "BIG_FILES",
+  bucket_name: name,
+});
+
+/** A wrangler configuration with the store of big files bound, when a fragment of `catalog` keeps
+ * some: for CellB on Node, on Bun and in a browser, which keep them beside the objects' storage. */
+export function withWranglerBigFiles<
+  C extends { r2_buckets?: { binding: string; bucket_name: string }[] },
+>(catalog: Catalog, config: C, bucket = "big-files"): C {
+  const own = config.r2_buckets ?? [];
+  if (!wantsBigFiles(catalog) || own.some((b) => b.binding === "BIG_FILES")) return config;
+  return { ...config, r2_buckets: [...own, bigFilesBucket(bucket)] };
+}
 
 /** Static assets, as much of a wrangler configuration's `assets` as the platform writes. */
 export interface WranglerAssets {
@@ -205,8 +229,8 @@ export function checkWorkflows(workflows: WorkflowDeclaration[], taken: string[]
 
 /**
  * workerd's configuration for an application's Worker: `capnp`, the config file's text; `args`,
- * the `workerd` arguments that serve it from `file` (`--experimental` with Workflows or a Worker
- * Loader); `disks`,
+ * the `workerd` arguments that serve it from `file` (`--experimental` with Workflows, a Worker
+ * Loader or big files); `disks`,
  * the directories it stores in, which the caller creates.
  */
 export function workerdConfig(options: WorkerdConfigOptions): {
@@ -226,12 +250,14 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     network,
     loader = false,
     shipped,
+    bigFiles = false,
   } = options;
   checkWorkflows(workflows, [
     ...durableObjects.map((d) => d.binding),
     ...Object.keys(vars),
     ...(loader ? ["LOADER"] : []),
     ...(shipped ? ["SHIPPED"] : []),
+    ...(bigFiles ? ["BIG_FILES"] : []),
   ]);
   const memoryMb =
     (typeof loader === "object" ? loader.memoryMb : undefined) ?? LOADED_WORKER_MEMORY_MB;
@@ -244,6 +270,12 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     `(name = "app", worker = .app)`,
     `(name = "disk", disk = (path = ${text(data)}, writable = true))`,
     ...(shipped ? [`(name = "shipped", disk = (path = ${text(shipped)}, writable = false))`] : []),
+    ...(bigFiles
+      ? [
+          `(name = "blobs", bucket = (path = "big-files", localDisk = "disk"))`,
+          `(name = "r2", worker = .r2)`,
+        ]
+      : []),
     ...(network
       ? [`(name = "internet", network = (allow = [${network.map(text).join(", ")}]))`]
       : []),
@@ -269,6 +301,11 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     ...Object.entries(vars).map(([k, v]) => `(name = ${text(k)}, text = ${text(v)})`),
     ...(loader ? [`(name = "LOADER", workerLoader = (limits = (memoryMb = ${memoryMb})))`] : []),
     ...(shipped ? [`(name = "SHIPPED", service = "shipped")`] : []),
+    ...(bigFiles
+      ? [
+          `(name = "BIG_FILES", r2Bucket = (name = "r2", props = (json = ${text(JSON.stringify({ bucket: "big-files" }))})))`,
+        ]
+      : []),
   ];
   const app = [
     `modules = [ ${modules.map(module).join(", ")} ]`,
@@ -313,6 +350,14 @@ const engine :Workerd.Worker = (
   ].join(",\n               ")} ],
 );
 `;
+  // workerd's own R2, over a directory of the data folder
+  const r2Worker = `
+const r2 :Workerd.Worker = (
+  modules = [ (name = "r2.js", bundled = "/workerd/r2.js") ],
+  compatibilityDate = ${text(compatibilityDate)},
+  bindings = [ (name = "BLOBS", service = "blobs") ],
+);
+`;
   const capnp = `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [ ${services.join(",\n               ")} ],
@@ -321,10 +366,14 @@ const config :Workerd.Config = (
 const app :Workerd.Worker = (
   ${app.join(",\n  ")},
 );
-${workflows.length ? engineWorker : ""}`;
+${workflows.length ? engineWorker : ""}${bigFiles ? r2Worker : ""}`;
   return {
     capnp,
-    args: (file) => ["serve", file, ...(workflows.length || loader ? ["--experimental"] : [])],
+    args: (file) => [
+      "serve",
+      file,
+      ...(workflows.length || loader || bigFiles ? ["--experimental"] : []),
+    ],
     disks: [data, ...(workflows.length ? [engineDisk] : [])],
   };
 }

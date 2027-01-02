@@ -82,6 +82,7 @@ import type {
   ForwardedResponse,
   InstallProposal,
   ResourceAccess,
+  Standing,
   Writer,
 } from "@statewalker/core.sdk";
 import {
@@ -3519,6 +3520,17 @@ export class RuntimeCell {
       (await this.#trusts(this.config.owner, folders)) &&
       (principal === undefined || (await this.#trusts(principal)))
     );
+  }
+
+  /** What `principal`, or the runtime's owner for its own work, is to the host (core.sdk `Standing`).
+   * Where nobody keeps the host, as in a browser tab, the owner does. As a keeper only in an
+   * application that a keeper owns: whoever owns one chooses what runs in it for everybody. */
+  async standing(principal: string = this.config.owner): Promise<Standing> {
+    const { owner } = this.config;
+    if ((await this.#trusts(owner, true)) && (await this.#trusts(principal, true))) return "keeper";
+    if (!(await this.trusts(principal))) return "visitor";
+    const kept = () => this.#env.PROFILE.getByName(PEOPLE).call("hostIsKept", []);
+    return principal === owner && !(await kept()) ? "keeper" : "person";
   }
 
   /** Whether `user` may make the runtime `name`: a visitor only one that is theirs by its name, and

@@ -266,7 +266,7 @@ function checkScope(
         ? // how a person signs in is the edge's alone: installed code gives nobody's name away
           (name === owner && !isEdgeOnly("profile", method)) ||
           method === "principal" || // a public key, for whoever the runtime is shared with
-          (name === PEOPLE && method === "hostTrusts") || // whether who asks may run code here
+          (name === PEOPLE && (method === "hostTrusts" || method === "hostIsKept")) || // what who asks may do here
           // whether the key of an arriving application's owner has a name here
           (name.startsWith(KEY_PREFIX) && method === "isNamed") ||
           (name === PEOPLE && ["hostLimits", "hostRoom"].includes(method) && args[0] === owner) ||

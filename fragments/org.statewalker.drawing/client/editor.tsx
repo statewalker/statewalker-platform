@@ -2,18 +2,16 @@
 // one what is selected and where the page looks; the hand is in canvas.ts.
 
 import { connectionViewOf } from "@statewalker/core.sdk/views";
-import { askOn, useDocument, useInstanceState, useModel } from "@statewalker/core.shell.browser";
+import {
+  askOn,
+  useDocument,
+  useInstanceState,
+  useModel,
+  useSeen,
+} from "@statewalker/core.shell.browser";
 import { bindSurfaceValue } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ID } from "../src/api.js";
 import { LABELS } from "../src/labels.js";
 import type { Node } from "../src/model/scene.js";
@@ -32,28 +30,6 @@ const handOf = (client: ComponentProps["client"], of: string) =>
   client.surfaceIds().find((id) => connectionViewOf(id)?.of === of);
 /** How long the view rests before it is where the person went, in ms. */
 const REST = 150;
-
-/** So long after nobody saw it any more it is let go, in ms: whoever comes back soon finds it. */
-const KEPT = 30_000;
-/** Whether `element` is on the screen, or was a moment ago: a tab behind another is not. */
-function useSeen(element: RefObject<Element | null>): boolean {
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    if (!element.current) return;
-    let leaving: ReturnType<typeof setTimeout> | undefined;
-    const observer = new IntersectionObserver((entries) => {
-      clearTimeout(leaving);
-      if (entries.at(-1)?.isIntersecting) setSeen(true);
-      else leaving = setTimeout(() => setSeen(false), KEPT);
-    });
-    observer.observe(element.current);
-    return () => {
-      clearTimeout(leaving);
-      observer.disconnect();
-    };
-  }, [element]);
-  return seen;
-}
 
 export default function VectorMap({
   client,

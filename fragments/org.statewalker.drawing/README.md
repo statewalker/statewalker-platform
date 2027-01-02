@@ -39,7 +39,7 @@ Drawings of shapes, texts and arrows that people and agents change together. A d
 
 **Halves**
 
-- Server part (its fragment instance): `keyOf`, `moved`, `fileOf`, `forget`, `fetch`, `at`, `others`, `complete`, `take`, `bring`, `objects`, `known`, `patched`, `text`, `filed`, `list`, `begin`, `more`, `end`, `wrong`, `page`, `toWrite`, `alarm`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
+- Server part (its fragment instance): `keyOf`, `moved`, `dropped`, `fileOf`, `forget`, `fetch`, `at`, `others`, `complete`, `take`, `bring`, `objects`, `known`, `patched`, `text`, `filed`, `list`, `begin`, `more`, `end`, `wrong`, `page`, `toWrite`, `alarm`, `edit`, `undo`, `press`, `lifted`, `reach`, `svg`, `make`, `drop`, `look`, `within`, `rubbed`, `enter`, `tile`.
 - Client half (`../client/client.tsx`): the components `VectorMap`, `VectorNote`.
 
 **Requires**
@@ -138,6 +138,6 @@ await app.run(UndoDrawing, { file }); // { file, changed: 1, ids: ["b"] }
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 6 of 7: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.sdk`](../../packages/core.sdk), [`core.shell.browser`](../../packages/core.shell.browser), [`geo.shape-tiles`](../../packages/geo.shape-tiles), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.floor-plan`](../org.statewalker.floor-plan), [`org.statewalker.svg`](../org.statewalker.svg), [`apps/kitchen-sink`](../../apps/kitchen-sink).
 <!-- layer:end -->

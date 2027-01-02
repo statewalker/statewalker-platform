@@ -13,6 +13,7 @@ import {
   upgradeKeepsOn,
 } from "@statewalker/core.host/testing";
 import { type AnyFragment, type Catalog, withServer } from "@statewalker/core.sdk";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { cellHost } from "./cell-host.js";
 
 export type { TestApplicationOptions, UpgradeOptions } from "@statewalker/core.host/testing";
@@ -73,11 +74,23 @@ interface Options extends Omit<Parameters<typeof cellHost>[1], "openSql" | "ship
   shipped?: string;
 }
 
+/** What each `data` keeps that is no object's (the big files). */
+const keptFiles = new Map<string, MemFilesApi>();
+const filesOf = (data: string) => {
+  const files = keptFiles.get(data) ?? new MemFilesApi();
+  keptFiles.set(data, files);
+  return files;
+};
+
 const hostWith =
   (open: OpenCellSql) =>
   (catalog: Catalog, { data, shipped, ...options }: Options) => {
     if (shipped) throw new Error("Shipped files are read from a folder, which only Node has");
-    return cellHost(catalog, { ...options, openSql: data ? keeping(open, data) : open });
+    return cellHost(catalog, {
+      ...options,
+      openSql: data ? keeping(open, data) : open,
+      ...(data ? { files: filesOf(data) } : {}),
+    });
   };
 
 async function started() {
@@ -121,5 +134,6 @@ export const upgradeKeeps = async (
     await upgradeKeepsOn(await started(), data, fragments, options);
   } finally {
     kept.delete(data);
+    keptFiles.delete(data);
   }
 };

@@ -91,6 +91,12 @@
       "import": "./dist/files/index.js",
       "default": "./dist/files/index.js"
     },
+    "./big-files": {
+      "source": "./src/big-files-download.ts",
+      "types": "./dist/big-files-download.d.ts",
+      "import": "./dist/big-files-download.js",
+      "default": "./dist/big-files-download.js"
+    },
     "./fragment.schema.json": "./src/fragment.schema.json"
   },
   "files": [
