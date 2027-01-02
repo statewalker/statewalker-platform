@@ -29,12 +29,13 @@ const ID = "org.example.store";
 const SPEC = { backend: "sqlite", root: "files" };
 const MB = 1024 * 1024;
 type Write = (path: string, size: number) => Promise<unknown>;
-// longer than the runtime waits before it reports: a report made during the call doesn't see the file
+// /a.txt takes longer than the runtime waits before it reports: a report made during the call
+// doesn't see the file
 const LONG = 300;
 const server = defineServer({
   // random, since files are kept compressed
   write: async (ctx, path: string, size: number) => {
-    await new Promise((done) => setTimeout(done, LONG));
+    if (path === "/a.txt") await new Promise((done) => setTimeout(done, LONG));
     return (await ctx.files(SPEC)).write(path, [randomBytes(size)]);
   },
   size: async (ctx, path: string) => (await readFile(await ctx.files(SPEC), path)).length,
@@ -198,4 +199,19 @@ it("a full storage takes no contents; reading and deleting work, and make room",
   await told(two);
   expect((await run(token, two, "write", "/b.txt", MB)).status).toBe(200);
   expect(await use(token)).toMatchObject({ limit: 2 * MB });
-});
+
+  // full again, until the limit is lifted
+  await told(two);
+  await told(one);
+  expect((await run(token, two, "write", "/c.txt", MB)).status).not.toBe(200);
+  expect((await run(token, two, "apart", "k", MB)).status).not.toBe(200);
+  // what comes to a host is full there when that host says so, not because it was elsewhere
+  await host.api("runtime", two, "arrived");
+  expect((await run(token, two, "write", "/d.txt", MB)).status).toBe(200);
+  await told(two);
+  expect((await run(token, two, "write", "/c.txt", MB)).status).not.toBe(200);
+  expect((await limit({ visitor: {} })).status).toBe(200);
+  await told(two);
+  expect((await run(token, two, "write", "/c.txt", MB)).status).toBe(200);
+  expect((await run(token, two, "apart", "k", MB)).status).toBe(200);
+}, 20_000);

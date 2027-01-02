@@ -48,6 +48,7 @@ import {
   tablesOf,
 } from "@statewalker/core.host";
 import { type AnyFragment, type Catalog, instanceOf } from "@statewalker/core.sdk";
+import { KEY_PREFIX } from "@statewalker/core.sdk/access";
 import { pinnedArgs } from "./instance-call.js";
 import { COMPATIBILITY_DATE, FacetSlot, type Facets, type ModulesMap } from "./supervision.js";
 import { type DurableObjectClass, runtimeWorker } from "./worker.js";
@@ -67,10 +68,11 @@ export interface RuntimeRelease {
 }
 
 /** The Worker's text variables that the runtime reads, and so the only ones its facet gets. */
-const RUNTIME_VARIABLES = [
+export const RUNTIME_VARIABLES = [
   "AUTH_PUBLIC_KEY",
   "AUTH_ARRIVALS",
   "AUTH_DEV",
+  "AUTH_OPEN",
   "RUNTIME_REMOVAL_DAYS",
   "PUBLIC_ORIGIN",
 ];
@@ -265,15 +267,17 @@ function checkScope(
           (name === owner && !isEdgeOnly("profile", method)) ||
           method === "principal" || // a public key, for whoever the runtime is shared with
           (name === PEOPLE && method === "hostTrusts") || // whether who asks may run code here
+          // whether the key of an arriving application's owner has a name here
+          (name.startsWith(KEY_PREFIX) && method === "isNamed") ||
           (name === PEOPLE && method === "hostLimits" && args[0] === owner) ||
-          // what it is in the host's list of applications, and what it used
+          // what it is in the host's list of applications: its owner's, who pays for what it uses
           (name === PEOPLE &&
-            [
-              "hostApplication",
-              "hostRenameApplication",
-              "hostForgetApplication",
-              "hostUse",
-            ].includes(method) &&
+            method === "hostApplication" &&
+            args[0] === runtime &&
+            (args[1] as { owner?: unknown } | undefined)?.owner === owner) ||
+          // its name there, and what it used
+          (name === PEOPLE &&
+            ["hostRenameApplication", "hostForgetApplication", "hostUse"].includes(method) &&
             args[0] === runtime) ||
           ((method === "listRuntime" || method === "unlistRuntime") && args[0] === runtime)
         : binding === "ADDRESSES"

@@ -599,12 +599,13 @@ export async function stopTurn<T>(
  * (a command by its level; a file tool only when reads are allowed, and one that may change files
  * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. `answering`:
- * the turn goes on from an approval answered alone, in a conversation that is not known here. */
+ * the turn goes on from an approval answered alone, in the conversation "" (the member's own) or the
+ * one named, if it is known; `approved` is the question that was answered with yes, whose call runs. */
 export function turnHost(
   scope: CommandScope,
   text: string,
-  thread?: string,
-  { answering = false } = {},
+  named?: string,
+  { answering = false, approved }: { answering?: boolean; approved?: string } = {},
 ): AgentTurnHost & {
   /** The harness mode of the turn: file changes run without asking when the policy allows writes,
    * and go to the draft under Review; else they wait on the member's approval. */
@@ -614,6 +615,9 @@ export function turnHost(
   /** The turn failed: the hooks are told that it is over. */
   failed(): Promise<void>;
 } {
+  const thread = named || undefined;
+  /** The conversation by its name, "" the member's own; undefined: not known. */
+  const conversation = answering ? named : (thread ?? "");
   /** The policy for a call of this turn. What waits for review is told in its conversation: a turn that
    * goes on from an approval alone does not say which one it is in, so it asks. */
   const policy = async (level: string, id?: string): Promise<Decision> => {
@@ -666,12 +670,27 @@ export function turnHost(
   const askedOf = new Map<string, Command>();
   const outside = connections(scope, answering ? undefined : (thread ?? ""));
   const { acting } = outside;
-  const kept = ledger(scope, turnsUser(scope) ?? "", answering ? undefined : (thread ?? ""));
-  const restricted = restrictions(
-    scope,
-    turnsUser(scope) ?? "",
-    answering ? undefined : (thread ?? ""),
-  );
+  const kept = ledger(scope, turnsUser(scope) ?? "", conversation);
+  const restricted = restrictions(scope, turnsUser(scope) ?? "", conversation);
+  /** What its person is asked about a call; `mark`: the restricted data its conversation read. */
+  const reasonOf = async (c: Command, args: unknown, mark: string | undefined) => {
+    const asks = await question(await acting(), c.id, args);
+    if (!mark) return asks;
+    const t = await textsOf(scope);
+    const first = t(
+      "restricted.asks",
+      "This conversation has read restricted data ({by}), and this call may send something outside.",
+      { by: mark },
+    );
+    return `${first}\n\n${asks}`;
+  };
+  /** Whether this is the call that the turn goes on from: one call, as its question showed it. */
+  let yes = approved;
+  const wasApproved = async (c: Command, args: unknown, mark: string) => {
+    if (yes === undefined || yes !== (await reasonOf(c, args, mark))) return false;
+    yes = undefined;
+    return true;
+  };
   const stops = async (c: Command) => restricted.stops(c, await outside.of(c));
   /** The policy for a call here: one that sends something out asks once restricted data was read. */
   const decides = async (c: Command): Promise<Decision> => {
@@ -719,7 +738,7 @@ export function turnHost(
       // the mark may have come after the call was let through: only one that was asked about runs
       const wasAsked = outAsked(scope).delete(outKey(c, args));
       const mark = wasAsked ? undefined : await restricted.stops(c, from);
-      if (mark)
+      if (mark && !(await wasApproved(c, args, mark)))
         return {
           output: `${c.id} was not run: this conversation has read restricted data (${mark}), and what goes outside asks the person first. Call it again, and they are asked.`,
           isError: true,
@@ -735,10 +754,10 @@ export function turnHost(
       allow(scope, c.id, args);
       const calls = running.get(scope.workspace) ?? new Set<RunningCall>();
       running.set(scope.workspace, calls);
-      const conversation = answering ? null : thread;
-      const now = { user: turnsUser(scope) ?? "", thread: conversation, command: c.id, args };
+      const its = conversation === undefined ? null : thread;
+      const now = { user: turnsUser(scope) ?? "", thread: its, command: c.id, args };
       for (const turn of stopping.get(scope.workspace) ?? [])
-        if (turn.user === now.user && (conversation === null || turn.thread === conversation))
+        if (turn.user === now.user && (its === null || turn.thread === its))
           return { output: `${c.id} was not run: the person stopped this turn.`, isError: true };
       calls.add(now);
       const result = await (await acting()).runtime
@@ -830,19 +849,7 @@ export function turnHost(
         if (decision === "ask")
           try {
             const mark = await stops(c);
-            const t = await textsOf(scope);
-            const reason = [
-              ...(mark
-                ? [
-                    t(
-                      "restricted.asks",
-                      "This conversation has read restricted data ({by}), and this call may send something outside.",
-                      { by: mark },
-                    ),
-                  ]
-                : []),
-              await question(await acting(), c.id, args),
-            ].join("\n\n");
+            const reason = await reasonOf(c, args, mark);
             if (mark) outAsked(scope).add(outKey(c, args));
             if (previewOf(scope, c.id)) {
               const asked = waitingOf(scope);
