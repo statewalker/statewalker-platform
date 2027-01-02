@@ -76,7 +76,9 @@ An agent can't answer for its person. Where no policy asks about agents' calls (
 the assistant), the runtime doesn't take an agent's `confirm: false`: the command asks the person on
 their page, or through an MCP client that passes questions on. With neither, the call fails, changes
 nothing and says what to do next. A tool's call counts as an agent's whatever token its client holds. A
-command that treats agents differently asks `byAgent(ctx)` (`@statewalker/core.sdk`).
+command that treats agents differently asks `byAgent(ctx)` (`@statewalker/core.sdk`). Where a
+person's own call doesn't ask, such as one that replaces a file when told to, `agentMay(ctx, question)`
+asks about an agent's alone; the command declares its errors, `AGENT_ASKED`.
 
 Put the question in the command and not in the view, so that a
 menu, a shortcut and a view ask in the same words.

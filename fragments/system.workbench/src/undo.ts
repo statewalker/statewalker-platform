@@ -1,9 +1,9 @@
 // Undo after a removal, in one wording and one place: what a fragment's command removes is told with
 // a button that brings it back. And the question before every removal, whether it can come back or not.
 
-import { CommandFailure, type Ctx } from "@statewalker/core.sdk";
+import { AgentGate, byAgent, CommandFailure, type Ctx } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
-import { type DialogAnswer, ID, type NotificationAction, Workbench } from "./api.js";
+import { AGENT_ASKED, type DialogAnswer, ID, type NotificationAction, Workbench } from "./api.js";
 
 /** Tells whoever removed something that it is gone (`said`), with a button that brings it back: it
  * runs `undo` with `args`, for as long as the notification stands. The question comes first all the
@@ -69,4 +69,17 @@ export async function confirmed(
       throw String((e as Error)?.message).startsWith("unavailable") ? nobody() : e;
     });
   return answer.choice === "yes";
+}
+
+/** Asks before an agent's call destroys something that a person's own call doesn't ask about, or that
+ * its view asked about already. Says nothing where a policy asks about agents' calls (`AgentGate`).
+ * Fails `declined` after a no, or `nobody-to-ask`: the command declares `AGENT_ASKED`. */
+export async function agentMay(
+  ctx: Ctx,
+  question: () => Promise<{ title: string; message?: string; yes: string }>,
+): Promise<void> {
+  if (!byAgent(ctx) || ctx.workspace.registry.has(AgentGate.id)) return;
+  if (await confirmed(ctx, await question())) return;
+  const message = AGENT_ASKED.declined.description as string;
+  throw new CommandFailure(ID, { code: "declined", message, data: {} });
 }

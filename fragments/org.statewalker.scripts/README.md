@@ -34,9 +34,9 @@ Runs a project's TypeScript files on the platform. A file with a default export 
 | `show-access` | Scripts' Variables and Grant | read |  |  |
 | `list-data` | Scripts: List Data | read | agent, mcp | `not-found` |
 | `query-data` | Scripts: Query Data | read | agent, mcp | `not-found`, `bad-sql`, `writes` |
-| `change-data` | Scripts: Change Data | write | agent, mcp | `not-found`, `bad-sql` |
+| `change-data` | Scripts: Change Data | write | agent, mcp | `not-found`, `bad-sql`, `nobody-to-ask`, `declined` |
 | `read-blob` | Scripts: Read a Blob | read | agent, mcp | `not-found`, `no-blob` |
-| `delete-blob` | Scripts: Delete a Blob | write | agent, mcp | `not-found`, `no-blob` |
+| `delete-blob` | Scripts: Delete a Blob | write | agent, mcp | `not-found`, `no-blob`, `nobody-to-ask`, `declined` |
 | `erase-data` | Scripts: Erase All Data | write |  | `not-found` |
 | `copy-data` | Scripts: Copy Data From… | write | agent, mcp | `not-found`, `has-data` |
 | `show-data` | Scripts' Data | read |  |  |

@@ -1219,6 +1219,18 @@
         },
         "required": ["updates"],
         "description": "The push was refused: {updates}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -1290,6 +1302,18 @@
         },
         "required": ["project", "reason"],
         "description": "Git refused it in {project}: {reason}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },

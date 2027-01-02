@@ -11,6 +11,7 @@ import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import {
+  CopyTo,
   Delete,
   DeleteForGood,
   EmptyTrash,
@@ -341,4 +342,31 @@ test("the instance's alarm comes for the first to go, and again for the rest", a
   // nobody answers here: it is tried again
   await one.call("alarm");
   expect(one.alarm()).toBeGreaterThan(now + 30 * 60_000);
+});
+
+test("an agent replaces files only once their person agreed", async () => {
+  const { h, run, request, write, text } = await seeded();
+  const other = "resource://notes/new/a.md";
+  await write(other, "new");
+  const agent = asAgent(await h.login("alice"), "assistant");
+  const args = { from: [other], to: "resource://notes/docs", onClash: "replace" as const };
+  expect((await request(CopyTo, args, agent)).status).toBe(422);
+  expect(await text(A)).toBe("one");
+  const tab = new Subscriber("tab", await h.connectWith(await h.login("alice"), RT));
+  await run(ShowWorkbench, {}, await h.login("alice"));
+  const view = dialogsView("alice");
+  for (const [choice, status, now] of [
+    ["cancel", 422, "one"],
+    ["yes", 200, "new"],
+  ] as const) {
+    const done = request(CopyTo, args, agent);
+    await tab.until(() => tab.model(view)?.dialog?.message?.includes("replace: a.md"));
+    await tab.act(view, "answer", { id: tab.model(view).dialog.id, choice });
+    expect((await done).status).toBe(status);
+    expect(await text(A)).toBe(now);
+  }
+  // the person's own call says it with its argument
+  await write(other, "newer");
+  await run(CopyTo, args);
+  expect(await text(A)).toBe("newer");
 });

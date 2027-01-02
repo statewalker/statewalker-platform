@@ -383,6 +383,18 @@
         },
         "required": ["from", "to"],
         "description": "Cannot copy {from} to {to}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -783,6 +795,18 @@
         },
         "required": ["uri"],
         "description": "{uri} was not duplicated"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -1340,6 +1364,18 @@
         },
         "required": ["uri"],
         "description": "{uri} was not moved"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -1498,6 +1534,18 @@
         },
         "required": ["from", "to"],
         "description": "Cannot copy {from} to {to}"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },
@@ -2581,6 +2629,18 @@
         "properties": {},
         "required": [],
         "description": "Nothing to paste: copy or cut first"
+      },
+      "nobody-to-ask": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "A person must agree first, and nobody is there to ask: nothing was changed"
+      },
+      "declined": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "description": "The person said no: nothing was changed"
       }
     }
   },

@@ -235,6 +235,12 @@ export const CONFIRM = {
   "restore.titleAll": "Put {count} files back?",
   "restore.message": "What was changed in them since is lost. This cannot be undone.",
   "restore.ok": "Put Back",
+  "force.title": "Overwrite the branch on {name}?",
+  "force.message": "Commits that only the remote repository has are lost, for everyone.",
+  "force.ok": "Push Anyway",
+  "remote.title": "Remove the remote repository {name}?",
+  "remote.message": "The project forgets its address. What is there stays.",
+  "remote.ok": "Remove",
   "resolve.title": "Keep one side of {name}?",
   "resolve.titleAll": "Keep one side of {count} files?",
   "resolve.message":
