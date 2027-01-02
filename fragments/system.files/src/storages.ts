@@ -17,7 +17,7 @@ import {
 } from "@statewalker/core.sdk";
 import { L10n } from "@statewalker/system.l10n/api";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
-import { reopenStorage, storageOf } from "./adapters.js";
+import { reopenStorage, Storage, storageOf } from "./adapters.js";
 import {
   ConfigureMount,
   FileSelection,
@@ -37,6 +37,7 @@ import {
 import { restartWatch } from "./changes.js";
 import { followEditors } from "./editors.js";
 import { Refusal, refusing, resourceAt } from "./failures.js";
+import { isPicked, type KeptElsewhere } from "./kept-git.js";
 import { ask } from "./ops.js";
 
 /** A kind of storage as contributed: the fragment `source`, whose texts say it. */
@@ -377,6 +378,97 @@ async function tell(ctx: Ctx, what: keyof typeof NOTES, m: MountedStorage) {
   ctx.get(Workbench).notify(m.status.ok ? "success" : "warning", message, user ? { user } : {});
 }
 
+// ---- a picked folder's git histories ---------------------------------------------------------------
+
+/** The folder a `.git` is the history of, as its person knows it, and the day it changed last. */
+const folderOf = ({ path, title = "", used }: KeptElsewhere) =>
+  `${title}${path.slice(0, -"/.git".length)} (${new Date(used).toISOString().slice(0, 10)})`;
+
+/** Those of `all` whose files are in the folder that `mount` is: for each place without one, the one
+ * with the most of them there. */
+async function historiesIn(mount: Mount, all: KeptElsewhere[]): Promise<KeptElsewhere[]> {
+  const { files } = mount.require(ProjectFiles);
+  const found = new Map<string, { history: KeptElsewhere; share: number }>();
+  for (const history of all) {
+    if (await files.exists(history.path)) continue;
+    const there = await Promise.all(history.files.map((file) => files.exists(file)));
+    const share = there.filter(Boolean).length / there.length;
+    if (share >= Math.max(0.5, found.get(history.path)?.share ?? 0))
+      if (share !== found.get(history.path)?.share) found.set(history.path, { history, share });
+  }
+  return [...found.values()].map(({ history }) => history);
+}
+
+/** A folder picked by a browser that does not know it again (its data erased, another browser or
+ * computer) is a new one here, and the git histories kept for it are not found. Those whose files
+ * are in it are offered, to who administers the runtime alone (as do all who mount storages): they
+ * may be of a folder that others do not see. Asked of a person who just answered a form (`asked`);
+ * a call that gave its values is told where to ask, and waits for nobody. The storage is mounted
+ * whatever comes of it. */
+async function offerHistories(ctx: Ctx, mounted: MountedStorage, asked: boolean): Promise<void> {
+  if (!ctx.caller || !mounted.status.ok) return;
+  const { user, level } = ctx.runtime.principal();
+  const mount = ctx.workspace.mount(mounted.name);
+  const spec = storageOf(mount);
+  if (level !== "admin" || !isPicked(spec)) return;
+  const handle = String(spec.handle);
+  const storage = ctx.workspace.requireFor(Storage, undefined);
+  const { title } = mounted;
+  try {
+    const histories = await historiesIn(mount, await storage.histories(handle, title));
+    if (!histories.length) return;
+    const folders = histories.map(folderOf).join("\n");
+    if (!asked) {
+      const message = await ctx.t(
+        "history.found",
+        "This workspace keeps the git history of a folder with the files of {title}: {folders}. To use it here, choose Configure Storage…, then Save.",
+        { title, folders: histories.map(folderOf).join(", ") },
+      );
+      ctx.get(Workbench).notify("info", message, { user });
+      return;
+    }
+    const answer = await ask(ctx, {
+      answeredBy: user,
+      title: await ctx.t("history.title", "Bring back the git history?"),
+      message: await ctx.t(
+        "history.message",
+        "This browser does not know {title} from before, but this workspace keeps the git history of a folder with the same files, last changed on the day shown:\n\n{folders}\n\nIf it is the same folder, its history can be used here.",
+        { folders, title },
+      ),
+      choices: [
+        { id: "ok", label: await ctx.t("history.ok", "Use This History"), variant: "primary" },
+        { id: "cancel", label: await ctx.t("history.no", "Not This Folder") },
+      ],
+    });
+    if (answer.choice !== "ok") return;
+    for (const history of histories) {
+      const copied = await storage.adopt(history.handle, handle, history.path).catch((e) => {
+        console.error("a kept git history was not copied:", e);
+        return false;
+      });
+      if (copied) continue;
+      const message = await ctx.t(
+        "history.failed",
+        "The git history of {folder} was not brought back, and is still kept. To try again, choose Configure Storage…, then Save.",
+        { folder: folderOf(history) },
+      );
+      ctx.get(Workbench).notify("warning", message, { user });
+    }
+    ctx.workspace.changed(mount.root);
+    await selectionOf(ctx)?.refresh();
+  } catch (e) {
+    console.error("the kept git histories were not offered:", e);
+  }
+}
+
+/** Whether git histories are kept here for the folder that `mount` is. */
+export async function keepsHistories(mount: Mount): Promise<boolean> {
+  const spec = storageOf(mount);
+  if (!isPicked(spec)) return false;
+  const storage = mount.workspace.requireFor(Storage, undefined);
+  return (await storage.histories("")).some((h) => h.handle === spec.handle);
+}
+
 // ---- the form ------------------------------------------------------------------------------------
 
 /** What the form asks again for, its fields as they were typed. */
@@ -597,6 +689,7 @@ export const storages = () => [
       const result = await tried(ctx, workspace.mount(name));
       await selectionOf(ctx)?.refresh();
       await tell(ctx, "mounted", result);
+      await offerHistories(ctx, result, form ?? !values);
       return result;
     }),
   ),
@@ -679,6 +772,7 @@ export const storages = () => [
       if (!saved) return cancelled;
       const result = await reconnected(ctx, mount.name);
       await tell(ctx, "saved", result);
+      await offerHistories(ctx, result, form ?? !given);
       return result;
     }),
   ),

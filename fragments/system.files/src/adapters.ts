@@ -17,7 +17,7 @@ import {
   Vault,
 } from "@statewalker/core.sdk";
 import { LIST_PAGE, quickReads } from "@statewalker/core.sdk/files";
-import { type FilesApi, readFile, writeText } from "@statewalker/webrun-files";
+import { type FileInfo, type FilesApi, readFile, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import {
   FileContent,
@@ -31,9 +31,10 @@ import {
 import { decodeText, neverText, readBytes, Unreadable } from "./content/document.js";
 import { textDocument } from "./content/text.js";
 import { Refusal } from "./failures.js";
+import { isPicked, type KeptElsewhere, keptGitOf, WithKeptGit } from "./kept-git.js";
 import { callerFiles } from "./ops.js";
 import type { server } from "./server.js";
-import { withoutTrash } from "./trash-paths.js";
+import { inTrash, withoutTrash } from "./trash-paths.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
@@ -55,6 +56,12 @@ export interface StorageApi {
   unwatch(spec: FilesSpec): Promise<void>;
   /** Opens `spec` anew: what was kept of it, and its watch, are dropped. */
   reopen(spec: FilesSpec): Promise<void>;
+  /** The git histories kept for the picked folders other than `handle`, the last used first;
+   * `title`: how that one is mounted. */
+  histories(handle: string, title?: string): Promise<KeptElsewhere[]>;
+  /** Copies the `.git` at `path` kept for the folder `from` to those kept for `to`; false when that
+   * has one there. */
+  adopt(from: string, to: string, path: string): Promise<boolean>;
   /** The trash has something to erase at `at` (ms): the alarm comes then, or when it was to, if that
    * is sooner. */
   wakeForTrash(at: number): Promise<void>;
@@ -108,6 +115,8 @@ export const adapters = () => [
       poll: (spec) => server.poll(spec),
       unwatch: (spec) => server.unwatch(spec),
       reopen: (spec) => server.reopen(spec),
+      histories: (handle, title) => server.histories(handle, title),
+      adopt: (from, to, path) => server.adopt(from, to, path),
       wakeForTrash: (at) => server.wakeForTrash(at),
     };
   }),
@@ -140,12 +149,40 @@ export const adapters = () => [
             });
           },
       });
-      const files = withoutTrash(
-        servedHere(project)?.() ?? newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE }),
-      );
+      const clientOf = (rpc: FilesRpc) =>
+        newFilesRpcClient({ rpc: quickReads(rpc), pageSize: LIST_PAGE });
+      const withGit = () => {
+        // the browser lets nobody write in a `.git` of such a folder: this instance keeps it
+        const kept = new Proxy({} as FilesRpc, {
+          get:
+            (_, method) =>
+            (...args: unknown[]) =>
+              storage.rpc(keptGitOf(spec), method as keyof FilesRpc, args),
+        });
+        return new WithKeptGit(clientOf(rpc), clientOf(kept));
+      };
+      const here = servedHere(project)?.();
+      const git = !here && isPicked(spec) ? withGit() : undefined;
+      const files = withoutTrash(here ?? git ?? clientOf(rpc));
+      async function* namesFirst(path: string): AsyncIterable<FileInfo> {
+        for (let after: string | undefined; ; ) {
+          const asked = { limit: LIST_PAGE, namesFirst: true, ...(after ? { after } : {}) };
+          const page = await rpc.list(path, asked);
+          yield* page.entries;
+          after = page.entries.at(-1)?.path;
+          if (!page.more || !after) return;
+        }
+      }
       return {
         files,
         spec,
+        keepsGit: !!git,
+        async *entries(path) {
+          if (here) return yield* files.list(path);
+          const all = inTrash(path);
+          const listed = git ? git.listedIn(path, namesFirst(path)) : namesFirst(path);
+          for await (const e of listed) if (all || !inTrash(e.path)) yield e;
+        },
         readOnly: kindsOf(project).some((kind) => kind.readOnly),
         async list() {
           const uris: string[] = [];

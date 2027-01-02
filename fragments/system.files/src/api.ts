@@ -10,7 +10,7 @@
 import type { CommandToken, FilesSpec, ProjectData, ProjectManifest } from "@statewalker/core.sdk";
 import { type Rendition, viewToken } from "@statewalker/core.sdk";
 import { declare, type Infer, type Schema, type SchemaLike, s } from "@statewalker/core.sdk/schema";
-import type { FilesApi } from "@statewalker/webrun-files";
+import type { FileInfo, FilesApi } from "@statewalker/webrun-files";
 import type { FileMovesApi } from "./moves.js";
 
 export type { FilesSpec };
@@ -46,13 +46,25 @@ export interface CodeEditorProps {
   base?: string;
 }
 
+/** An entry of a folder whose storage may take long to tell a file's size and date. */
+export type NamedFile = Pick<FileInfo, "kind" | "name" | "path"> & {
+  size?: number;
+  lastModified?: number;
+};
+
 /** A project's storage, as a real FilesApi (each call travels to the files fragment's instance). */
 export interface ProjectFiles {
   readonly files: FilesApi;
   readonly spec: FilesSpec;
+  /** What is in the folder `path`, as `files.list`, but soon: where the storage takes long to tell
+   * the files' sizes and dates, they are left out. */
+  entries?(path: string): AsyncIterable<NamedFile>;
   /** Nobody can write in it (`StorageType.readOnly`). An editor's view says so in its datum `locked`:
    * the page then lets nobody type, and tells why. */
   readonly readOnly: boolean;
+  /** A folder of the person's computer, where the browser lets nobody write in a `.git`: those made
+   * here are kept in the workspace, and found in their folders all the same. */
+  readonly keepsGit?: boolean;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
   /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is

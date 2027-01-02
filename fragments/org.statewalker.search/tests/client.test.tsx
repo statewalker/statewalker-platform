@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SearchHits, SearchLines, SearchPanel, start } from "../client/client.js";
 import { marked, wholes } from "../client/lines.js";
@@ -32,6 +32,9 @@ vi.mock("@statewalker/core.shell.browser", async (original) => ({
   openFile: opened,
 }));
 
+/** Each search has its own. */
+const turn = expect.any(String);
+
 let member = 0;
 afterEach(() => {
   // what a view keeps is its member's: the next test is of another
@@ -53,6 +56,7 @@ const labels = {
   under: "Under a folder",
   search: "Search",
   searching: "Searching…",
+  back: "Back to “{query}”",
   empty: "Type words",
   none: "Nothing matches.",
   lines: "lines {start}–{end}",
@@ -126,7 +130,7 @@ it("searches the words typed, under the folder typed", () => {
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "search",
-    context: { query: "embeddings", under: "resource://notes/guide" },
+    context: { query: "embeddings", under: "resource://notes/guide", turn },
   });
 });
 
@@ -257,7 +261,7 @@ it("searches by a pattern once turned to it, with the case when asked", () => {
     target: { value: "TO+DO " },
   });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
-  const context = { query: "TO+DO ", under: "", byPattern: true, matchCase: false };
+  const context = { query: "TO+DO ", under: "", byPattern: true, matchCase: false, turn };
   expect(run).toHaveBeenLastCalledWith(VIEW, { name: "search", context });
   // with a pattern typed, a choice searches again at once
   fireEvent.click(screen.getByRole("button", { name: "Match case" }));
@@ -268,7 +272,7 @@ it("searches by a pattern once turned to it, with the case when asked", () => {
   fireEvent.click(screen.getByRole("button", { name: "Pattern" }));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "search",
-    context: { query: "TO+DO ", under: "" },
+    context: { query: "TO+DO ", under: "", turn },
   });
 });
 
@@ -337,17 +341,125 @@ it("shows the lines a call answered, marked by the pattern it was given", () => 
 });
 
 it("says when nothing matches, when it is searching, and why it failed", () => {
-  const { props } = clientWith({
-    labels,
-    query: "zebra",
-    results: [],
-    busy: true,
-    status: "Nothing to look for",
-  });
-  render(<SearchPanel {...props} />);
-  expect(screen.getByText("Nothing matches.")).toBeTruthy();
+  const draw = (model: object) => {
+    document.body.innerHTML = "";
+    render(<SearchPanel {...clientWith({ labels, query: "zebra", ...model }).props} />);
+  };
+  draw({ results: [] });
+  expect(screen.getByText(/Nothing matches\./)).toBeTruthy();
+  draw({ results: null, busy: true });
   expect(screen.getByText("Searching…")).toBeTruthy();
+  expect(screen.queryByText(/Nothing matches\./)).toBeNull();
+  draw({ results: null, status: "Nothing to look for" });
   expect(screen.getByRole("alert").textContent).toBe("Nothing to look for");
+  expect(screen.queryByText("Searching…")).toBeNull();
+});
+
+/** A panel whose model and whose runtime's answers the test gives. */
+function panelWith(first: object) {
+  let model: object = { labels, ...first };
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockImplementation(() => model as never);
+  const ends: (() => void)[] = [];
+  const run = vi
+    .spyOn(client, "run")
+    .mockImplementation(() => new Promise((end) => ends.push(() => end(undefined as never))));
+  const props = { client, surfaceId: VIEW, props: {}, node: {} } as unknown as ComponentProps;
+  const { rerender } = render(<SearchPanel {...props} />);
+  const words = () => screen.getByPlaceholderText("Search the projects") as HTMLInputElement;
+  return {
+    run,
+    words,
+    type: (value: string) => fireEvent.change(words(), { target: { value } }),
+    /** The turn of the last search asked. */
+    turn: () => String(run.mock.lastCall?.[1]?.context?.turn),
+    become(next: object) {
+      model = { ...model, ...next };
+      rerender(<SearchPanel {...props} props={{}} />);
+    },
+    end: (at: number) => act(async () => ends[at]?.()),
+  };
+}
+
+it("empties the list as another search is typed; Escape brings the one before back", () => {
+  const { type, words, run } = panelWith({ query: "vector", results: [hit] });
+  expect(screen.getByText("guide/setup.md · lines 4–6")).toBeTruthy();
+  type("vectors");
+  expect(screen.queryByRole("listitem")).toBeNull();
+  expect(screen.queryByText("Nothing matches.")).toBeNull();
+  fireEvent.keyDown(words(), { key: "Escape" });
+  expect(words().value).toBe("vector");
+  expect(screen.getByRole("listitem")).toBeTruthy();
+  // without keys, a button does it; with no words typed too
+  type("");
+  expect(screen.queryByRole("listitem")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Back to “vector”/ }));
+  expect(words().value).toBe("vector");
+  expect(screen.getByRole("listitem")).toBeTruthy();
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("shows that it searches from the press on, until the answer is there", async () => {
+  const { type, words, run, turn, become, end } = panelWith({ query: "vector", results: [hit] });
+  type("disk");
+  expect(screen.queryByText("Searching…")).toBeNull();
+  fireEvent.submit(words().closest("form") as HTMLFormElement);
+  // the runtime has said nothing yet
+  expect(screen.getByText("Searching…")).toBeTruthy();
+  expect(screen.queryByRole("listitem")).toBeNull();
+  // pressed again: it runs already
+  fireEvent.submit(words().closest("form") as HTMLFormElement);
+  expect(run).toHaveBeenCalledTimes(1);
+  become({ query: "disk", turn: turn(), busy: true, results: null });
+  expect(screen.getByText("Searching…")).toBeTruthy();
+  become({ busy: false, results: [{ ...hit, title: "Disk" }] });
+  await end(0);
+  expect(screen.queryByText("Searching…")).toBeNull();
+  expect(screen.getByRole("listitem").textContent).toContain("Disk");
+});
+
+it("keeps what is typed while a search runs, and shows its answer once asked back", async () => {
+  const { type, words, turn, become } = panelWith({ results: null });
+  type("disk");
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  type("disk space");
+  become({ query: "disk", turn: turn(), busy: false, results: [hit] });
+  expect(words().value).toBe("disk space");
+  expect(screen.queryByRole("listitem")).toBeNull();
+  fireEvent.keyDown(words(), { key: "Escape" });
+  expect(words().value).toBe("disk");
+  expect(screen.getByRole("listitem")).toBeTruthy();
+});
+
+it("stops saying that it searches when the search could not be asked", async () => {
+  const { type, end } = panelWith({ results: null });
+  type("disk");
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(screen.getByText("Searching…")).toBeTruthy();
+  await end(0);
+  expect(screen.queryByText("Searching…")).toBeNull();
+});
+
+it("follows a search that the member asked for on another page", () => {
+  const { words, type, become } = panelWith({ query: "vector", results: [hit], turn: "a" });
+  type("vect");
+  become({ query: "disk", turn: "b", results: [{ ...hit, title: "Disk" }] });
+  expect(words().value).toBe("disk");
+  expect(screen.getByRole("listitem").textContent).toContain("Disk");
+  // in a folder: told once the answer is there
+  become({ query: "plan", turn: "c", busy: true, results: null });
+  become({ under: "/notes/web", busy: false, results: [hit] });
+  expect((screen.getByPlaceholderText("Under a folder") as HTMLInputElement).value).toBe(
+    "/notes/web",
+  );
+  expect(screen.getByRole("listitem")).toBeTruthy();
+});
+
+it("keeps what is typed when the runtime starts again, with no search yet", () => {
+  const { words, type, become } = panelWith({ query: "vector", results: [hit], turn: "a" });
+  type("a long search not asked yet");
+  become({ query: "", turn: "", results: null });
+  expect(words().value).toBe("a long search not asked yet");
 });
 
 /** What the runtime answers the page's member. */
@@ -441,13 +553,13 @@ it("searches the project worked in alone, or everywhere again", () => {
   fireEvent.click(screen.getByText("Only in web"));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "search",
-    context: { query: "plan", under: "/notes/web" },
+    context: { query: "plan", under: "/notes/web", turn },
   });
   expect((screen.getByLabelText("Under a folder") as HTMLInputElement).value).toBe("/notes/web");
   fireEvent.click(screen.getByText("Only in web"));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "search",
-    context: { query: "plan", under: "" },
+    context: { query: "plan", under: "", turn },
   });
 });
 
@@ -460,7 +572,7 @@ it("says that one folder alone was searched when nothing is found, and searches 
   fireEvent.click(screen.getByRole("button", { name: "Everywhere" }));
   expect(run).toHaveBeenLastCalledWith(VIEW, {
     name: "search",
-    context: { query: "plan", under: "" },
+    context: { query: "plan", under: "", turn },
   });
 });
 

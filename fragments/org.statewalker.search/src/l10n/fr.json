@@ -78,6 +78,7 @@
   "view.rows": "{sheet}, lignes {start}–{end}",
   "view.scanned": "ses pages ne contiennent pas de texte : numérisées ?",
   "view.search": "Rechercher",
+  "view.back": "Revenir à « {query} »",
   "view.searching": "Recherche…",
   "view.size": "trop volumineux",
   "view.slide": "diapositive {slide}",

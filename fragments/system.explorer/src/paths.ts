@@ -11,6 +11,8 @@ export interface Located {
   uri: string;
   resource: Resource;
   files: FilesApi;
+  /** What is in a folder, soon (`ProjectFiles.entries`). */
+  entries?: ProjectFiles["entries"];
   /** "/" for a project's root, else "/docs/a.md". */
   path: string;
   /** The last segment, or the project's name for its root. */
@@ -20,10 +22,12 @@ export interface Located {
 /** A resource URI's project, FilesApi and path. A trailing slash is dropped. */
 export function locate(workspace: Workspace, uri: string): Located {
   const resource = workspace.resource(uri.replace(/\/+$/, ""));
+  const mounted = resource.mount.require(ProjectFiles);
   return {
     uri: resource.path ? resource.uri : resource.mount.root,
     resource,
-    files: resource.mount.require(ProjectFiles).files,
+    files: mounted.files,
+    entries: mounted.entries,
     path: `/${resource.path}`,
     name: resource.path.split("/").pop() || resource.mount.name,
   };

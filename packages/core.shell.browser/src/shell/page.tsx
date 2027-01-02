@@ -171,7 +171,7 @@ import {
   setFrame,
   useOpen,
 } from "./frame.js";
-import { openLayout } from "./layout.js";
+import { openLayout, soon } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { useLeaving } from "./leaving.js";
 import { LinkToast, useLink } from "./link.js";
@@ -192,6 +192,7 @@ import {
   arrangeAs,
   arrangementOf,
   asViews,
+  bringsFirst,
   centreViews,
   isHere,
   openedBy,
@@ -348,9 +349,8 @@ const iconOf = (surfaceId: string, client?: ClientStub) =>
   pageSurfaces.icon(surfaceId, client?.model(surfaceId)) ??
   fileIconName(surfaceId.replace(/#.*$/, ""));
 
-/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
-type GroupPlace = Side | "main" | "floating";
-function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace {
+/** What `read` says of a group, read again as the page's layout changes. */
+function useGroup<T>(api: DockviewApi, read: () => T): T {
   const subscribe = useCallback(
     (cb: () => void) => {
       const offs = [api.onDidLayoutChange(cb), api.onDidActivePanelChange(cb)];
@@ -360,16 +360,21 @@ function useGroupPlace(api: DockviewApi, group: () => DockviewGroupPanel): Group
     },
     [api],
   );
-  return useSyncExternalStore(subscribe, () => {
+  return useSyncExternalStore(subscribe, read);
+}
+
+/** Where the group of a panel is on the page: at a side, in the centre, or in a window of its own. */
+type GroupPlace = Side | "main" | "floating";
+const useGroupPlace = (api: DockviewApi, group: () => DockviewGroupPanel): GroupPlace =>
+  useGroup(api, () => {
     const at = group();
     return at.api.location.type === "grid" ? placeOfGroup(at, pageSides) : "floating";
   });
-}
 
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon and the menu that
  * moves the view, opened by its button, a right click or a long press, or, on the tab, by the menu
  * key or Shift+F10. */
-function SurfaceTab({
+export function SurfaceTab({
   api,
   containerApi,
   params: made,
@@ -408,36 +413,39 @@ function SurfaceTab({
         {title}
       </span>
       {compact ? null : (
-        <>
-          <button
-            type="button"
-            className="dv-default-tab-action"
-            tabIndex={-1}
-            aria-haspopup="menu"
-            aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              const { left, bottom } = e.currentTarget.getBoundingClientRect();
-              openMenu(api.id, { x: left, y: bottom });
-            }}
-          >
-            <Icon name="chevron-down" plain className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            className="dv-default-tab-action"
-            tabIndex={-1}
-            aria-label="Close"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              api.close();
-            }}
-          >
-            <Icon name="x" plain className="size-3.5" />
-          </button>
-        </>
+        <button
+          type="button"
+          className="dv-default-tab-action"
+          tabIndex={-1}
+          aria-haspopup="menu"
+          aria-label={t("tab.menu", "Move {title}", { title: title ?? "" })}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            const { left, bottom } = e.currentTarget.getBoundingClientRect();
+            openMenu(api.id, { x: left, y: bottom });
+          }}
+        >
+          <Icon name="chevron-down" plain className="size-3.5" />
+        </button>
+      )}
+      {/* the one view at the start is its icon's to hide, a window's row has its own */}
+      {place === "start" || place === "floating" ? null : (
+        <button
+          type="button"
+          // at the end and below it shows on the tab in front, and under the pointer (styles.css)
+          className={cn("dv-default-tab-action", compact && "sw-tab-close")}
+          tabIndex={-1}
+          aria-label={t("tab.closeView", "Close")}
+          title={t("tab.closeView", "Close")}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            api.close();
+          }}
+        >
+          <Icon name="x" plain className="size-3.5" />
+        </button>
       )}
     </div>
   );
@@ -678,11 +686,13 @@ function GroupStart({ activePanel, group, containerApi }: IDockviewHeaderActions
 /** Puts a view back in the page, where it would open by itself. */
 const DockBack = createContext<(panelId: string) => void>(() => {});
 
-/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), in a
- * window those that dock it again and close it. */
-function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
+/** After a group's tabs: at the page's start the buttons of the view shown (`TitleTools`), at its end
+ * and below the one that folds the side away, in a window those that dock it again and close it. */
+export function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsProps) {
   const t = useT();
   const place = useGroupPlace(containerApi, () => group);
+  // one between the documents, or below some of them, is of no side that folds
+  const side = useGroup(containerApi, () => pageSides.at(group.id));
   const dockBack = useContext(DockBack);
   const row = useRef<HTMLDivElement>(null);
   const id = activePanel?.id;
@@ -692,7 +702,7 @@ function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsPr
   );
   if (place === "start")
     return <div ref={row} data-title-tools className="flex h-full items-center pe-1" />;
-  if (place !== "floating" || !activePanel) return null;
+  if (place === "main" || !activePanel) return null;
   const button = (icon: string, label: string, onClick: () => void) => (
     <Button
       variant="ghost"
@@ -706,6 +716,16 @@ function GroupEnd({ activePanel, group, containerApi }: IDockviewHeaderActionsPr
       <Icon name={icon} plain />
     </Button>
   );
+  if (place !== "floating")
+    return side !== place ? null : (
+      <div className="flex h-full items-center pe-1">
+        {button(
+          side === "below" ? "chevron-down" : "panel-right-close",
+          t("side.hide", "Hide These Panels"),
+          () => toggleSide(side),
+        )}
+      </div>
+    );
   return (
     <div className="flex h-full items-center gap-0.5 pe-1">
       {button("panel-right-close", t("tab.dock", "Put back in the page"), () =>
@@ -794,15 +814,17 @@ function useAppPlaces(
     appPlaces.settle(told, views);
     newViews.seen(told.map(({ by }) => by));
   }, [client, open, withModel]);
-  /** Enters a place; the first time, or when nothing of it is open, its first view comes. */
+  /** Enters a place; the first time, when nothing of it is open, or when it is in front already, its
+   * first view comes. */
   const enter = (id: string) => {
+    const again = id === appPlaces.front()?.id;
     appPlaces.enter(id);
-    fill();
+    fill(again);
   };
-  const fill = () => {
+  const fill = (again = false) => {
     const has = open.some((panel) => !pageTabs.get(panel) && isHere(client, panel));
     const [first] = appPlaces.commands();
-    if (first && !(has && appPlaces.left(mode)))
+    if (first && bringsFirst({ again, has, left: !!appPlaces.left(mode) }))
       void runCommand(client, WORKBENCH, { command: first });
   };
   const views = () => open.filter((id) => !pageTabs.get(id));
@@ -2701,7 +2723,8 @@ async function startTabs(
   if (kept) pageTabs.restore(kept);
   const free = await pageTabs.tell();
   passOver(pageTabs.asked());
-  if (kept) return await pageTabs.reopen();
+  // a file whose storage is not ready comes later; its tab is there
+  if (kept) return await soon(pageTabs.reopen());
   for (const id of new Set([...first, ...free])) pageTabs.show(id);
 }
 
@@ -2721,7 +2744,11 @@ async function startStates(client: ClientStub) {
     if (document.visibilityState === "hidden") viewStates.tellAll();
   });
   try {
-    const { opened } = (await rt("run", OpenViewStates.id, {})) as { opened: string[] };
+    const answer = (await soon(rt("run", OpenViewStates.id, {}))) as
+      | { opened: string[] }
+      | undefined;
+    if (!answer) return;
+    const { opened } = answer;
     // with what it holds: an object arrives before its values
     const here = () => opened.every((id) => client.surface(id) && client.model(id)?.state);
     if (here()) return;
@@ -2953,7 +2980,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
-  for (const begin of starts) await begin({ run: link.run, content, request, narrow });
+  for (const begin of starts)
+    await soon(Promise.resolve(begin({ run: link.run, content, request, narrow })));
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );

@@ -391,6 +391,23 @@ button.h-7.justify-start {
 .dockview-theme-shadcn :is([data-place="start"], [data-place="below"]) [data-panel] {
   padding: 0.5rem;
 }
+/* The cross of a view at the end or below: always on the tab in front, on another one over the end of
+   its name while the pointer is there, so that no tab changes its width. */
+.dockview-theme-shadcn .dv-inactive-tab .sw-tab-close.sw-tab-close {
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  background: var(--dv-tabs-and-actions-container-background-color, var(--background));
+  opacity: 0;
+}
+.dockview-theme-shadcn .dv-inactive-tab:is(:hover, :focus-within) .sw-tab-close.sw-tab-close {
+  opacity: 1;
+}
+@media (hover: none) {
+  /* nothing under a finger says where it is: a tap would close what it meant to open */
+  .dockview-theme-shadcn .dv-inactive-tab .sw-tab-close.sw-tab-close {
+    display: none;
+  }
+}
 /* One view at the page's start, chosen in the icon bar: its name alone, its buttons beside it. */
 .dockview-theme-shadcn [data-place="start"] .dv-tab.dv-inactive-tab,
 .dockview-theme-shadcn .dv-tab:has([data-centre]) {
