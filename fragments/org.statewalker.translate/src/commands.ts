@@ -72,7 +72,7 @@ async function started(ctx: Ctx, works: Work[]): Promise<{ job: string }> {
           "{name} is being translated. You are told when the new file is there.",
           { name },
         );
-    ctx.get(Workbench).notify("info", text, user ? { user } : {});
+    ctx.get(Workbench).notify("info", text, { ...(user ? { user } : {}), job });
   }
   return { job };
 }
