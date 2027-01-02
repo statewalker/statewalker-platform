@@ -70,7 +70,9 @@ const redact = command(
                 pages: pictures,
               }),
             );
-          return said.join(". ");
+          // what may still be read in the new file is no success
+          const doubt = missing.length > 0 || (words.length > 0 && !!unread);
+          return { text: said.join(". "), ...(doubt && { level: "warning" as const }) };
         },
       );
       const { uri, pages, report } = made;
