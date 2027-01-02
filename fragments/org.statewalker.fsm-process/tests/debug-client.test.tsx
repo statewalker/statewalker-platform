@@ -4,12 +4,23 @@
 // holds and sends every command as the view's action. The model here is a run's, built from its
 // history as the server half builds it.
 
+import type { EditorTool } from "@statewalker/core.sdk/client";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { ProcessDebugger } from "../client/debug/debugger.js";
 import { runOf } from "../src/debug-model.js";
+
+// the page draws the debugger's tools and runs their keys: what it is given
+const page = vi.hoisted(() => ({ tools: [] as EditorTool[] }));
+vi.mock("@statewalker/core.shell.browser", async (actual) => ({
+  ...(await actual<object>()),
+  useDocument: (_: string, { tools }: { tools: EditorTool[] }) => {
+    page.tools = tools;
+  },
+}));
+const tool = (id: string) => page.tools.find((t) => t.id === id) as EditorTool;
 
 beforeAll(() => {
   // jsdom has no layout: the tracks and the panels only need these to exist
@@ -153,8 +164,8 @@ it("draws variant F: the header, a track per process, the States view and the de
   draw(base);
   expect(screen.getByText("Trio r0001")).toBeTruthy();
   expect(screen.getByText(/4 \/ 4 processes/)).toBeTruthy();
-  expect(screen.getByText("wall time")).toBeTruthy();
-  expect(screen.getByText("ghost the future")).toBeTruthy();
+  expect(tool("scale").value).toMatchObject({ type: "choice", is: "time" });
+  expect(tool("ghost").pressed).toBe(false);
   expect(screen.getByText(/processes and states · \d+ tracks/)).toBeTruthy();
   expect(screen.getByText("Paused")).toBeTruthy();
   expect(screen.getByText("Watch")).toBeTruthy();
@@ -166,12 +177,7 @@ it("draws variant F: the header, a track per process, the States view and the de
 
 it("sends the commands as the view's actions: steps, a pick, a breakpoint, a watch", () => {
   const { sent } = draw(base);
-  fireEvent.click(screen.getByTitle(/^Step into/));
-  fireEvent.click(screen.getByTitle(/^Step over/));
-  fireEvent.click(screen.getByTitle(/^Step back/));
-  // the keys act in the debugger that has the focus, never page-wide
-  fireEvent.keyDown(document.body, { key: "F5" });
-  fireEvent.keyDown(screen.getByTitle(/^Step into/), { key: "F5" });
+  for (const id of ["step-into", "step-over", "step-back", "continue"]) tool(id).run?.();
   // the tree's state Spread picks it
   fireEvent.click(screen.getAllByRole("button", { name: /Spread/ })[0] as HTMLElement);
   fireEvent.click(screen.getAllByRole("button", { name: "toggle breakpoint" })[0] as HTMLElement);
@@ -187,6 +193,40 @@ it("sends the commands as the view's actions: steps, a pick, a breakpoint, a wat
     ["toggleBreakpoint", { kind: "state", def: "Trio", target: "Spread" }],
     ["addWatch", { expression: "spawned" }],
   ]);
+});
+
+it("its run control is one group of tools, to keep in the bar or let float", () => {
+  const draws = (more: object) => {
+    cleanup();
+    draw({ ...base, ...more });
+    return page.tools
+      .filter((t) => t.group === "run")
+      .map((t) => `${t.label}${t.key ? ` ${t.key}` : ""}${t.enabled ? "" : " (off)"}`);
+  };
+  expect(draws({})).toEqual([
+    "Continue F5",
+    "Step Over F10",
+    "Step Into F11",
+    "Step Out Shift+F11",
+    "Step Back F9",
+    "Restart",
+  ]);
+  const end = trio.steps.length - 1;
+  // a recorded run at its end has nothing to step to, before its start nothing to go back to
+  expect(draws({ cursor: end })).toContain("Step Into F11 (off)");
+  expect(draws({ cursor: -1 })).toContain("Step Back F9 (off)");
+  // a live one waits at its edge, and runs on until it is paused
+  expect(draws({ live: true, cursor: end })).toContain("Step Into F11");
+  expect(draws({ live: true, cursor: end, running: true })[0]).toBe("Pause F5");
+});
+
+it("keeps its keys from the browser, with nothing to do too, in the debugger alone", () => {
+  draw({ ...base, cursor: trio.steps.length - 1 });
+  const inside = screen.getByText("Paused");
+  // false: prevented
+  expect(fireEvent.keyDown(inside, { key: "F5" })).toBe(false);
+  expect(fireEvent.keyDown(inside, { key: "F6" })).toBe(true);
+  expect(fireEvent.keyDown(document.body, { key: "F5" })).toBe(true);
 });
 
 it("a live run: its held events are released one by one, and Process UI opens the run's view", () => {

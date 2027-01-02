@@ -195,7 +195,7 @@ test("a file opens by URI; a missing one is refused, naming it (apps/files' file
   expect(tab.surfaces().some((s) => s.includes("nope.md"))).toBe(false);
 });
 
-test("an SVG opens as text; a GIF in the image viewer, its thumbnail never sized 0xNaN (#255's gate)", async () => {
+test("an SVG opens as a drawing, or as text; a GIF in the image viewer, its thumbnail never sized 0xNaN (#255's gate)", async () => {
   const h = localHost(catalog);
   const run = (command: { id: string }, args: object) =>
     h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
@@ -209,7 +209,8 @@ test("an SVG opens as text; a GIF in the image viewer, its thumbnail never sized
     text: '<svg xmlns="http://www.w3.org/2000/svg"/>',
   });
   const svg = (await run(EditorsFor, { uri: "resource://notes/a.svg" })).editors;
-  expect(svg.find((e: Json) => e.default)?.id).toBe("system.files/text-editor");
+  expect(svg.find((e: Json) => e.default)?.id).toBe("org.statewalker.svg/editor");
+  expect(svg.map((e: Json) => e.id)).toContain("system.files/text-editor");
   expect(svg.map((e: Json) => e.id)).not.toContain("org.statewalker.image/viewer");
 
   // GIF89a, 1x1
