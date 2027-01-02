@@ -136,7 +136,7 @@ For the server part:
 | The list of keyed instances | What the archive declares, such as `LOADER` |
 | Erasing the data | No secret, variable or other binding of the Worker |
 
-The runtime half of an installed fragment is different. It runs in the same Worker as the runtime. Of the text variables of the host's Worker, that Worker has only `AUTH_PUBLIC_KEY` and `RUNTIME_REMOVAL_DAYS`. Of the host's objects, it reaches the fragment instances of this runtime, the profile of its owner and the archives of its owner, and is refused any other. Each runtime with installed fragments gets a Worker of its own.
+The runtime half of an installed fragment is different. It runs in the same Worker as the runtime. Of the text variables of the host's Worker, that Worker has only those the runtime reads: `AUTH_PUBLIC_KEY`, `AUTH_ARRIVALS`, `AUTH_DEV`, `AUTH_OPEN`, `RUNTIME_REMOVAL_DAYS` and `PUBLIC_ORIGIN`. Of the host's objects, it reaches the fragment instances of this runtime, the profile of its owner and the archives of its owner, and is refused any other. In the host's list of applications it reaches its own entry, always as its owner's. Each runtime with installed fragments gets a Worker of its own.
 
 Within its runtime, an installed fragment can do what the runtime can: read its files and data, and see the calls of the people who use it and act there as them. The tokens it sees hold at this runtime only: the edge narrows each caller's token to the runtime it calls, so an installed fragment cannot use one at another runtime. Install only fragments you trust as much as the application itself.
 

@@ -162,6 +162,7 @@ export const METHODS = {
     public: [],
     internal: [
       "principal",
+      "isNamed",
       "hostTrusts",
       "hostApplication",
       "hostUse",
