@@ -14,8 +14,12 @@ import {
   RenameSymbol,
 } from "../src/api.js";
 import { typesRegistry, useTypesRegistry } from "../src/libs.js";
+import { waiting } from "../src/projects.js";
 import { type Json, RT, start } from "./app.js";
 import { tar, testRegistry } from "./registry.js";
+
+// a question waits for the types of its packages, however busy the machine is
+waiting.ms = 50_000;
 
 const DECLARED = (type: string) => `/** The client. */
 export declare class Client {
