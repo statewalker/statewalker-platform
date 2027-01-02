@@ -5,6 +5,7 @@ import {
   FOUND_HIGHLIGHT,
   FOUND_NEAREST_HIGHLIGHT,
   FoundMarks,
+  movedOn,
   rangeBetween,
 } from "@statewalker/core.sdk/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -64,6 +65,7 @@ it("goes as the reader moves on: a press, a key typed, Escape; not by other keys
     () => root.dispatchEvent(new Event("beforeinput")),
     () =>
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    movedOn, // the outline, a thumbnail, the page number
   ];
   for (const moveOn of over) {
     made.show(found);

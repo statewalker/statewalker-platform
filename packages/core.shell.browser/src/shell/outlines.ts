@@ -2,7 +2,7 @@
 // view the Outline panel follows: the last one worked in (followed.ts). An outline is of the text as
 // typed, unsaved.
 
-import type { DocumentOutline } from "@statewalker/core.sdk/client";
+import { type DocumentOutline, movedOn } from "@statewalker/core.sdk/client";
 import { FollowedViews } from "./followed.js";
 
 /** Whether there is anything to list. */
@@ -51,6 +51,7 @@ export class Outlines extends FollowedViews<DocumentOutline> {
   #to(to: (outline: DocumentOutline) => void): void {
     const shown = this.current();
     if (!shown) return;
+    movedOn();
     const { panelId } = shown;
     for (const show of this.#reveal) show(panelId);
     if (shown.by === this) this.#pending = { panelId, to };

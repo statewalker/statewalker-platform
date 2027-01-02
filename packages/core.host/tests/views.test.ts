@@ -514,3 +514,35 @@ test("kept typing that is moved or dropped is stored so, and a restore under way
   asleep.moveUnsaved("x");
   expect(stored).toEqual([["editor:x/b", "editor:y/a"], ["editor:y/a"]]);
 });
+
+test("the snapshot holds what is still to open again; what was opened or moved meanwhile stays so", async () => {
+  const entry = (uri: string) => ({
+    ...{ id: `editor:${uri}`, type: "text", params: { uri }, fields: {} },
+  });
+  const answers = new Map<string, () => void>();
+  const type = editor("text", ["text"], () => "stored");
+  const { load } = type;
+  type.load = async (view, ctx) => {
+    if (view.params.uri.startsWith("slow/"))
+      await new Promise<void>((done) => answers.set(view.params.uri, done));
+    await load?.(view, ctx);
+  };
+  const views = new RuntimeViews((t) => (t === "text" ? type : undefined), {} as never);
+  const ids = () => views.snapshot().map(({ id }) => id.slice("editor:".length));
+  const kept = ["slow/a", "gone", "from", "seen", "last"].map(entry);
+  views.expect(kept);
+  expect(ids()).toEqual(["slow/a", "gone", "from", "seen", "last"]);
+  const restored = views.restore(kept);
+
+  await views.open({ id: "editor:new", type: "text", params: { uri: "new" } });
+  await views.open({ id: "editor:seen", type: "text", params: { uri: "seen" } });
+  views.remove("editor:seen"); // closed before its turn
+  views.moveUnsaved("gone");
+  views.moveUnsaved("from", "to");
+  views.moveUnsaved("slow/a"); // while it loads
+  expect(ids()).toEqual(["new", "last", "to"]);
+  answers.get("slow/a")?.();
+  await restored;
+  expect(ids()).toEqual(["new", "last", "to"]);
+  expect(views.list()).toEqual(["editor:new", "editor:last", "editor:to"]);
+});
