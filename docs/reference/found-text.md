@@ -18,7 +18,7 @@ A result of the search opens its file at its place, and the document marks the w
 An editor or a viewer gets the place as before, from `context.places((place) => …)` or the `goTo` of `useDocument`. These rules hold for each:
 
 - **The mark is never in the document.** The file, the undo history and what other people see stay as they are.
-- **It is there until the reader moves on**: presses in the document, types in it, presses Escape, or goes to another place. Scrolling leaves it.
+- **It is there until the reader moves on**: presses in the document, types in it, presses Escape, or goes to another place, by a link, a result, the Outline, a thumbnail or the page number. Scrolling leaves it.
 - **Words that are there no more mark nothing.** The place is opened all the same: the section, else the lines where it was.
 
 `@statewalker/core.sdk/client` has what an editor needs:
